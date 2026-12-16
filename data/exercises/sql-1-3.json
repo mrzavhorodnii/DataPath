@@ -1,0 +1,445 @@
+[
+  {
+    "id": "sql-string-concat-null",
+    "type": "sql",
+    "level": 1,
+    "topic": "Рядки",
+    "title": "Підпис «країна / місто»",
+    "statement": "Виведіть `id` і стовпець `label`: країна і місто через ` / `. Якщо міста немає — замість нього текст `невідомо`.\n\nВідсортуйте за `id`.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id,\n       concat_ws(' / ', country, coalesce(city, 'невідомо')) AS label\nFROM users\nORDER BY id;",
+    "hints": [
+      "Для склеювання з роздільником зручна `concat_ws(роздільник, a, b, ...)`.",
+      "Порожнє місто треба заздалегідь замінити текстом: `coalesce(city, 'невідомо')`.",
+      "`concat_ws(' / ', country, coalesce(city, 'невідомо')) AS label`"
+    ],
+    "explanation": "Оператор `||` з NULL повернув би NULL для всього рядка, тому порожнє значення краще замінити через `coalesce`. А `concat_ws` натомість просто пропустив би порожній аргумент — але нам потрібен саме текст «невідомо».",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-string-clean-city",
+    "type": "sql",
+    "level": 2,
+    "topic": "Рядки",
+    "title": "Скільки насправді міст",
+    "statement": "У стовпці `users.city` одне місто трапляється в різних написаннях: з пробілами, у нижньому і верхньому регістрі. Виведіть **список різних міст** після нормалізації (у стовпці `city`): значення мають бути приведені до нижнього регістру і без пробілів на краях.\n\nПорожні значення в список не включайте.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT DISTINCT lower(trim(city)) AS city\nFROM users\nWHERE city IS NOT NULL;",
+    "hints": [
+      "Спершу треба привести значення до єдиного вигляду: прибрати пробіли на краях і вирівняти регістр.",
+      "Функції: `trim(city)` і `lower(...)`. Їх можна вкладати одну в одну. Унікальність дає `DISTINCT`.",
+      "`SELECT DISTINCT lower(trim(city)) AS city FROM users WHERE city IS NOT NULL;`"
+    ],
+    "explanation": "Без нормалізації в стовпці 84 «різних» значення, після — 40 справжніх міст. Цей прийом (`lower(trim(...))`) майже завжди потрібен перед порівнянням і групуванням текстових ключів.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-string-first-word",
+    "type": "sql",
+    "level": 2,
+    "topic": "Рядки",
+    "title": "Типи товарів за першим словом",
+    "statement": "Перше слово назви товару — це його тип («Навушники», «Смартфон» тощо). Виведіть **список різних типів** у стовпці `first_word`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT DISTINCT split_part(name, ' ', 1) AS first_word\nFROM products;",
+    "hints": [
+      "Потрібно витягти перше слово: `split_part(name, ' ', 1)` — перша частина при розбитті за пробілом.",
+      "Унікальні значення дає `DISTINCT`.",
+      "`SELECT DISTINCT split_part(name, ' ', 1) AS first_word FROM products;`"
+    ],
+    "explanation": "Функція може стояти всередині `DISTINCT`: унікальність визначається за результатом виразу. Такий список — перший крок до того, щоб пізніше порахувати товари за типами.",
+    "ordered": false,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-string-regex",
+    "type": "sql",
+    "level": 3,
+    "topic": "Регулярні вирази",
+    "title": "Номер моделі з назви",
+    "statement": "Назви багатьох товарів закінчуються числом (номером моделі). Для **перших п’яти за `id`** товарів із такою назвою виведіть `id` і `model_no` — останнє число в назві, перетворене на ціле.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id,\n       (regexp_match(name, '([0-9]+)$'))[1]::int AS model_no\nFROM products\nWHERE name ~ '[0-9]+$'\nORDER BY id\nLIMIT 5;",
+    "hints": [
+      "Фільтр «назва закінчується цифрами» — регулярний вираз `[0-9]+$` і оператор `~`.",
+      "Витягти число з рядка дозволяє `regexp_match(name, '([0-9]+)$')`: він поверне масив знайдених груп.",
+      "Потрібний елемент масиву беруть за індексом `[1]`, а потім приводять до числа: `(regexp_match(...))[1]::int`."
+    ],
+    "explanation": "`regexp_match` повертає масив груп (або NULL, якщо збігів немає), тому результат треба взяти за індексом у дужках. Фільтр у `WHERE` гарантує, що збіг знайдеться.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-numeric-round-hundreds",
+    "type": "sql",
+    "level": 1,
+    "topic": "Числові функції",
+    "title": "Округлюємо ціни",
+    "statement": "Для перших п’яти товарів за `id` виведіть `id`, `price`, `price_hundreds` — ціну, округлену до сотень гривень, і `price_up_thousand` — ціну, округлену **вгору** до найближчої тисячі.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id,\n       price,\n       round(price, -2)            AS price_hundreds,\n       ceil(price / 1000) * 1000   AS price_up_thousand\nFROM products\nORDER BY id\nLIMIT 5;",
+    "hints": [
+      "Округлення ліворуч від коми робиться від’ємною кількістю знаків: `round(price, -2)`.",
+      "Округлити вгору до тисячі: поділіть на 1000, візьміть `ceil` і помножте назад.",
+      "`ceil(price / 1000) * 1000`"
+    ],
+    "explanation": "Той самий прийом «поділити, округлити, помножити» працює для будь-якого кроку: до 50, до 500 тощо. Для округлення вниз використовуйте `floor` замість `ceil`.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-numeric-discount-pct",
+    "type": "sql",
+    "level": 2,
+    "topic": "Числові функції",
+    "title": "Частка знижки за позиціями",
+    "statement": "Для перших п’яти позицій замовлень зі знижкою (`discount > 0`), відсортованих за `order_id`, потім за `product_id`, виведіть `order_id`, `product_id` і `discount_pct` — знижку у відсотках від суми позиції до знижки (`quantity * unit_price`), округлену до одного знака.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT order_id,\n       product_id,\n       round(100.0 * discount / (quantity * unit_price), 1) AS discount_pct\nFROM order_items\nWHERE discount > 0\nORDER BY order_id, product_id\nLIMIT 5;",
+    "hints": [
+      "Сума позиції до знижки — це `quantity * unit_price`. Частка — знижка, поділена на неї.",
+      "Помножте на `100.0` (з крапкою), щоб отримати відсотки і не втратити дробову частину.",
+      "`round(100.0 * discount / (quantity * unit_price), 1)`"
+    ],
+    "explanation": "Усі знижки за промокодами в нашому наборі — це округлені відсотки (5, 10, 15, 20, 25), тому в результаті виходять «рівні» числа. Це хороший спосіб перевірити, що ви не переплутали чисельник і знаменник.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-numeric-buckets",
+    "type": "sql",
+    "level": 2,
+    "topic": "Числові функції",
+    "title": "Цінові кошики",
+    "statement": "Розкладіть товари за ціновими кошиками шириною 5000 гривень. Для кожного товару виведіть `id`, `price` і `price_from` — нижню межу його кошика (0, 5000, 10000, …).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id,\n       price,\n       floor(price / 5000) * 5000 AS price_from\nFROM products;",
+    "hints": [
+      "Нижня межа кошика виходить так: поділити ціну на ширину, округлити вниз, помножити назад.",
+      "Округлення вниз — функція `floor`.",
+      "`floor(price / 5000) * 5000 AS price_from`"
+    ],
+    "explanation": "Вираз `floor(x / w) * w` — універсальний спосіб зробити рівношироке кошики. Коли ми навчимося групувати рядки, за цим виразом можна буде порахувати товари в кожному кошику.",
+    "ordered": false,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-case-gender-clean",
+    "type": "sql",
+    "level": 2,
+    "topic": "CASE",
+    "title": "Очистка статі",
+    "statement": "У стовпці `users.gender` трапляються `F`, `M`, `female`, `male` і порожні значення. Приведіть їх до трьох категорій: `F`, `M` і `не вказано` та виведіть **список унікальних результатів** у стовпці `gender_clean` (три рядки).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT DISTINCT\n       CASE\n         WHEN lower(gender) IN ('f', 'female') THEN 'F'\n         WHEN lower(gender) IN ('m', 'male')   THEN 'M'\n         ELSE 'не вказано'\n       END AS gender_clean\nFROM users;",
+    "hints": [
+      "Спершу сформуйте категорію виразом `CASE` у `SELECT`.",
+      "Порівнюйте у нижньому регістрі: `lower(gender) IN ('f', 'female')`. Порожні значення потраплять в `ELSE`. Унікальність дає `DISTINCT`.",
+      "`SELECT DISTINCT CASE WHEN lower(gender) IN ('f', 'female') THEN 'F' WHEN lower(gender) IN ('m', 'male') THEN 'M' ELSE 'не вказано' END AS gender_clean FROM users;`"
+    ],
+    "explanation": "NULL не потрапляє в жодне `WHEN`, бо порівняння з NULL невідоме, — він дістається гілці `ELSE`. Так порожні та нестандартні значення опиняються в категорії «не вказано».",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-case-age-groups",
+    "type": "sql",
+    "level": 2,
+    "topic": "CASE",
+    "title": "Вікові групи",
+    "statement": "Для користувачів з `id` від 1 до 12 виведіть `id` і `age_group`. Групи: `немає даних` (вік не вказано), `некоректний` (молодше 14 або старше 100), `14–24`, `25–34`, `35–44`, `45+`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id,\n       CASE\n         WHEN age IS NULL           THEN 'немає даних'\n         WHEN age < 14 OR age > 100 THEN 'некоректний'\n         WHEN age < 25              THEN '14–24'\n         WHEN age < 35              THEN '25–34'\n         WHEN age < 45              THEN '35–44'\n         ELSE '45+'\n       END AS age_group\nFROM users\nWHERE id <= 12;",
+    "hints": [
+      "Потрібен пошуковий `CASE` з умовами за віком. Перевіряйте зверху вниз: порожнє значення, сміття, потім діапазони.",
+      "Порядок важливий: `age < 25` не треба уточнювати «≥ 16», бо сміття вже відсічено вище.",
+      "Дефіс у назвах груп — довге тире `–`, як у `14–24`. Скопіюйте його з умови завдання."
+    ],
+    "explanation": "Сміттєві значення (0, 150, 999) відсікаються окремою гілкою, інакше вони потрапили б у групу `45+`. Це типова перевірка якості даних прямо в сегментації.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-case-pivot-status",
+    "type": "sql",
+    "level": 2,
+    "topic": "Умовна агрегація",
+    "title": "Статуси за платформами в стовпцях",
+    "statement": "Для кожної платформи виведіть кількість замовлень у кожному статусі окремими стовпцями: `completed`, `cancelled`, `returned`. Додатково — стовпець `platform`. Відсортуйте за `platform`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT platform,\n       count(*) FILTER (WHERE status = 'completed') AS completed,\n       count(*) FILTER (WHERE status = 'cancelled') AS cancelled,\n       count(*) FILTER (WHERE status = 'returned')  AS returned\nFROM orders\nGROUP BY platform\nORDER BY platform;",
+    "hints": [
+      "Потрібне групування за платформою і три лічильники з різними умовами.",
+      "Умовний лічильник: `count(*) FILTER (WHERE status = '...')` або `sum(CASE WHEN ... THEN 1 ELSE 0 END)`.",
+      "Три стовпці — по одному на статус, кожен зі своєю умовою."
+    ],
+    "explanation": "Це «pivot» на чистому SQL: значення стовпця `status` перетворюються на стовпці. Той самий результат дає `sum(CASE …)`, і він працює в будь-якій СУБД.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-case-completed-pct",
+    "type": "sql",
+    "level": 3,
+    "topic": "Умовна агрегація",
+    "title": "Частка виконаних замовлень за платформами",
+    "statement": "Для кожної платформи виведіть `platform` і `completed_pct` — частку виконаних (`completed`) замовлень у відсотках від усіх замовлень платформи, округлену до одного знака. Відсортуйте за `platform`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT platform,\n       round(100.0 * count(*) FILTER (WHERE status = 'completed') / count(*), 1) AS completed_pct\nFROM orders\nGROUP BY platform\nORDER BY platform;",
+    "hints": [
+      "Потрібні два лічильники в групі: виконані і всі замовлення.",
+      "Частка — виконані, поділені на всі. Щоб отримати відсотки і не втратити дробову частину, множте на `100.0`.",
+      "`round(100.0 * count(*) FILTER (WHERE status = 'completed') / count(*), 1)`"
+    ],
+    "explanation": "Це шаблон «конверсії всередині групи»: чисельник з умовою, знаменник — усі рядки. Він трапляється в десятках метрик: частка повернень, конверсія в оплату, відсоток помилок.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-date-monthly-orders",
+    "type": "sql",
+    "level": 1,
+    "topic": "Дата і час",
+    "title": "Початок місяця і тижня",
+    "statement": "Виведіть для всіх замовлень `id`, `ordered_at`, `month_start` (перше число місяця, тип `date`) і `week_start` (понеділок того тижня, тип `date`).",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id,\n       ordered_at,\n       date_trunc('month', ordered_at)::date AS month_start,\n       date_trunc('week', ordered_at)::date  AS week_start\nFROM orders;",
+    "hints": [
+      "Початок періоду для кожного замовлення дає `date_trunc('одиниця', ordered_at)`.",
+      "Для компактного виведення приведіть результат до `date`: `...::date`.",
+      "`date_trunc('month', ordered_at)::date` і `date_trunc('week', ordered_at)::date`."
+    ],
+    "explanation": "`date_trunc` повертає початок періоду, тому всі замовлення місяця отримують одне й те саме значення `month_start`. Саме за таким ключем пізніше групують динаміку за місяцями.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-date-weekday",
+    "type": "sql",
+    "level": 2,
+    "topic": "Дата і час",
+    "title": "День тижня і година замовлення",
+    "statement": "Виведіть для замовлень, оформлених з 1 по 3 грудня 2025 року включно, `id`, `weekday` (число від 1 — понеділок — до 7 — неділя) і `hour` (година замовлення, ціле число).\n\nПеріод запишіть напіввідкритим інтервалом.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id,\n       extract(isodow FROM ordered_at)::int AS weekday,\n       extract(hour FROM ordered_at)::int   AS hour\nFROM orders\nWHERE ordered_at >= '2025-12-01'\n  AND ordered_at <  '2025-12-04';",
+    "hints": [
+      "Частину дати витягує `extract(поле FROM ordered_at)`. День тижня з понеділком = 1 — поле `isodow`.",
+      "Результат `extract` — число з десятковою частиною, приведіть його до `int`.",
+      "`extract(isodow FROM ordered_at)::int` і `extract(hour FROM ordered_at)::int`; період — `ordered_at >= '2025-12-01' AND ordered_at < '2025-12-04'`."
+    ],
+    "explanation": "`dow` вважає неділю нулем і тому незручний; `isodow` дає «людський» тиждень 1–7. Звичка працювати з `extract` стане в пригоді, коли ми почнемо рахувати замовлення за днями тижня і годинами.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-date-first-week",
+    "type": "sql",
+    "level": 2,
+    "topic": "Дата і час",
+    "title": "Вікно першого тижня",
+    "statement": "Виведіть для всіх користувачів `id`, `registered_at` і `week_end` — момент через 7 днів після реєстрації (`registered_at + interval '7 days'`).",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id,\n       registered_at,\n       registered_at + interval '7 days' AS week_end\nFROM users;",
+    "hints": [
+      "До моменту можна додати інтервал оператором `+`.",
+      "Інтервал записується як `interval '7 days'`.",
+      "`registered_at + interval '7 days' AS week_end`"
+    ],
+    "explanation": "Таке «вікно» — основа метрик активації: наприклад, «зробив замовлення в перші 7 днів» означає, що момент замовлення лежить між реєстрацією і `week_end`. Як пов’язати користувача з його замовленнями, ми розберемо в уроках про з’єднання.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-date-duration",
+    "type": "sql",
+    "level": 2,
+    "topic": "Дата і час",
+    "title": "Скільки днів тривала підписка",
+    "statement": "Виведіть для завершених підписок (`ended_at` вказано) стовпці `id`, `started_at`, `ended_at` і `days_active` — скільки днів тривала підписка.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id,\n       started_at,\n       ended_at,\n       ended_at - started_at AS days_active\nFROM subscriptions\nWHERE ended_at IS NOT NULL;",
+    "hints": [
+      "Потрібні лише підписки, де `ended_at` не порожній.",
+      "Різниця двох значень типу `date` — число днів.",
+      "`ended_at - started_at AS days_active`, умова `WHERE ended_at IS NOT NULL`."
+    ],
+    "explanation": "Для типу `date` віднімання одразу дає ціле число днів. Для `timestamp` результатом був би `interval`, а перевести його в дні допомагає `extract(epoch FROM ...) / 86400`.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-date-calendar",
+    "type": "sql",
+    "level": 3,
+    "topic": "Дата і час",
+    "title": "Календар останнього тижня року",
+    "statement": "Побудуйте календар з 25 по 31 грудня 2025 року включно. Стовпці: `day` (тип `date`) і `weekday` (число від 1 — понеділок — до 7 — неділя, тип `int`).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT d::date                      AS day,\n       extract(isodow FROM d)::int  AS weekday\nFROM generate_series(date '2025-12-25', date '2025-12-31', interval '1 day') AS d;",
+    "hints": [
+      "Календар створює функція `generate_series(початок, кінець, крок)` у розділі `FROM`.",
+      "Крок в один день — `interval '1 day'`; значення називаємо `d`.",
+      "`FROM generate_series(date '2025-12-25', date '2025-12-31', interval '1 day') AS d`; у `SELECT` — `d::date` і `extract(isodow FROM d)::int`."
+    ],
+    "explanation": "`generate_series` створює рядки там, де в даних їх немає. Такий календар — основа звітів без пропущених днів: пізніше ми приєднаємо до нього замовлення і отримаємо нулі для днів без продажів.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-case-price-tier",
+    "type": "sql",
+    "level": 1,
+    "topic": "CASE",
+    "title": "Ціновий клас товару",
+    "statement": "Виведіть для всіх товарів `id`, `name` і `tier` — цінову категорію: `дешевий` (ціна менша за 1000), `середній` (від 1000 до 5000, не включаючи 5000), `дорогий` (5000 і вище).",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id,\n       name,\n       CASE\n         WHEN price < 1000 THEN 'дешевий'\n         WHEN price < 5000 THEN 'середній'\n         ELSE 'дорогий'\n       END AS tier\nFROM products;",
+    "hints": [
+      "Потрібні три категорії, значить, `CASE` з двома `WHEN` і `ELSE`.",
+      "Умови перевіряються зверху вниз: спершу `price < 1000`, потім `price < 5000`.",
+      "`CASE WHEN price < 1000 THEN 'дешевий' WHEN price < 5000 THEN 'середній' ELSE 'дорогий' END AS tier`"
+    ],
+    "explanation": "Завдяки порядку перевірки друга умова не потребує уточнення «від 1000»: ціна нижче 1000 уже пішла в першу гілку. `ELSE` бере все інше.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-case-order",
+    "type": "sql",
+    "level": 3,
+    "topic": "CASE",
+    "title": "Власний порядок статусів",
+    "statement": "Виведіть `id` і `status` усіх замовлень у такому порядку: спершу виконані (`completed`), потім повернення (`returned`), потім усі інші. Всередині кожної групи — за зростанням `id`.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id, status\nFROM orders\nORDER BY CASE status\n           WHEN 'completed' THEN 1\n           WHEN 'returned'  THEN 2\n           ELSE 3\n         END,\n         id;",
+    "hints": [
+      "`CASE` можна написати прямо в `ORDER BY`: він перетворює статус на число-пріоритет.",
+      "Виконані — 1, повернення — 2, інші — 3. Другим ключем сортування поставте `id`.",
+      "`ORDER BY CASE status WHEN 'completed' THEN 1 WHEN 'returned' THEN 2 ELSE 3 END, id`"
+    ],
+    "explanation": "Сортування за числовим пріоритетом з `CASE` — спосіб задати довільний порядок категорій. Другий ключ (`id`) робить порядок всередині груп однозначним.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-cond-gender-count",
+    "type": "sql",
+    "level": 2,
+    "topic": "Умовна агрегація",
+    "title": "Користувачі за очищеною статтю",
+    "statement": "У стовпці `users.gender` трапляються `F`, `M`, `female`, `male` і порожні значення. Приведіть їх до трьох категорій: `F`, `M` і `не вказано` та порахуйте користувачів у кожній. Стовпці: `gender_clean` і `users`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT CASE\n         WHEN lower(gender) IN ('f', 'female') THEN 'F'\n         WHEN lower(gender) IN ('m', 'male')   THEN 'M'\n         ELSE 'не вказано'\n       END      AS gender_clean,\n       count(*) AS users\nFROM users\nGROUP BY 1;",
+    "hints": [
+      "Спершу сформуйте категорію виразом `CASE` у `SELECT`, потім згрупуйте за ним.",
+      "Порівнюйте у нижньому регістрі: `lower(gender) IN ('f', 'female')`. Порожні значення потраплять в `ELSE`.",
+      "`GROUP BY 1` групує за першим виразом списку (за `CASE`)."
+    ],
+    "explanation": "NULL не потрапляє в жодне `WHEN`, бо порівняння з NULL невідоме, — він дістається гілці `ELSE`. Так порожні та нестандартні значення опиняються в категорії «не вказано».",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-cond-age-groups-count",
+    "type": "sql",
+    "level": 2,
+    "topic": "Умовна агрегація",
+    "title": "Вікові групи з підрахунком",
+    "statement": "Розкладіть користувачів за віковими групами і порахуйте їх. Групи: `немає даних` (вік не вказано), `некоректний` (молодше 14 або старше 100), `14–24`, `25–34`, `35–44`, `45+`. Стовпці: `age_group` і `users`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT CASE\n         WHEN age IS NULL           THEN 'немає даних'\n         WHEN age < 14 OR age > 100 THEN 'некоректний'\n         WHEN age < 25              THEN '14–24'\n         WHEN age < 35              THEN '25–34'\n         WHEN age < 45              THEN '35–44'\n         ELSE '45+'\n       END      AS age_group,\n       count(*) AS users\nFROM users\nGROUP BY 1;",
+    "hints": [
+      "Потрібен пошуковий `CASE` з умовами за віком. Перевіряйте зверху вниз: порожнє значення, сміття, потім діапазони.",
+      "Порядок важливий: `age < 25` не треба уточнювати «≥ 16», бо сміття вже відсічено вище.",
+      "Дефіс у назвах груп — довге тире `–`, як у `14–24`. Скопіюйте його з умови завдання."
+    ],
+    "explanation": "Сміттєві значення (0, 150, 999) відсікаються окремою гілкою, інакше вони потрапили б у групу `45+`. Це типова перевірка якості даних прямо в сегментації.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-string-regex-date",
+    "type": "sql",
+    "level": 2,
+    "topic": "Регулярні вирази",
+    "title": "Розбір дати з тексту",
+    "statement": "Виведіть в одному рядку день, місяць і рік із тексту `'17.03.2025'`: стовпці `day`, `month`, `year` (цілі числа). Використовуйте `regexp_match` з трьома групами в шаблоні.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT (regexp_match('17.03.2025', '^(\\d{2})\\.(\\d{2})\\.(\\d{4})$'))[1]::int AS day,\n       (regexp_match('17.03.2025', '^(\\d{2})\\.(\\d{2})\\.(\\d{4})$'))[2]::int AS month,\n       (regexp_match('17.03.2025', '^(\\d{2})\\.(\\d{2})\\.(\\d{4})$'))[3]::int AS year;",
+    "hints": [
+      "Шаблон: дві цифри, крапка, дві цифри, крапка, чотири цифри — кожна частина в окремих дужках. Крапку потрібно екранувати: `\\.`.",
+      "`regexp_match` поверне масив із трьох груп. Потрібний елемент беруть за номером: `(regexp_match(...))[1]`.",
+      "Перетворіть результат на число: `(regexp_match(...))[1]::int`. Шаблон повністю: `'^(\\d{2})\\.(\\d{2})\\.(\\d{4})$'`."
+    ],
+    "explanation": "Кожна пара дужок — окрема група масиву. Крапку в шаблоні екрановано (`\\.`), інакше вона означала б «будь-який символ». Перетворення `::int` робить знайдений текст числом.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-string-regex-filter",
+    "type": "sql",
+    "level": 2,
+    "topic": "Регулярні вирази",
+    "title": "Смартфони й ноутбуки з двозначним номером",
+    "statement": "Знайдіть товари, назва яких починається зі слова «Смартфон» або «Ноутбук» і закінчується пробілом та двозначним числом (номером моделі). Виведіть `id` і `name`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id, name\nFROM products\nWHERE name ~ '^(Смартфон|Ноутбук) .* [0-9]{2}$';",
+    "hints": [
+      "Умова на форму тексту — оператор `~` у `WHERE`. Початок рядка позначає якір `^`, кінець — `$`.",
+      "Варіанти першого слова перелічують через `|` у дужках: `(Смартфон|Ноутбук)`; «будь-який текст» між ними — `.*`.",
+      "Двозначне число в кінці: пробіл і `[0-9]{2}$`. Шаблон повністю: `'^(Смартфон|Ноутбук) .* [0-9]{2}$'`."
+    ],
+    "explanation": "`^` і `$` прив’язують шаблон до початку й кінця рядка, `|` задає варіанти, `.*` — будь-який текст, `{2}` — рівно два повтори. Без якоря `$` шаблон знайшов би й тризначні номери: двозначний фрагмент трапляється всередині них.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-string-regex-replace",
+    "type": "sql",
+    "level": 2,
+    "topic": "Регулярні вирази",
+    "title": "Назва товару без номера моделі",
+    "statement": "Для товарів, назва яких закінчується числом, виведіть `id` і `base_name` — назву без номера та без пробілів перед ним. Використовуйте `regexp_replace`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id,\n       regexp_replace(name, '\\s*[0-9]+$', '') AS base_name\nFROM products\nWHERE name ~ '[0-9]+$';",
+    "hints": [
+      "Фільтр «закінчується числом» — `name ~ '[0-9]+$'`.",
+      "Замінюємо хвіст із пробілів і цифр порожнім рядком: шаблон `\\s*[0-9]+$`, заміна `''`.",
+      "`regexp_replace(name, '\\s*[0-9]+$', '')`: `\\s*` — будь-яка кількість пробілів перед числом, `[0-9]+` — число, `$` — кінець."
+    ],
+    "explanation": "`\\s*` прибирає всі пробіли перед номером, `[0-9]+` — сам номер, `$` гарантує, що прибирається лише хвіст, а не цифри всередині назви. Прапорець `g` не потрібен: збіг один, і він у кінці.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-string-regex-promo",
+    "type": "sql",
+    "level": 2,
+    "topic": "Регулярні вирази",
+    "title": "Відсоток знижки в промокоді",
+    "statement": "Промокоди закінчуються числом — відсотком знижки (наприклад, `SUMMER20`). Виведіть **різні** промокоди з таблиці `orders`, у яких є таке число: `promo_code` і `discount_pct` (число як ціле).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT DISTINCT promo_code,\n       (regexp_match(promo_code, '([0-9]+)$'))[1]::int AS discount_pct\nFROM orders\nWHERE promo_code ~ '[0-9]+$';",
+    "hints": [
+      "Відберіть промокоди, що закінчуються числом: `promo_code ~ '[0-9]+$'`.",
+      "Саме число витягує `regexp_match` із групою: `'([0-9]+)$'`. Результат — масив, беріть перший елемент `[1]`.",
+      "Перетворіть на ціле: `(regexp_match(promo_code, '([0-9]+)$'))[1]::int`; унікальність — `DISTINCT`."
+    ],
+    "explanation": "Фільтр у `WHERE` гарантує, що збіг знайдеться: для `FREESHIP` `regexp_match` повернув би NULL, і такий рядок відсіюється заздалегідь. Група в дужках дає змогу витягнути лише число, без літер промокоду.",
+    "checkColumnNames": true
+  }
+]

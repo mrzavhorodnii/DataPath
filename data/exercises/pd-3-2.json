@@ -1,0 +1,177 @@
+[
+  {
+    "id": "pd-select-columns",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: вибірка",
+    "title": "Вибір стовпців",
+    "statement": "З таблиці `users` виберіть стовпці `id`, `country`, `age` і збережіть у `result` перші три рядки.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = users[[\"id\", \"country\", \"age\"]].head(3)",
+    "hints": [
+      "Кілька стовпців вибирають списком у подвійних дужках.",
+      "`users[[\"id\", \"country\", \"age\"]]`.",
+      "Перші рядки бере `head(3)`."
+    ],
+    "explanation": "Подвійні дужки повертають DataFrame, одинарні з рядком — Series.",
+    "ordered": true
+  },
+  {
+    "id": "pd-select-iloc-block",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: вибірка",
+    "title": "Блок через iloc",
+    "statement": "З таблиці `orders` візьміть перші п’ять рядків і перші три стовпці за позиціями (через `iloc`) і збережіть у `result`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = orders.iloc[:5, :3]",
+    "hints": [
+      "`iloc` приймає зрізи рядків і стовпців через кому.",
+      "Перші п’ять рядків — `:5`, перші три стовпці — `:3`.",
+      "`orders.iloc[:5, :3]`."
+    ],
+    "explanation": "`iloc` працює за позиціями, тому правий край не включається: `:5` — це позиції 0–4.",
+    "ordered": true
+  },
+  {
+    "id": "pd-select-loc-condition",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: вибірка",
+    "title": "loc з умовою",
+    "statement": "Виберіть користувачів старших за 60 років і збережіть у `result` стовпці `id`, `age`, `city` перших п’яти з них за зростанням `id`.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "df = users.loc[users[\"age\"] > 60, [\"id\", \"age\", \"city\"]]\nresult = df.sort_values(\"id\").head(5)",
+    "hints": [
+      "Умову можна передати в `loc` першим аргументом.",
+      "`loc[маска, [\"id\", \"age\", \"city\"]]` вибирає рядки і стовпці разом.",
+      "Далі `sort_values(\"id\")` і `head(5)`."
+    ],
+    "explanation": "`loc` з маскою і списком стовпців — найчастіша форма вибірки. Користувачі без віку в умову `> 60` не потрапляють.",
+    "ordered": true
+  },
+  {
+    "id": "pd-select-top-products",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: вибірка",
+    "title": "Три найдорожчі товари",
+    "statement": "Знайдіть три найдорожчі товари і збережіть у `result` таблицю зі стовпцями `name` і `price` за спаданням ціни.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = products.nlargest(3, \"price\")[[\"name\", \"price\"]]",
+    "hints": [
+      "Для топ-N є метод `nlargest(n, \"стовпець\")`.",
+      "Він повертає цілі рядки; потрібні стовпці виберіть списком.",
+      "`products.nlargest(3, \"price\")[[\"name\", \"price\"]]`."
+    ],
+    "explanation": "`nlargest` швидший за повне сортування на великих таблицях. Аналог у SQL — `ORDER BY price DESC LIMIT 3`.",
+    "ordered": true
+  },
+  {
+    "id": "pd-filter-december-completed",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: фільтрація",
+    "title": "Виконані замовлення грудня",
+    "statement": "Скільки замовлень зі статусом `completed` зроблено у грудні 2025 року? Збережіть число у `result`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "d = orders[\"ordered_at\"]\nresult = int(((orders[\"status\"] == \"completed\") & (d >= \"2025-12-01\") & (d < \"2026-01-01\")).sum())",
+    "hints": [
+      "Три умови: статус і дві межі за датою.",
+      "Об’єднайте маски `&` і поставте дужки.",
+      "Кількість рядків — сума булевої маски `.sum()` або `len(...)`."
+    ],
+    "explanation": "Напіввідкритий інтервал (`>= 1 грудня` і `< 1 січня`) включає весь грудень. Той самий підхід, що й у SQL."
+  },
+  {
+    "id": "pd-filter-isin-categories",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: фільтрація",
+    "title": "Дорогі книги і дитячі товари",
+    "statement": "Скільки товарів із категорій «Книги» або «Дітям» коштують дорожче за 1000? Збережіть число у `result`.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = int((products[\"category\"].isin([\"Книги\", \"Дітям\"]) & (products[\"price\"] > 1000)).sum())",
+    "hints": [
+      "Належність списку перевіряє `isin([...])`.",
+      "Додаткова умова — `products[\"price\"] > 1000`.",
+      "Об’єднайте маски `&` і порахуйте `sum()`."
+    ],
+    "explanation": "`isin` — аналог `IN`. Маску можна одразу порахувати сумою, не створюючи відфільтровану таблицю."
+  },
+  {
+    "id": "pd-filter-city-contains",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: фільтрація",
+    "title": "Пошук за текстом",
+    "statement": "Скільки користувачів мають місто, що містить «київ» (без урахування регістру і пропусків)? Збережіть число у `result`.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = int(users[\"city\"].str.contains(\"київ\", case=False, na=False).sum())",
+    "hints": [
+      "Рядкові методи викликаються через `.str`.",
+      "`str.contains(\"київ\", case=False)` ігнорує регістр.",
+      "Пропуски обробляйте параметром `na=False`."
+    ],
+    "explanation": "Сюди потраплять різні написання: «Київ», «київ », «КИЇВ». Акуратна нормалізація тексту — тема окремого уроку."
+  },
+  {
+    "id": "pd-filter-with-missing",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: фільтрація",
+    "title": "Старші або без віку",
+    "statement": "Скільки користувачів старші за 60 років **або** без вказаного віку? Збережіть число у `result`.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = int(((users[\"age\"] > 60) | users[\"age\"].isna()).sum())",
+    "hints": [
+      "Порівняння `age > 60` для `NaN` хибне.",
+      "Пропуски відбирайте окремо: `users[\"age\"].isna()`.",
+      "Об’єднайте умови оператором `|` (дужки навколо порівняння)."
+    ],
+    "explanation": "Без явної перевірки на пропуски користувачі без віку мовчки випали б із будь-якого фільтра `>`/`<`."
+  },
+  {
+    "id": "pd-filter-query-count",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: фільтрація",
+    "title": "Фільтр через query",
+    "statement": "За допомогою `query` порахуйте замовлення зі статусом `completed`, зроблені з платформ `ios` або `android`. Збережіть число у `result`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = len(orders.query(\"status == 'completed' and platform in ['ios', 'android']\"))",
+    "hints": [
+      "Умова `query` записується рядком.",
+      "Список значень — `platform in ['ios', 'android']`.",
+      "Рядки всередині умови — в одинарних лапках (зовнішній рядок — у подвійних)."
+    ],
+    "explanation": "`query` читається як SQL: `and`, `in`, порівняння. Результат — відфільтрована таблиця, кількість рядків — `len`."
+  }
+]

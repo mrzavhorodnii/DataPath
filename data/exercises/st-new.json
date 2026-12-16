@@ -1,0 +1,67 @@
+[
+  {
+    "id": "st-perm-revenue",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: непараметричні тести і перестановки",
+    "interview": true,
+    "datasets": [
+      "ab_test_results"
+    ],
+    "title": "Перестановочний тест для ARPU",
+    "statement": "Перевірте різницю середньої виручки на користувача (ARPU) в експерименті `checkout_redesign` перестановочним тестом без припущення про нормальність.\n\nВізьміть рядки `checkout_redesign`, зафіксуйте `rng = np.random.default_rng(42)` і зробіть `2000` випадкових перестановок масиву виручки (`rng.permutation(vals)`): перші `n_a` елементів вважайте групою A, решту — групою B. Порахуйте частку перестановок, де модуль різниці середніх не менший за спостережуваний `abs(obs)`. Запишіть двосторонній p-value в `result`, округливши до 3 знаків.",
+    "starter": "import numpy as np\n\ncr = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nvals = cr[\"revenue\"].to_numpy()\nn_a = int((cr[\"group_name\"] == \"A\").sum())\nobs = float(cr.loc[cr[\"group_name\"] == \"B\", \"revenue\"].mean() - cr.loc[cr[\"group_name\"] == \"A\", \"revenue\"].mean())\nrng = np.random.default_rng(42)\n\nresult = \n",
+    "solution": "import numpy as np\n\ncr = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nvals = cr[\"revenue\"].to_numpy()\nn_a = int((cr[\"group_name\"] == \"A\").sum())\nobs = float(cr.loc[cr[\"group_name\"] == \"B\", \"revenue\"].mean() - cr.loc[cr[\"group_name\"] == \"A\", \"revenue\"].mean())\nrng = np.random.default_rng(42)\n\ndiffs = np.array([(p := rng.permutation(vals))[n_a:].mean() - p[:n_a].mean() for _ in range(2000)])\nresult = round(float((np.abs(diffs) >= abs(obs)).mean()), 3)\n",
+    "altSolution": "import numpy as np\n\ncr = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nvals = cr[\"revenue\"].to_numpy()\nn_a = int((cr[\"group_name\"] == \"A\").sum())\nobs = float(cr.loc[cr[\"group_name\"] == \"B\", \"revenue\"].mean() - cr.loc[cr[\"group_name\"] == \"A\", \"revenue\"].mean())\nrng = np.random.default_rng(42)\n\nhits = 0\nfor _ in range(2000):\n    perm = rng.permutation(vals)\n    if abs(perm[n_a:].mean() - perm[:n_a].mean()) >= abs(obs):\n        hits += 1\nresult = round(hits / 2000, 3)\n",
+    "hints": [
+      "У кожній із 2000 ітерацій викличте `perm = rng.permutation(vals)` рівно один раз, щоб елементи в групах A і B не повторювалися.",
+      "Різниця середніх для однієї перестановки: `perm[n_a:].mean() - perm[:n_a].mean()`.",
+      "Двосторонній p-value — частка перестановок з `abs(diff) >= abs(obs)`, округлена до 3 знаків."
+    ],
+    "explanation": "Перестановочний тест перевіряє нульову гіпотезу напряму: якщо мітки груп неважливі, усі перестановки рівноймовірні. Отримуємо `p ≈ 0.029` — близько до t-тесту Велча (`0.034`), причому без жодних припущень про форму розподілу виручки."
+  },
+  {
+    "id": "st-cuped-var",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: дизайн A/B і зниження дисперсії",
+    "interview": true,
+    "datasets": [
+      "users",
+      "orders",
+      "order_items"
+    ],
+    "title": "CUPED: скільки дисперсії знімає передперіод",
+    "statement": "Оцініть, наскільки CUPED знизить дисперсію виручки на користувача на історичних даних ShopFlow.\n\nВізьміть користувачів, зареєстрованих строго до `2025-01-01`. Для кожного порахуйте виконану (`status == 'completed'`) виручку (`quantity * unit_price - discount`) за перше півріччя 2025 (`x`: з `2025-01-01` до `2025-07-01`) і за друге півріччя 2025 (`y`: з `2025-07-01` до `2026-01-01`); якщо замовлень не було — `0.0`.\n\nОбчисліть коефіцієнт $\\theta = \\mathrm{Cov}(y, x) / \\mathrm{Var}(x)$ (з `ddof=1`), скориговану метрику `y_cuped = y - theta * (x - x.mean())` і відсоток зниження дисперсії `(1 - y_cuped.var(ddof=1) / y.var(ddof=1)) * 100`. Поверніть словник `{\"theta\": ..., \"var_reduction_pct\": ...}` з округленням до 3 і 1 знака відповідно.",
+    "starter": "import numpy as np\nimport pandas as pd\n\n# 1. Користувачі, зареєстровані до 2025-01-01\n# 2. Виручка виконаних замовлень за H1 і H2 2025\n# 3. Коефіцієнт theta і відсоток зниження дисперсії\nresult = \n",
+    "solution": "import numpy as np\nimport pandas as pd\n\nu24 = users[pd.to_datetime(users[\"registered_at\"]) < \"2025-01-01\"][\"id\"]\noi = order_items.assign(rev=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"])\no = orders[orders[\"status\"] == \"completed\"].merge(oi.groupby(\"order_id\", as_index=False)[\"rev\"].sum(), left_on=\"id\", right_on=\"order_id\")\no = o.assign(dt=pd.to_datetime(o[\"ordered_at\"]))\nh1 = o[(o[\"dt\"] >= \"2025-01-01\") & (o[\"dt\"] < \"2025-07-01\")].groupby(\"user_id\")[\"rev\"].sum()\nh2 = o[(o[\"dt\"] >= \"2025-07-01\") & (o[\"dt\"] < \"2026-01-01\")].groupby(\"user_id\")[\"rev\"].sum()\ndf = pd.DataFrame({\"user_id\": u24}).assign(x=lambda d: d[\"user_id\"].map(h1).fillna(0.0), y=lambda d: d[\"user_id\"].map(h2).fillna(0.0))\ntheta = float(np.cov(df[\"y\"], df[\"x\"], ddof=1)[0, 1] / np.var(df[\"x\"], ddof=1))\ny_cuped = df[\"y\"] - theta * (df[\"x\"] - df[\"x\"].mean())\nvar_red = float((1 - y_cuped.var(ddof=1) / df[\"y\"].var(ddof=1)) * 100)\nresult = {\"theta\": round(theta, 3), \"var_reduction_pct\": round(var_red, 1)}\n",
+    "altSolution": "import pandas as pd\n\nu24 = users[pd.to_datetime(users[\"registered_at\"]) < \"2025-01-01\"][[\"id\"]].rename(columns={\"id\": \"user_id\"})\noi = order_items.assign(rev=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"])\no = orders[orders[\"status\"] == \"completed\"].merge(oi.groupby(\"order_id\", as_index=False)[\"rev\"].sum(), left_on=\"id\", right_on=\"order_id\")\no[\"dt\"] = pd.to_datetime(o[\"ordered_at\"])\nh1 = o[(o[\"dt\"] >= \"2025-01-01\") & (o[\"dt\"] < \"2025-07-01\")].groupby(\"user_id\", as_index=False)[\"rev\"].sum().rename(columns={\"rev\": \"x\"})\nh2 = o[(o[\"dt\"] >= \"2025-07-01\") & (o[\"dt\"] < \"2026-01-01\")].groupby(\"user_id\", as_index=False)[\"rev\"].sum().rename(columns={\"rev\": \"y\"})\ndf = u24.merge(h1, on=\"user_id\", how=\"left\").merge(h2, on=\"user_id\", how=\"left\").fillna(0.0)\ntheta = float(df[\"y\"].cov(df[\"x\"]) / df[\"x\"].var())\nr2_pct = float((df[\"x\"].corr(df[\"y\"]) ** 2) * 100)\nresult = {\"theta\": round(theta, 3), \"var_reduction_pct\": round(r2_pct, 1)}\n",
+    "hints": [
+      "Спочатку відберіть `users` з `pd.to_datetime(registered_at) < '2025-01-01'`, щоб коваріата `x` була однаково спостережуваною для всіх користувачів.",
+      "Складіть виручку виконаних замовлень за `user_id` окремо за H1 і H2 2025, потім приєднайте до списку користувачів з `.fillna(0.0)`.",
+      "Теоретично частка знятої дисперсії в CUPED дорівнює квадрату кореляції $r^2(x, y)$: перевірте, що `(1 - y_cuped.var() / y.var()) * 100` дає те саме число (`12.9%`)."
+    ],
+    "explanation": "Передперіод (виручка за минуле півріччя) корелює з майбутньою виручкою користувача ($r \\approx 0.36$). CUPED знімає $r^2 \\approx 12.9\\%$ дисперсії, що еквівалентно безкоштовному прискоренню A/B-тесту приблизно на 13% без додаткового трафіку."
+  },
+  {
+    "id": "st-linregress-spend",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: кореляція і регресія",
+    "interview": true,
+    "datasets": [
+      "marketing_spend"
+    ],
+    "title": "Проста лінійна регресія: кліки від витрат",
+    "statement": "Для каналу `paid_search` з таблиці `marketing_spend` (рядки без пропусків у `spend` і `clicks`) побудуйте просту лінійну регресію залежності `clicks` (y) від `spend` (x) за допомогою `stats.linregress`.\n\nПоверніть словник `{\"slope\": ..., \"r2\": ...}`: нахил (скільки кліків у середньому дає 1 гривня бюджету, округлений до 4 знаків) і коефіцієнт детермінації $R^2$ (округлений до 3 знаків).",
+    "starter": "from scipy import stats\n\nps = marketing_spend[marketing_spend[\"channel\"] == \"paid_search\"].dropna(subset=[\"spend\", \"clicks\"])\nresult = \n",
+    "solution": "from scipy import stats\n\nps = marketing_spend[marketing_spend[\"channel\"] == \"paid_search\"].dropna(subset=[\"spend\", \"clicks\"])\nlr = stats.linregress(ps[\"spend\"], ps[\"clicks\"])\nresult = {\"slope\": round(float(lr.slope), 4), \"r2\": round(float(lr.rvalue ** 2), 3)}\n",
+    "altSolution": "from scipy import stats\n\nps = marketing_spend.query(\"channel == 'paid_search'\").dropna(subset=[\"spend\", \"clicks\"])\nslope, intercept, r_val, p_val, stderr = stats.linregress(ps[\"spend\"], ps[\"clicks\"])\nresult = {\"slope\": round(float(slope), 4), \"r2\": round(float(r_val ** 2), 3)}\n",
+    "hints": [
+      "Викличте `lr = stats.linregress(ps['spend'], ps['clicks'])` — перший аргумент завжди предиктор `x`, другий — цільова змінна `y`.",
+      "Нахил лежить у `lr.slope`, а коефіцієнт кореляції Пірсона — у `lr.rvalue`.",
+      "Для простої лінійної регресії $R^2 = r^2$, тобто `lr.rvalue ** 2`."
+    ],
+    "explanation": "`slope ≈ 0.0408` кліка на гривню означає, що кожен додатковий клік у `paid_search` коштує приблизно $1 / 0.0408 \\approx 24.5$ ₴. Високий $R^2 \\approx 0.943$ показує, що зв’язок майже лінійний — хоча за сильного зростання бюджету аукціон зазвичай починає дорожчати (насичення)."
+  }
+]

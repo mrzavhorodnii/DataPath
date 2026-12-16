@@ -1,0 +1,602 @@
+[
+  {
+    "id": "lc-sql-device-users",
+    "type": "sql",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Користувачі за пристроями",
+    "statement": "Скільки користувачів зареєструвалося з кожного пристрою? Виведіть `device` і `users`, спочатку найпопулярніший пристрій.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT device, count(*) AS users\nFROM users\nGROUP BY device\nORDER BY users DESC;\n",
+    "hints": [
+      "Один рядок результату — один пристрій.",
+      "Згрупуйте `users` за `device` і порахуйте рядки.",
+      "`GROUP BY device` і `ORDER BY users DESC`."
+    ],
+    "explanation": "Розминка, з якої часто починають live-coding: групування, підрахунок і сортування за псевдонімом агрегату.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "lc-sql-revenue-2025",
+    "type": "sql",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Виручка за 2025 рік",
+    "statement": "Порахуйте виручку виконаних замовлень (`status = 'completed'`) за 2025 рік. Виручка позиції — `quantity * unit_price - discount`. Виведіть одне число `revenue`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT sum(oi.quantity * oi.unit_price - oi.discount) AS revenue\nFROM orders AS o\nJOIN order_items AS oi ON oi.order_id = o.id\nWHERE o.status = 'completed'\n  AND o.ordered_at >= '2025-01-01' AND o.ordered_at < '2026-01-01';\n",
+    "hints": [
+      "Суми лежать у позиціях замовлень, а статус і дата — у самих замовленнях.",
+      "З’єднайте `orders` і `order_items` за `order_id`.",
+      "Фільтр за статусом і напіввідкритий проміжок дат `>= '2025-01-01' AND < '2026-01-01'`, далі `sum(...)`."
+    ],
+    "explanation": "Напіввідкритий проміжок за датою не втрачає замовлення 31 грудня після півночі, на відміну від `BETWEEN '2025-01-01' AND '2025-12-31'`. Знижка `discount` — на всю позицію, тому віднімається один раз, а не множиться на кількість.",
+    "ordered": false,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT sum(oi.quantity * oi.unit_price - oi.discount) AS revenue\nFROM order_items AS oi\nWHERE oi.order_id IN (\n  SELECT o.id\n  FROM orders AS o\n  WHERE o.status = 'completed'\n    AND o.ordered_at >= '2025-01-01' AND o.ordered_at < '2026-01-01'\n);\n"
+  },
+  {
+    "id": "lc-sql-top-price-active",
+    "type": "sql",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "П’ять найдорожчих товарів у продажу",
+    "statement": "Виведіть п’ять найдорожчих товарів, які зараз продаються (`is_active`): `name`, `category`, `price`. Спочатку найдорожчий.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT name, category, price\nFROM products\nWHERE is_active\nORDER BY price DESC, name\nLIMIT 5;\n",
+    "hints": [
+      "Потрібні лише активні товари.",
+      "`WHERE is_active` — булевий стовпець можна не порівнювати з `true`.",
+      "`ORDER BY price DESC` і `LIMIT 5`; другий ключ сортування робить результат однозначним."
+    ],
+    "explanation": "На співбесіді варто вголос сказати про нічиї: якщо у п’ятого і шостого товару однакова ціна, `LIMIT` відріже одного випадково. Другий ключ сортування (`name`) робить відповідь відтворюваною.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "lc-sql-payment-2025",
+    "type": "sql",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Способи оплати у 2025 році",
+    "statement": "Скільки замовлень оформлено кожним способом оплати у 2025 році (усі статуси)? Виведіть `payment_method` і `orders`, спочатку найчастіший спосіб.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT payment_method, count(*) AS orders\nFROM orders\nWHERE ordered_at >= '2025-01-01' AND ordered_at < '2026-01-01'\nGROUP BY payment_method\nORDER BY orders DESC;\n",
+    "hints": [
+      "Фільтр за роком, потім групування.",
+      "Умова на дату — у `WHERE`, до групування.",
+      "`GROUP BY payment_method`, `count(*)`, сортування за спаданням."
+    ],
+    "explanation": "Фільтр за рядками ставиться в `WHERE`: він відкидає зайві замовлення до групування, і база рахує менше.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "lc-sql-avg-age-country",
+    "type": "sql",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Середній вік за країнами",
+    "statement": "Для кожної країни виведіть `country`, кількість клієнтів із вказаним віком `with_age` і середній вік `avg_age` (1 знак після коми). Відсортуйте за `country`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT country,\n       count(age) AS with_age,\n       round(avg(age), 1) AS avg_age\nFROM users\nGROUP BY country\nORDER BY country;\n",
+    "hints": [
+      "Вік вказано не в усіх: перевірте, як агрегати поводяться з NULL.",
+      "`count(age)` рахує лише непорожні значення, `avg(age)` теж пропускає NULL.",
+      "`round(avg(age), 1)` і `GROUP BY country`."
+    ],
+    "explanation": "Агрегати за стовпцем пропускають NULL, тому `avg(age)` — середнє лише серед тих, у кого вік є. `count(*)` тут дав би всіх клієнтів країни, а не тих, за ким порахована середня.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "lc-sql-spend-2025",
+    "type": "sql",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Маркетингові витрати за каналами",
+    "statement": "Скільки витрачено на кожен канал у 2025 році? Виведіть `channel` і `spend`, спочатку найзатратніший канал.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT channel, sum(spend) AS spend\nFROM marketing_spend\nWHERE date >= '2025-01-01' AND date < '2026-01-01'\nGROUP BY channel\nORDER BY spend DESC;\n",
+    "hints": [
+      "Витрати за днями і каналами лежать у `marketing_spend`.",
+      "Відфільтруйте 2025 рік і згрупуйте за каналом.",
+      "`sum(spend)`, `GROUP BY channel`, `ORDER BY spend DESC`."
+    ],
+    "explanation": "Псевдонім агрегату можна використовувати в `ORDER BY`, бо сортування виконується після `SELECT`.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "lc-sql-active-mrr",
+    "type": "sql",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "MRR активних підписок",
+    "statement": "Для активних підписок (`status = 'active'`) виведіть за кожним тарифом `plan`, кількість підписок `subscriptions` і сумарний `mrr`. Спочатку тариф з найбільшим MRR.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT plan, count(*) AS subscriptions, sum(mrr) AS mrr\nFROM subscriptions\nWHERE status = 'active'\nGROUP BY plan\nORDER BY mrr DESC;\n",
+    "hints": [
+      "Потрібні лише активні підписки.",
+      "Згрупуйте за `plan`.",
+      "`count(*)` і `sum(mrr)` в одному `SELECT`."
+    ],
+    "explanation": "MRR — щомісячний регулярний дохід. У річного тарифу в стовпці `mrr` уже лежить місячна частка, тому підсумовувати її з місячними тарифами коректно.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "lc-sql-hires-by-year",
+    "type": "sql",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Найми за роками",
+    "statement": "Скільки співробітників найнято в кожному році, починаючи з 2020-го? Виведіть `year` (ціле число) і `hires`, за зростанням року.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT extract(year FROM hired_at)::int AS year, count(*) AS hires\nFROM employees\nWHERE hired_at >= '2020-01-01'\nGROUP BY 1\nORDER BY 1;\n",
+    "hints": [
+      "Рік витягується з дати функцією `extract`.",
+      "`extract(year FROM hired_at)` повертає дробовий тип — приведіть до `int`.",
+      "Фільтр `hired_at >= '2020-01-01'`, групування за роком."
+    ],
+    "explanation": "Фільтр за самою датою, а не за `extract(...) >= 2020`, зберігає можливість використати індекс за `hired_at`.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT year, count(*) AS hires\nFROM (SELECT extract(year FROM hired_at)::int AS year FROM employees) AS e\nWHERE year >= 2020\nGROUP BY year\nORDER BY year;\n"
+  },
+  {
+    "id": "lc-sql-top-promo",
+    "type": "sql",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Найпопулярніші промокоди",
+    "statement": "Виведіть три промокоди, з якими оформлено найбільше замовлень (усі статуси): `promo_code` і `orders`. Замовлення без промокоду не враховуйте.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT promo_code, count(*) AS orders\nFROM orders\nWHERE promo_code IS NOT NULL\nGROUP BY promo_code\nORDER BY orders DESC\nLIMIT 3;\n",
+    "hints": [
+      "Без фільтра в топ потрапить група NULL — замовлення без промокоду.",
+      "`WHERE promo_code IS NOT NULL`.",
+      "Групування, сортування за спаданням і `LIMIT 3`."
+    ],
+    "explanation": "`GROUP BY` збирає всі NULL в одну групу, і тут вона була б найбільшою. Порівняння `promo_code <> ''` або `= NULL` її не прибирає — лише `IS NOT NULL`.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "lc-sql-users-no-city",
+    "type": "sql",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Клієнти без міста",
+    "statement": "Для кожної країни виведіть `country`, кількість клієнтів `users` і кількість клієнтів без вказаного міста `no_city`. Спочатку країни з найбільшим `no_city`, за рівності — за `country`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT country,\n       count(*) AS users,\n       count(*) - count(city) AS no_city\nFROM users\nGROUP BY country\nORDER BY no_city DESC, country;\n",
+    "hints": [
+      "`count(*)` і `count(city)` рахують різне.",
+      "`count(city)` пропускає NULL, отже різниця з `count(*)` — кількість пропусків.",
+      "Або `count(*) FILTER (WHERE city IS NULL)`."
+    ],
+    "explanation": "Різниця `count(*) - count(стовпець)` — швидкий спосіб порахувати пропуски, який працює в будь-якому діалекті SQL.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT country,\n       count(*) AS users,\n       count(*) FILTER (WHERE city IS NULL) AS no_city\nFROM users\nGROUP BY country\nORDER BY no_city DESC, country;\n"
+  },
+  {
+    "id": "lc-sql-promo-share-month",
+    "type": "sql",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Частка замовлень із промокодом за місяцями",
+    "statement": "Для кожного місяця 2025 року виведіть `month` (дата першого дня), кількість замовлень `orders` (усі статуси) і частку замовлень із промокодом `promo_pct` у відсотках з 1 знаком. Відсортуйте за місяцем.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT date_trunc('month', ordered_at)::date AS month,\n       count(*) AS orders,\n       round(100.0 * count(promo_code) / count(*), 1) AS promo_pct\nFROM orders\nWHERE ordered_at >= '2025-01-01' AND ordered_at < '2026-01-01'\nGROUP BY 1\nORDER BY 1;\n",
+    "hints": [
+      "Місяць — `date_trunc('month', ordered_at)::date`.",
+      "Кількість замовлень із промокодом — `count(promo_code)` або `count(*) FILTER (...)`.",
+      "Помножте на `100.0`, щоб ділення не стало цілочисельним."
+    ],
+    "explanation": "У PostgreSQL `count(...) / count(*)` — ділення цілих, воно дало б 0. `100.0 *` на початку виразу робить його дробовим.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT date_trunc('month', ordered_at)::date AS month,\n       count(*) AS orders,\n       round(100.0 * count(*) FILTER (WHERE promo_code IS NOT NULL) / count(*), 1) AS promo_pct\nFROM orders\nWHERE ordered_at >= '2025-01-01' AND ordered_at < '2026-01-01'\nGROUP BY 1\nORDER BY 1;\n"
+  },
+  {
+    "id": "lc-sql-aov-channel",
+    "type": "sql",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Середній чек за каналами залучення",
+    "statement": "Порахуйте середній чек виконаних замовлень за каналом залучення покупця: `channel`, `orders`, `aov` (2 знаки). Сума замовлення — сума його позицій `quantity * unit_price - discount`. Спочатку канал з найвищим чеком.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH order_sums AS (\n  SELECT o.id, o.user_id, sum(oi.quantity * oi.unit_price - oi.discount) AS amount\n  FROM orders AS o\n  JOIN order_items AS oi ON oi.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id, o.user_id\n)\nSELECT u.acquisition_channel AS channel,\n       count(*) AS orders,\n       round(avg(s.amount), 2) AS aov\nFROM order_sums AS s\nJOIN users AS u ON u.id = s.user_id\nGROUP BY u.acquisition_channel\nORDER BY aov DESC;\n",
+    "hints": [
+      "Середній чек — середнє за замовленнями, а не за позиціями.",
+      "Спочатку порахуйте суму кожного замовлення в CTE, потім приєднайте користувачів.",
+      "`avg(amount)` за каналом; `avg` за позиціями дав би середній розмір позиції."
+    ],
+    "explanation": "Типова помилка — `avg(quantity * unit_price - discount)` прямо по позиціях: це середня позиція, а не середнє замовлення. Інший правильний шлях — виручка каналу, поділена на `count(DISTINCT o.id)`.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT u.acquisition_channel AS channel,\n       count(DISTINCT o.id) AS orders,\n       round(sum(oi.quantity * oi.unit_price - oi.discount) / count(DISTINCT o.id), 2) AS aov\nFROM orders AS o\nJOIN order_items AS oi ON oi.order_id = o.id\nJOIN users AS u ON u.id = o.user_id\nWHERE o.status = 'completed'\nGROUP BY u.acquisition_channel\nORDER BY aov DESC;\n"
+  },
+  {
+    "id": "lc-sql-buyer-conv-channel",
+    "type": "sql",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Конверсія в покупця за каналами",
+    "statement": "Для кожного каналу залучення виведіть `channel`, кількість користувачів `users`, кількість користувачів хоча б із одним виконаним замовленням `buyers` і конверсію `conversion_pct` (1 знак). Спочатку канал з найвищою конверсією.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT u.acquisition_channel AS channel,\n       count(DISTINCT u.id) AS users,\n       count(DISTINCT o.user_id) AS buyers,\n       round(100.0 * count(DISTINCT o.user_id) / count(DISTINCT u.id), 1) AS conversion_pct\nFROM users AS u\nLEFT JOIN orders AS o ON o.user_id = u.id AND o.status = 'completed'\nGROUP BY u.acquisition_channel\nORDER BY conversion_pct DESC;\n",
+    "hints": [
+      "Користувачі без замовлень мають лишитися в знаменнику.",
+      "`LEFT JOIN` з умовою на статус в `ON`, а не в `WHERE`.",
+      "Після з’єднання користувач повторюється за кількістю замовлень — рахуйте `count(DISTINCT ...)`."
+    ],
+    "explanation": "Дві пастки одразу: умова `status = 'completed'` у `WHERE` викинула б користувачів без замовлень і зробила б конверсію 100%, а `count(*)` після з’єднання рахував би замовлення, а не людей.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT u.acquisition_channel AS channel,\n       count(*) AS users,\n       sum(CASE WHEN EXISTS (SELECT 1 FROM orders AS o WHERE o.user_id = u.id AND o.status = 'completed') THEN 1 ELSE 0 END) AS buyers,\n       round(100.0 * sum(CASE WHEN EXISTS (SELECT 1 FROM orders AS o WHERE o.user_id = u.id AND o.status = 'completed') THEN 1 ELSE 0 END) / count(*), 1) AS conversion_pct\nFROM users AS u\nGROUP BY u.acquisition_channel\nORDER BY conversion_pct DESC;\n"
+  },
+  {
+    "id": "lc-sql-category-margin",
+    "type": "sql",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Маржа за категоріями",
+    "statement": "За виконаними замовленнями 2025 року порахуйте для кожної категорії виручку `revenue`, маржу `margin` (виручка мінус `quantity * cost`) і рентабельність `margin_pct` (1 знак). Товари без собівартості (`cost` порожній) не враховуйте. Спочатку найприбутковіша категорія.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT p.category,\n       sum(oi.quantity * oi.unit_price - oi.discount) AS revenue,\n       sum(oi.quantity * oi.unit_price - oi.discount - oi.quantity * p.cost) AS margin,\n       round(100 * sum(oi.quantity * oi.unit_price - oi.discount - oi.quantity * p.cost) / sum(oi.quantity * oi.unit_price - oi.discount), 1) AS margin_pct\nFROM order_items AS oi\nJOIN orders AS o ON o.id = oi.order_id\nJOIN products AS p ON p.id = oi.product_id\nWHERE o.status = 'completed'\n  AND o.ordered_at >= '2025-01-01' AND o.ordered_at < '2026-01-01'\n  AND p.cost IS NOT NULL\nGROUP BY p.category\nORDER BY margin_pct DESC;\n",
+    "hints": [
+      "Собівартість — у `products.cost`, кількість і ціна — у позиціях.",
+      "Відкиньте товари з порожнім `cost`: інакше маржа позиції стане NULL і випаде із суми, а виручка лишиться.",
+      "Рентабельність — `100 * sum(маржа) / sum(виручка)`, а не середнє відсотків по позиціях."
+    ],
+    "explanation": "Якщо не відфільтрувати `cost IS NULL`, `sum(маржа)` мовчки пропустить такі позиції, а `sum(виручка)` їх урахує — рентабельність буде занижена. Відношення сум, а не середнє відношень, зважує категорії за виручкою.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "lc-sql-return-rate-category",
+    "type": "sql",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Частка повернень за категоріями",
+    "statement": "Для кожної категорії порахуйте, скільки замовлень містять її товари (`orders`, усі статуси), і яка частка цих замовлень повернена (`returned_pct`, 1 знак).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT p.category,\n       count(DISTINCT o.id) AS orders,\n       round(100.0 * count(DISTINCT o.id) FILTER (WHERE o.status = 'returned') / count(DISTINCT o.id), 1) AS returned_pct\nFROM orders AS o\nJOIN order_items AS oi ON oi.order_id = o.id\nJOIN products AS p ON p.id = oi.product_id\nGROUP BY p.category\nORDER BY returned_pct DESC;\n",
+    "hints": [
+      "Замовлення з двома товарами однієї категорії не має рахуватися двічі.",
+      "`count(DISTINCT o.id)` за категорією.",
+      "Повернені — той самий підрахунок з `FILTER (WHERE o.status = 'returned')`."
+    ],
+    "explanation": "Одне замовлення може потрапити в кілька категорій — це нормально: частка повернень рахується для кожної категорії окремо. А всередині категорії замовлення враховується один раз завдяки `DISTINCT`.",
+    "ordered": false,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "WITH oc AS (\n  SELECT DISTINCT o.id, o.status, p.category\n  FROM orders AS o\n  JOIN order_items AS oi ON oi.order_id = o.id\n  JOIN products AS p ON p.id = oi.product_id\n)\nSELECT category,\n       count(*) AS orders,\n       round(100.0 * sum(CASE WHEN status = 'returned' THEN 1 ELSE 0 END) / count(*), 1) AS returned_pct\nFROM oc\nGROUP BY category\nORDER BY returned_pct DESC;\n"
+  },
+  {
+    "id": "lc-sql-session-duration",
+    "type": "sql",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Тривалість сесій у грудні",
+    "statement": "За подіями грудня 2025 року порахуйте тривалість кожної сесії (від першої до останньої події) і виведіть за платформами `platform`, кількість сесій `sessions` і середню тривалість у хвилинах `avg_minutes` (1 знак). Відсортуйте за `platform`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH s AS (\n  SELECT session_id, platform, max(event_ts) - min(event_ts) AS duration\n  FROM events\n  WHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01'\n  GROUP BY session_id, platform\n)\nSELECT platform,\n       count(*) AS sessions,\n       round(avg(extract(epoch FROM duration)) / 60, 1) AS avg_minutes\nFROM s\nGROUP BY platform\nORDER BY platform;\n",
+    "hints": [
+      "Спочатку один рядок на сесію, потім агрегат за платформами.",
+      "Тривалість — `max(event_ts) - min(event_ts)` всередині сесії; це `interval`.",
+      "`extract(epoch FROM duration)` дає секунди; поділіть на 60."
+    ],
+    "explanation": "Агрегат від агрегату потребує двох кроків: CTE за сесіями, потім середнє за платформами. Дублікати подій на тривалість не впливають — мінімум і максимум від повторів не змінюються.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "WITH s AS (\n  SELECT session_id, platform, max(event_ts) - min(event_ts) AS duration\n  FROM events\n  WHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01'\n  GROUP BY session_id, platform\n)\nSELECT platform,\n       count(*) AS sessions,\n       round(extract(epoch FROM avg(duration)) / 60, 1) AS avg_minutes\nFROM s\nGROUP BY platform\nORDER BY platform;\n"
+  },
+  {
+    "id": "lc-sql-abandoned-carts",
+    "type": "sql",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Покинуті кошики",
+    "statement": "Сесія з покинутим кошиком — та, де було `add_to_cart`, але не було `purchase`. За подіями грудня 2025 року виведіть для кожної платформи `platform`, кількість сесій із додаванням у кошик `cart_sessions`, кількість покинутих `abandoned` і їх частку `abandoned_pct` (1 знак). Відсортуйте за `platform`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH s AS (\n  SELECT session_id,\n         platform,\n         max(CASE WHEN event_type = 'add_to_cart' THEN 1 ELSE 0 END) AS has_cart,\n         max(CASE WHEN event_type = 'purchase' THEN 1 ELSE 0 END) AS has_purchase\n  FROM events\n  WHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01'\n  GROUP BY session_id, platform\n)\nSELECT platform,\n       sum(has_cart) AS cart_sessions,\n       sum(CASE WHEN has_cart = 1 AND has_purchase = 0 THEN 1 ELSE 0 END) AS abandoned,\n       round(100.0 * sum(CASE WHEN has_cart = 1 AND has_purchase = 0 THEN 1 ELSE 0 END) / sum(has_cart), 1) AS abandoned_pct\nFROM s\nGROUP BY platform\nORDER BY platform;\n",
+    "hints": [
+      "Ознаки «була подія» потрібні на рівні сесії.",
+      "`max(CASE WHEN event_type = 'add_to_cart' THEN 1 ELSE 0 END)` — прапорець на сесію.",
+      "Потім за платформами: сума прапорців кошика і сума «кошик без покупки»."
+    ],
+    "explanation": "Прапорці через `max(CASE ...)` працюють у будь-якому діалекті. У PostgreSQL те саме коротше: `bool_or(event_type = 'add_to_cart')`.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "WITH carts AS (\n  SELECT DISTINCT session_id, platform\n  FROM events\n  WHERE event_type = 'add_to_cart'\n    AND event_ts >= '2025-12-01' AND event_ts < '2026-01-01'\n)\nSELECT c.platform,\n       count(*) AS cart_sessions,\n       count(*) FILTER (WHERE NOT EXISTS (\n         SELECT 1 FROM events AS e\n         WHERE e.session_id = c.session_id AND e.event_type = 'purchase'\n           AND e.event_ts >= '2025-12-01' AND e.event_ts < '2026-01-01'\n       )) AS abandoned,\n       round(100.0 * count(*) FILTER (WHERE NOT EXISTS (\n         SELECT 1 FROM events AS e\n         WHERE e.session_id = c.session_id AND e.event_type = 'purchase'\n           AND e.event_ts >= '2025-12-01' AND e.event_ts < '2026-01-01'\n       )) / count(*), 1) AS abandoned_pct\nFROM carts AS c\nGROUP BY c.platform\nORDER BY c.platform;\n"
+  },
+  {
+    "id": "lc-sql-yoy-category",
+    "type": "sql",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Виручка категорій: 2025 до 2024",
+    "statement": "Для кожної категорії виведіть виручку виконаних замовлень за 2024 рік `revenue_2024`, за 2025 рік `revenue_2025` і зростання `growth_pct` (1 знак). Спочатку категорія з найшвидшим зростанням.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH r AS (\n  SELECT p.category,\n         sum(oi.quantity * oi.unit_price - oi.discount) FILTER (WHERE o.ordered_at < '2025-01-01') AS revenue_2024,\n         sum(oi.quantity * oi.unit_price - oi.discount) FILTER (WHERE o.ordered_at >= '2025-01-01') AS revenue_2025\n  FROM orders AS o\n  JOIN order_items AS oi ON oi.order_id = o.id\n  JOIN products AS p ON p.id = oi.product_id\n  WHERE o.status = 'completed'\n    AND o.ordered_at >= '2024-01-01' AND o.ordered_at < '2026-01-01'\n  GROUP BY p.category\n)\nSELECT category, revenue_2024, revenue_2025,\n       round(100 * (revenue_2025 - revenue_2024) / revenue_2024, 1) AS growth_pct\nFROM r\nORDER BY growth_pct DESC;\n",
+    "hints": [
+      "Обидві суми потрібні в одному рядку категорії.",
+      "Умовна агрегація: `sum(...) FILTER (WHERE рік = ...)` або `sum(CASE WHEN ... THEN ... END)`.",
+      "Зростання — `(нове − старе) / старе`; порахуйте в CTE суми, а відсоток зовні."
+    ],
+    "explanation": "Умовна агрегація розгортає роки в стовпці за один прохід по даних, без двох підзапитів і з’єднання.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "WITH y AS (\n  SELECT p.category, extract(year FROM o.ordered_at) AS yr, sum(oi.quantity * oi.unit_price - oi.discount) AS revenue\n  FROM orders AS o\n  JOIN order_items AS oi ON oi.order_id = o.id\n  JOIN products AS p ON p.id = oi.product_id\n  WHERE o.status = 'completed'\n    AND o.ordered_at >= '2024-01-01' AND o.ordered_at < '2026-01-01'\n  GROUP BY 1, 2\n)\nSELECT a.category, a.revenue AS revenue_2024, b.revenue AS revenue_2025,\n       round(100 * (b.revenue - a.revenue) / a.revenue, 1) AS growth_pct\nFROM y AS a\nJOIN y AS b ON b.category = a.category AND b.yr = 2025\nWHERE a.yr = 2024\nORDER BY growth_pct DESC;\n"
+  },
+  {
+    "id": "lc-sql-sub-lifetime",
+    "type": "sql",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Строк життя завершених підписок",
+    "statement": "Для підписок, у яких є дата завершення, виведіть за тарифом `plan` кількість таких підписок `ended` і їх середню тривалість у днях `avg_days` (1 знак). Спочатку тариф з найдовшою підпискою.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT plan,\n       count(*) AS ended,\n       round(avg(ended_at - started_at), 1) AS avg_days\nFROM subscriptions\nWHERE ended_at IS NOT NULL\nGROUP BY plan\nORDER BY avg_days DESC;\n",
+    "hints": [
+      "Активні підписки ще не закінчилися — їх тривалість невідома.",
+      "Різниця двох `date` у PostgreSQL — ціле число днів.",
+      "`avg(ended_at - started_at)` за тарифом."
+    ],
+    "explanation": "Якщо включити активні підписки з «поточною датою» замість завершення, середнє залежатиме від дня запуску запиту. Чесніше рахувати завершені окремо — або будувати криву виживання.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT plan,\n       count(ended_at) AS ended,\n       round(avg(ended_at - started_at), 1) AS avg_days\nFROM subscriptions\nGROUP BY plan\nORDER BY avg_days DESC;\n"
+  },
+  {
+    "id": "lc-sql-price-drift",
+    "type": "sql",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Ціна в замовленні та поточна ціна",
+    "statement": "Наскільки в середньому ціна позиції в замовленнях 2024 року (`unit_price`) нижча за поточну ціну товару (`products.price`)? Виведіть за категоріями `category`, кількість позицій `items` і середній розрив `avg_gap_pct` = середнє по позиціях `100 * (price - unit_price) / price` (1 знак).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT p.category,\n       count(*) AS items,\n       round(avg(100 * (p.price - oi.unit_price) / p.price), 1) AS avg_gap_pct\nFROM order_items AS oi\nJOIN orders AS o ON o.id = oi.order_id\nJOIN products AS p ON p.id = oi.product_id\nWHERE o.ordered_at >= '2024-01-01' AND o.ordered_at < '2025-01-01'\nGROUP BY p.category\nORDER BY avg_gap_pct DESC;\n",
+    "hints": [
+      "Ціна на момент покупки — у позиції замовлення, поточна — у довіднику товарів.",
+      "З’єднайте три таблиці: позиції, замовлення (для дати) і товари.",
+      "Розрив рахується для кожної позиції, потім `avg` за категорією."
+    ],
+    "explanation": "Це пастка з реальної роботи: `products.price` — сьогоднішня ціна, і виручку минулих періодів за нею рахувати не можна. Для історії беруть ціну з рядка замовлення.",
+    "ordered": false,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "lc-sql-top3-share-category",
+    "type": "sql",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Частка топ-3 товарів у категорії",
+    "statement": "За виконаними замовленнями 2025 року знайдіть для кожної категорії, яку частку її виручки дають три найпродаваніші за виручкою товари: `category`, `top3_share_pct` (1 знак). Спочатку категорія з найвищою концентрацією.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH pr AS (\n  SELECT p.category, p.id, sum(oi.quantity * oi.unit_price - oi.discount) AS revenue\n  FROM orders AS o\n  JOIN order_items AS oi ON oi.order_id = o.id\n  JOIN products AS p ON p.id = oi.product_id\n  WHERE o.status = 'completed'\n    AND o.ordered_at >= '2025-01-01' AND o.ordered_at < '2026-01-01'\n  GROUP BY p.category, p.id\n),\nranked AS (\n  SELECT category, revenue,\n         row_number() OVER (PARTITION BY category ORDER BY revenue DESC, id) AS rn\n  FROM pr\n)\nSELECT category,\n       round(100 * sum(revenue) FILTER (WHERE rn <= 3) / sum(revenue), 1) AS top3_share_pct\nFROM ranked\nGROUP BY category\nORDER BY top3_share_pct DESC;\n",
+    "hints": [
+      "Спочатку виручка кожного товару, потім ранг всередині категорії.",
+      "`row_number() OVER (PARTITION BY category ORDER BY revenue DESC)`.",
+      "Зовні вікна: сума виручки з `rn <= 3`, поділена на всю виручку категорії."
+    ],
+    "explanation": "Вікно нумерує товари, а умовна агрегація у зовнішньому запиті рахує чисельник і знаменник за один прохід. Фільтр `rn <= 3` у `WHERE` вилучив би зі знаменника інші товари.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "WITH pr AS (\n  SELECT p.category, p.id, sum(oi.quantity * oi.unit_price - oi.discount) AS revenue\n  FROM orders AS o\n  JOIN order_items AS oi ON oi.order_id = o.id\n  JOIN products AS p ON p.id = oi.product_id\n  WHERE o.status = 'completed'\n    AND o.ordered_at >= '2025-01-01' AND o.ordered_at < '2026-01-01'\n  GROUP BY p.category, p.id\n),\ntop3 AS (\n  SELECT a.category, a.revenue\n  FROM pr AS a\n  WHERE (SELECT count(*) FROM pr AS b\n         WHERE b.category = a.category\n           AND (b.revenue > a.revenue OR (b.revenue = a.revenue AND b.id < a.id))) < 3\n)\nSELECT t.category,\n       round(100 * sum(t.revenue) / (SELECT sum(revenue) FROM pr WHERE pr.category = t.category), 1) AS top3_share_pct\nFROM top3 AS t\nGROUP BY t.category\nORDER BY top3_share_pct DESC;\n"
+  },
+  {
+    "id": "lc-sql-vip-month",
+    "type": "sql",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Коли клієнти стають VIP",
+    "statement": "Клієнт стає VIP у те замовлення, на якому його накопичена виручка за виконаними замовленнями вперше досягає 100 000 ₴. Виведіть за місяцями цієї події `month` (перший день місяця) і кількість нових VIP `new_vips`. Відсортуйте за місяцем.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH order_sums AS (\n  SELECT o.id, o.user_id, o.ordered_at, sum(oi.quantity * oi.unit_price - oi.discount) AS amount\n  FROM orders AS o\n  JOIN order_items AS oi ON oi.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id, o.user_id, o.ordered_at\n),\nrunning AS (\n  SELECT user_id, ordered_at, amount,\n         sum(amount) OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS total\n  FROM order_sums\n)\nSELECT date_trunc('month', ordered_at)::date AS month, count(*) AS new_vips\nFROM running\nWHERE total >= 100000 AND total - amount < 100000\nGROUP BY 1\nORDER BY 1;\n",
+    "hints": [
+      "Потрібна накопичувальна сума за кожним клієнтом у порядку замовлень.",
+      "`sum(amount) OVER (PARTITION BY user_id ORDER BY ordered_at, id)` — накопичено після цього замовлення.",
+      "Поріг перетнуто в замовленні, де після нього `total >= 100000`, а до нього (`total - amount`) було менше."
+    ],
+    "explanation": "Умова «до замовлення менше порога, після — не менше» вибирає рівно одне замовлення на клієнта без `row_number`. Другий ключ сортування `id` потрібен, якщо в клієнта два замовлення в одну секунду.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "WITH order_sums AS (\n  SELECT o.id, o.user_id, o.ordered_at, sum(oi.quantity * oi.unit_price - oi.discount) AS amount\n  FROM orders AS o\n  JOIN order_items AS oi ON oi.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id, o.user_id, o.ordered_at\n),\nrunning AS (\n  SELECT a.user_id, a.ordered_at, a.amount, sum(b.amount) AS total\n  FROM order_sums AS a\n  JOIN order_sums AS b\n    ON b.user_id = a.user_id\n   AND (b.ordered_at < a.ordered_at OR (b.ordered_at = a.ordered_at AND b.id <= a.id))\n  GROUP BY a.id, a.user_id, a.ordered_at, a.amount\n)\nSELECT date_trunc('month', ordered_at)::date AS month, count(*) AS new_vips\nFROM running\nWHERE total >= 100000 AND total - amount < 100000\nGROUP BY 1\nORDER BY 1;\n"
+  },
+  {
+    "id": "lc-sql-second-order-median",
+    "type": "sql",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Медіана днів до другого замовлення",
+    "statement": "Для покупців хоча б із двома виконаними замовленнями порахуйте кількість днів між першим і другим замовленням (за датами). Виведіть за каналом залучення `channel`, кількість таких покупців `repeat_buyers` і медіану днів `median_days`. Спочатку канал з найкоротшою медіаною, за рівності — за `channel`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH numbered AS (\n  SELECT user_id, ordered_at,\n         row_number() OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS rn\n  FROM orders\n  WHERE status = 'completed'\n),\npairs AS (\n  SELECT user_id,\n         max(ordered_at) FILTER (WHERE rn = 1) AS first_at,\n         max(ordered_at) FILTER (WHERE rn = 2) AS second_at\n  FROM numbered\n  WHERE rn <= 2\n  GROUP BY user_id\n)\nSELECT u.acquisition_channel AS channel,\n       count(*) AS repeat_buyers,\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY p.second_at::date - p.first_at::date) AS median_days\nFROM pairs AS p\nJOIN users AS u ON u.id = p.user_id\nWHERE p.second_at IS NOT NULL\nGROUP BY u.acquisition_channel\nORDER BY median_days, channel;\n",
+    "hints": [
+      "Пронумеруйте виконані замовлення кожного покупця за часом.",
+      "Перше і друге замовлення розгорніть в один рядок: `max(...) FILTER (WHERE rn = 1)` і `rn = 2`.",
+      "Різниця дат — у днях; медіана — `percentile_cont(0.5) WITHIN GROUP (ORDER BY ...)`."
+    ],
+    "explanation": "Медіана стійка до рідкісних клієнтів, які повернулися через рік. Фільтр `rn <= 2` стоїть зовні вікна — в окремому CTE, інакше він виконався б раніше за нумерацію.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "WITH nxt AS (\n  SELECT user_id, ordered_at,\n         lead(ordered_at) OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS next_at,\n         row_number() OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS rn\n  FROM orders\n  WHERE status = 'completed'\n)\nSELECT u.acquisition_channel AS channel,\n       count(*) AS repeat_buyers,\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY n.next_at::date - n.ordered_at::date) AS median_days\nFROM nxt AS n\nJOIN users AS u ON u.id = n.user_id\nWHERE n.rn = 1 AND n.next_at IS NOT NULL\nGROUP BY u.acquisition_channel\nORDER BY median_days, channel;\n"
+  },
+  {
+    "id": "lc-sql-top-category-country",
+    "type": "sql",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Головна категорія в кожній країні",
+    "statement": "За виконаними замовленнями знайдіть у кожній країні категорію з найбільшою виручкою: `country`, `category`, `revenue`. Спочатку країна з найбільшою виручкою провідної категорії.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH r AS (\n  SELECT u.country, p.category, sum(oi.quantity * oi.unit_price - oi.discount) AS revenue\n  FROM orders AS o\n  JOIN order_items AS oi ON oi.order_id = o.id\n  JOIN products AS p ON p.id = oi.product_id\n  JOIN users AS u ON u.id = o.user_id\n  WHERE o.status = 'completed'\n  GROUP BY u.country, p.category\n),\nranked AS (\n  SELECT country, category, revenue,\n         rank() OVER (PARTITION BY country ORDER BY revenue DESC) AS rnk\n  FROM r\n)\nSELECT country, category, revenue\nFROM ranked\nWHERE rnk = 1\nORDER BY revenue DESC;\n",
+    "hints": [
+      "Спочатку виручка за парами «країна — категорія».",
+      "Ранжуйте категорії всередині країни: `rank() OVER (PARTITION BY country ORDER BY revenue DESC)`.",
+      "Залиште `rnk = 1` у зовнішньому запиті."
+    ],
+    "explanation": "`rank` поверне обидві категорії, якщо виручка збіглася, — на співбесіді варто проговорити, яка поведінка потрібна бізнесу. У PostgreSQL ту саму задачу розв’язує `DISTINCT ON (country)`.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT country, category, revenue\nFROM (\n  SELECT DISTINCT ON (u.country) u.country, p.category, sum(oi.quantity * oi.unit_price - oi.discount) AS revenue\n  FROM orders AS o\n  JOIN order_items AS oi ON oi.order_id = o.id\n  JOIN products AS p ON p.id = oi.product_id\n  JOIN users AS u ON u.id = o.user_id\n  WHERE o.status = 'completed'\n  GROUP BY u.country, p.category\n  ORDER BY u.country, sum(oi.quantity * oi.unit_price - oi.discount) DESC\n) AS t\nORDER BY revenue DESC;\n"
+  },
+  {
+    "id": "lc-sql-wow-drop",
+    "type": "sql",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Провали до минулого тижня",
+    "statement": "Знайдіть дні з 1 жовтня по 31 грудня 2025 року, коли замовлень (усі статуси) було більше ніж на 25% менше, ніж у той самий день тижнем раніше. Виведіть `day`, `orders`, `week_ago` і `change_pct` (1 знак), за зростанням дати.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH daily AS (\n  SELECT ordered_at::date AS day, count(*) AS orders\n  FROM orders\n  GROUP BY 1\n),\nw AS (\n  SELECT day, orders,\n         lag(orders, 7) OVER (ORDER BY day) AS week_ago\n  FROM daily\n)\nSELECT day, orders, week_ago,\n       round(100.0 * (orders - week_ago) / week_ago, 1) AS change_pct\nFROM w\nWHERE day >= '2025-10-01' AND day < '2026-01-01'\n  AND orders < 0.75 * week_ago\nORDER BY day;\n",
+    "hints": [
+      "Спочатку замовлення за днями, потім порівняння зі значенням на сім рядків назад.",
+      "`lag(orders, 7) OVER (ORDER BY day)` — той самий день тижня тижнем раніше (якщо пропусків днів немає).",
+      "Фільтр за датами і порогом — у зовнішньому запиті, інакше у 1 жовтня не буде «минулого тижня»."
+    ],
+    "explanation": "`lag(..., 7)` спирається на те, що в ряду немає пропущених днів: у ShopFlow замовлення є щодня. Якщо пропуски можливі, надійніше з’єднати ряд сам із собою за `day - 7` або доповнити календар через `generate_series`.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "WITH daily AS (\n  SELECT ordered_at::date AS day, count(*) AS orders\n  FROM orders\n  GROUP BY 1\n)\nSELECT a.day, a.orders, b.orders AS week_ago,\n       round(100.0 * (a.orders - b.orders) / b.orders, 1) AS change_pct\nFROM daily AS a\nJOIN daily AS b ON b.day = a.day - 7\nWHERE a.day >= '2025-10-01' AND a.day < '2026-01-01'\n  AND a.orders < 0.75 * b.orders\nORDER BY a.day;\n"
+  },
+  {
+    "id": "lc-sql-active-subs-month-end",
+    "type": "sql",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Активні підписки на кінець місяця",
+    "statement": "Підписка активна на дату `d`, якщо `started_at <= d` і (`ended_at` порожній або `ended_at > d`). Для останнього дня кожного місяця 2025 року виведіть `month_end`, кількість активних підписок `active_subscriptions` і їх сумарний `mrr`. Відсортуйте за датою.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH months AS (\n  SELECT (m + interval '1 month' - interval '1 day')::date AS month_end\n  FROM generate_series('2025-01-01'::date, '2025-12-01'::date, interval '1 month') AS m\n)\nSELECT m.month_end,\n       count(s.id) AS active_subscriptions,\n       coalesce(sum(s.mrr), 0) AS mrr\nFROM months AS m\nLEFT JOIN subscriptions AS s\n  ON s.started_at <= m.month_end\n AND (s.ended_at IS NULL OR s.ended_at > m.month_end)\nGROUP BY m.month_end\nORDER BY m.month_end;\n",
+    "hints": [
+      "Потрібен ряд дат — кінців місяців: `generate_series` за першими числами і зсув на місяць мінус день.",
+      "Поєднайте календар із підписками умовою активності на цю дату, а не рівністю.",
+      "`LEFT JOIN` збереже місяць, навіть якщо активних підписок немає; `count(s.id)` дасть у ньому 0."
+    ],
+    "explanation": "З’єднання за нерівністю («підписка покриває дату») — стандартний прийом для знімків стану: активних користувачів, залишків на складі, відкритих тикетів на дату.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT (m + interval '1 month' - interval '1 day')::date AS month_end,\n       (SELECT count(*) FROM subscriptions AS s\n        WHERE s.started_at <= (m + interval '1 month' - interval '1 day')::date\n          AND (s.ended_at IS NULL OR s.ended_at > (m + interval '1 month' - interval '1 day')::date)) AS active_subscriptions,\n       (SELECT coalesce(sum(s.mrr), 0) FROM subscriptions AS s\n        WHERE s.started_at <= (m + interval '1 month' - interval '1 day')::date\n          AND (s.ended_at IS NULL OR s.ended_at > (m + interval '1 month' - interval '1 day')::date)) AS mrr\nFROM generate_series('2025-01-01'::date, '2025-12-01'::date, interval '1 month') AS m\nORDER BY 1;\n"
+  },
+  {
+    "id": "lc-sql-orders-histogram",
+    "type": "sql",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Розподіл покупців за кількістю замовлень",
+    "statement": "Побудуйте розподіл покупців за кількістю виконаних замовлень: `orders` (1, 2, … 9, а 10 означає «10 і більше»), кількість покупців `buyers` і накопичену частку покупців `cum_share_pct` (1 знак). Відсортуйте за `orders`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH per_user AS (\n  SELECT user_id, count(*) AS n\n  FROM orders\n  WHERE status = 'completed'\n  GROUP BY user_id\n),\nhist AS (\n  SELECT least(n, 10) AS orders, count(*) AS buyers\n  FROM per_user\n  GROUP BY 1\n)\nSELECT orders, buyers,\n       round(100.0 * sum(buyers) OVER (ORDER BY orders) / sum(buyers) OVER (), 1) AS cum_share_pct\nFROM hist\nORDER BY orders;\n",
+    "hints": [
+      "Спочатку кількість замовлень на покупця, потім кількість покупців на кожне значення.",
+      "`least(n, 10)` склеює довгий хвіст у кошик «10+».",
+      "Накопичена частка — `sum(buyers) OVER (ORDER BY orders)` поділити на `sum(buyers) OVER ()`."
+    ],
+    "explanation": "Два вікна в одному виразі: накопичувальна сума і сума по всій вибірці. Таку таблицю просять, щоб зрозуміти, скільки клієнтів «одноразові» і де починається ядро лояльних.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "WITH per_user AS (\n  SELECT user_id, least(count(*), 10) AS n\n  FROM orders\n  WHERE status = 'completed'\n  GROUP BY user_id\n),\nhist AS (\n  SELECT n AS orders, count(*) AS buyers\n  FROM per_user\n  GROUP BY n\n)\nSELECT h.orders, h.buyers,\n       round(100.0 * (SELECT sum(buyers) FROM hist AS x WHERE x.orders <= h.orders) / (SELECT sum(buyers) FROM hist), 1) AS cum_share_pct\nFROM hist AS h\nORDER BY h.orders;\n"
+  },
+  {
+    "id": "lc-sql-best-months",
+    "type": "sql",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Два найкращі місяці кожного року",
+    "statement": "За виконаними замовленнями знайдіть у кожному році два місяці з найбільшою виручкою: `year` (ціле), `month` (перший день місяця), `revenue`. Відсортуйте за роком, всередині — за спаданням виручки.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH m AS (\n  SELECT date_trunc('month', o.ordered_at)::date AS month, sum(oi.quantity * oi.unit_price - oi.discount) AS revenue\n  FROM orders AS o\n  JOIN order_items AS oi ON oi.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY 1\n),\nranked AS (\n  SELECT month, revenue,\n         row_number() OVER (PARTITION BY extract(year FROM month) ORDER BY revenue DESC) AS rn\n  FROM m\n)\nSELECT extract(year FROM month)::int AS year, month, revenue\nFROM ranked\nWHERE rn <= 2\nORDER BY year, revenue DESC;\n",
+    "hints": [
+      "Спочатку виручка за місяцями.",
+      "Ранжуйте місяці всередині року: `PARTITION BY extract(year FROM month)`.",
+      "У зовнішньому запиті залиште `rn <= 2`."
+    ],
+    "explanation": "Топ-N у групі — найчастіше питання live-coding. Вікно в CTE, фільтр зовні; `row_number` дає рівно два місяці навіть за однакової виручки.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "WITH m AS (\n  SELECT date_trunc('month', o.ordered_at)::date AS month, sum(oi.quantity * oi.unit_price - oi.discount) AS revenue\n  FROM orders AS o\n  JOIN order_items AS oi ON oi.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY 1\n)\nSELECT extract(year FROM a.month)::int AS year, a.month, a.revenue\nFROM m AS a\nWHERE (SELECT count(*) FROM m AS b\n       WHERE extract(year FROM b.month) = extract(year FROM a.month)\n         AND b.revenue > a.revenue) < 2\nORDER BY year, a.revenue DESC;\n"
+  },
+  {
+    "id": "lc-sql-new-buyers-revenue",
+    "type": "sql",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на SQL",
+    "title": "Виручка нових покупців",
+    "statement": "Новий покупець місяця — той, у кого в цьому місяці перше виконане замовлення за всю історію. Для кожного місяця 2025 року виведіть `month`, виручку виконаних замовлень `revenue` і частку виручки нових покупців `new_pct` (1 знак). Відсортуйте за місяцем.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH ord AS (\n  SELECT o.id, o.user_id, date_trunc('month', o.ordered_at)::date AS month, sum(oi.quantity * oi.unit_price - oi.discount) AS amount\n  FROM orders AS o\n  JOIN order_items AS oi ON oi.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id, o.user_id, 3\n),\nfirsts AS (\n  SELECT user_id, min(month) AS first_month\n  FROM ord\n  GROUP BY user_id\n)\nSELECT o.month,\n       sum(o.amount) AS revenue,\n       round(100 * sum(o.amount) FILTER (WHERE o.month = f.first_month) / sum(o.amount), 1) AS new_pct\nFROM ord AS o\nJOIN firsts AS f ON f.user_id = o.user_id\nWHERE o.month >= '2025-01-01' AND o.month < '2026-01-01'\nGROUP BY o.month\nORDER BY o.month;\n",
+    "hints": [
+      "Місяць першої покупки треба шукати за всією історією, а не лише за 2025 рік.",
+      "CTE з `min(month)` за покупцем, потім з’єднання із замовленнями.",
+      "Частка — умовна сума `FILTER (WHERE month = first_month)` до загальної виручки місяця."
+    ],
+    "explanation": "Головна пастка — відфільтрувати 2025 рік до пошуку першої покупки: тоді всі покупці 2024 року «стануть новими» у січні. Фільтр за роком ставиться лише у фінальному запиті.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "WITH ord AS (\n  SELECT o.id, o.user_id, date_trunc('month', o.ordered_at)::date AS month, sum(oi.quantity * oi.unit_price - oi.discount) AS amount\n  FROM orders AS o\n  JOIN order_items AS oi ON oi.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id, o.user_id, 3\n),\nmarked AS (\n  SELECT month, amount,\n         min(month) OVER (PARTITION BY user_id) AS first_month\n  FROM ord\n)\nSELECT month,\n       sum(amount) AS revenue,\n       round(100 * sum(CASE WHEN month = first_month THEN amount ELSE 0 END) / sum(amount), 1) AS new_pct\nFROM marked\nWHERE month >= '2025-01-01' AND month < '2026-01-01'\nGROUP BY month\nORDER BY month;\n"
+  }
+]

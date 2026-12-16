@@ -1,0 +1,80 @@
+[
+  {
+    "id": "pd-pivot-platform-status",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: зведені таблиці",
+    "title": "Платформи × статуси",
+    "statement": "Побудуйте зведену таблицю кількості замовлень: рядки — платформи, стовпці — статуси. Порожні клітинки заповніть нулями. Збережіть у `result` таблицю зі звичайними стовпцями (`platform`, далі статуси) — індекс поверніть у стовпці.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "pt = orders.pivot_table(index=\"platform\", columns=\"status\", values=\"id\", aggfunc=\"count\", fill_value=0)\nresult = pt.reset_index()\nresult.columns.name = None",
+    "hints": [
+      "Використайте `pivot_table(index=..., columns=..., values=\"id\", aggfunc=\"count\")`.",
+      "Порожні клітинки заповнює `fill_value=0`.",
+      "Поверніть індекс у стовпці: `reset_index()`; назву осі стовпців приберіть `columns.name = None`."
+    ],
+    "explanation": "Зведена таблиця — це `groupby` за двома ключами з розворотом одного з них у стовпці.",
+    "ordered": true
+  },
+  {
+    "id": "pd-pivot-revenue-share",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: зведені таблиці",
+    "title": "Частки платформ за роками",
+    "statement": "Для завершених замовлень побудуйте таблицю кількості замовлень: рядки — платформи, стовпці — роки (2024, 2025). Потім порахуйте частку кожної платформи всередині року (значення, поділене на підсумок стовпця), округліть до 3 знаків. Збережіть у `result` таблицю зі стовпцями `platform`, `y2024`, `y2025`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "done = orders[orders[\"status\"] == \"completed\"]\npt = done.pivot_table(index=\"platform\", columns=done[\"ordered_at\"].dt.year, values=\"id\", aggfunc=\"count\")\nshare = (pt / pt.sum()).round(3)\nresult = share.reset_index()\nresult.columns = [\"platform\", \"y2024\", \"y2025\"]",
+    "hints": [
+      "Рік можна передати в `columns` як Series: `columns=done[\"ordered_at\"].dt.year`.",
+      "Частка всередині стовпця: `pt / pt.sum()`.",
+      "Перейменуйте стовпці: `result.columns = [\"platform\", \"y2024\", \"y2025\"]`."
+    ],
+    "explanation": "Ділення таблиці на `pt.sum()` за замовчуванням вирівнюється по стовпцях: кожна колонка нормується на свій підсумок.",
+    "ordered": true
+  },
+  {
+    "id": "pd-melt-wide-to-long",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: зведені таблиці",
+    "title": "З широкої таблиці в довгу",
+    "statement": "Дано широку таблицю замовлень за місяцями. Перетворіть її на довгу зі стовпцями `channel`, `month`, `orders` і відсортуйте за `month`, потім за `channel`.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\nwide = pd.DataFrame({\n    \"channel\": [\"email\", \"organic\", \"referral\"],\n    \"2025-10\": [120, 480, 70],\n    \"2025-11\": [150, 510, 75],\n    \"2025-12\": [170, 540, 90],\n})\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nwide = pd.DataFrame({\n    \"channel\": [\"email\", \"organic\", \"referral\"],\n    \"2025-10\": [120, 480, 70],\n    \"2025-11\": [150, 510, 75],\n    \"2025-12\": [170, 540, 90],\n})\nresult = (wide.melt(id_vars=\"channel\", var_name=\"month\", value_name=\"orders\")\n              .sort_values([\"month\", \"channel\"]).reset_index(drop=True))",
+    "hints": [
+      "`melt(id_vars=\"channel\")` залишає `channel` на місці, решту стовпців «розплавляє».",
+      "Назви нових стовпців задають `var_name` і `value_name`.",
+      "Відсортуйте і скиньте індекс."
+    ],
+    "explanation": "Довга форма зручна для групувань і графіків: тепер `month` — звичайний стовпець, за яким можна групувати.",
+    "ordered": true
+  },
+  {
+    "id": "pd-pivot-category-quarter",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: зведені таблиці",
+    "title": "Квартали × статуси",
+    "statement": "Для замовлень 2025 року побудуйте зведену: рядки — квартали (рядок виду `2025Q1`, з `dt.to_period(\"Q\")`), стовпці — статуси, значення — кількість замовлень, порожні — нулі. Збережіть у `result` таблицю зі звичайними стовпцями (`quarter` і статуси).",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "o = orders[orders[\"ordered_at\"].dt.year == 2025]\nq = o[\"ordered_at\"].dt.to_period(\"Q\").astype(str).rename(\"quarter\")\npt = o.pivot_table(index=q, columns=\"status\", values=\"id\", aggfunc=\"count\", fill_value=0)\nresult = pt.reset_index()\nresult.columns.name = None",
+    "hints": [
+      "Квартал: `o[\"ordered_at\"].dt.to_period(\"Q\").astype(str)`; назвіть його `quarter`.",
+      "Передайте Series в `index` зведеної таблиці.",
+      "Поверніть індекс у стовпці і приберіть назву осі стовпців."
+    ],
+    "explanation": "Series можна передавати в `index`/`columns` замість назв стовпців — не потрібно створювати зайвий стовпець у таблиці.",
+    "ordered": true
+  }
+]

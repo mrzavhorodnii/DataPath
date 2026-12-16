@@ -1,0 +1,225 @@
+---
+title: "Ранжування: ROW_NUMBER, RANK, DENSE_RANK, NTILE"
+section: "1.7 Віконні функції"
+order: 30
+minutes: 50
+level: 3
+summary: "Як нумерувати і ранжувати рядки всередині груп, чим відрізняються ROW_NUMBER, RANK і DENSE_RANK за нічиїх, і як обирати топ-N на групу та ділити дані на квартилі."
+prerequisites:
+  - sql/window-functions-intro
+---
+
+## Навіщо це аналітику
+
+«Топ-3 товари в кожній категорії», «найсвіжіше замовлення кожного користувача», «верхні 25% клієнтів за виручкою». Усі ці завдання зводяться до одного: пронумерувати рядки всередині групи за правилом і взяти потрібні номери. Ранжувальні функції роблять це за один прохід без самоз’єднань.
+
+<Intuition>
+
+Ранг — це місце на подіумі. Якщо двоє прийшли першими одночасно, «золото» ділять двоє. Питання в тому, що рахувати далі: дати наступному «срібло» (як у `DENSE_RANK`), «бронзу» (як у `RANK`: срібла немає, бо два золоті зайняли два місця) або пронумерувати учасників підряд, дозволивши нічию довільно (як `ROW_NUMBER`).
+
+</Intuition>
+
+## Три способи нумерації
+
+<WindowFunctionVisualizer initial="RANK" />
+
+Увімкніть `ORDER BY amount` (там є нічиї): `ROW_NUMBER` дає кожному рядку своє місце, `RANK` присвоює однаковим значенням один ранг і пропускає наступні номери, `DENSE_RANK` — теж один ранг, але без пропусків.
+
+| Функція | Нічиї | Приклад для значень 250, 180, 180, 100 |
+|---|---|---|
+| `ROW_NUMBER()` | Розв’язуються довільно, номери унікальні | 1, 2, 3, 4 |
+| `RANK()` | Однаковий ранг, наступні пропускаються | 1, 2, 2, 4 |
+| `DENSE_RANK()` | Однаковий ранг, пропусків немає | 1, 2, 2, 3 |
+
+<SqlSandbox
+  code={`SELECT name,
+       price,
+       row_number() OVER (ORDER BY price DESC, name) AS row_num,
+       rank()       OVER (ORDER BY price DESC)       AS rnk,
+       dense_rank() OVER (ORDER BY price DESC)       AS dense_rnk
+FROM products
+WHERE category = 'Книги'
+ORDER BY price DESC, name
+OFFSET 9 LIMIT 8;`}
+/>
+
+У каталозі книг є товари з однаковою ціною (наприклад, дві книги по 600 ₴), тому видно всі три поведінки. Ранги порахувано по всій категорії, а `OFFSET 9` лише показує рядки, починаючи з десятого, де починаються повтори: у двох книг по 600 ₴ `RANK` однаковий (12), а наступному дістається 14, тоді як `DENSE_RANK` іде без пропуску (13). Для `ROW_NUMBER` важливо задати детермінований порядок (`price DESC, name`), інакше за нічиїх номери можуть змінюватися від запуску до запуску.
+
+## Топ-N на групу
+
+Класична схема: пронумерувати всередині групи і відфільтрувати **ззовні** (у `WHERE` віконні функції використовувати не можна):
+
+<SqlSandbox
+  code={`SELECT category, name, price, rn
+FROM (
+  SELECT category, name, price,
+         row_number() OVER (PARTITION BY category ORDER BY price DESC, name) AS rn
+  FROM products
+) ranked
+WHERE rn <= 2
+ORDER BY category, rn;`}
+/>
+
+Якщо за нічиїх потрібні **всі** лідери (наприклад, усі товари з максимальною ціною), використовуйте `RANK()` або `DENSE_RANK()` замість `ROW_NUMBER()`:
+
+<SqlSandbox
+  code={`SELECT category, name, price
+FROM (
+  SELECT category, name, price,
+         rank() OVER (PARTITION BY category ORDER BY price DESC) AS rnk
+  FROM products
+) ranked
+WHERE rnk = 1
+ORDER BY category, name;`}
+/>
+
+У нашому каталозі у максимальної ціни в кожній категорії рівно один товар, тому результат збіжиться з `ROW_NUMBER() = 1`. Але варто з’явитися другому товару з такою самою ціною — `RANK` поверне обох, а `ROW_NUMBER` мовчки залишить одного.
+
+<Mistake title="ROW_NUMBER, коли потрібні всі лідери">
+
+`row_number() = 1` поверне рівно один рядок на групу, навіть якщо в кількох однакове значення: решта «переможців» мовчки зникнуть. Запитайте себе: «Що робити за нічиєї?» Якщо потрібні всі — `RANK() = 1`.
+
+</Mistake>
+
+## Останній запис на об’єкт
+
+`row_number() = 1` з оберненим сортуванням за датою — переносна заміна `DISTINCT ON`:
+
+<SqlSandbox
+  code={`SELECT user_id, id AS order_id, ordered_at
+FROM (
+  SELECT user_id, id, ordered_at,
+         row_number() OVER (PARTITION BY user_id ORDER BY ordered_at DESC, id DESC) AS rn
+  FROM orders
+) t
+WHERE rn = 1 AND user_id <= 5
+ORDER BY user_id;`}
+/>
+
+Тай-брейкер `id DESC` потрібен, щоб за однакового `ordered_at` результат був відтворюваним.
+
+## NTILE: поділ на кошики
+
+`ntile(n)` розбиває впорядковані рядки на `n` кошиків приблизно однакового розміру. Так ділять клієнтів на квартилі, децилі, перцентилі:
+
+<SqlSandbox
+  code={`WITH user_revenue AS (
+  SELECT o.user_id,
+         sum(i.quantity * i.unit_price - i.discount) AS revenue
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY o.user_id
+),
+quartiles AS (
+  SELECT user_id, revenue,
+         ntile(4) OVER (ORDER BY revenue DESC) AS quartile
+  FROM user_revenue
+)
+SELECT quartile,
+       count(*)                                           AS buyers,
+       round(sum(revenue))                                AS revenue,
+       round(100.0 * sum(revenue) / sum(sum(revenue)) OVER (), 1) AS pct_of_revenue
+FROM quartiles
+GROUP BY quartile
+ORDER BY quartile;`}
+/>
+
+Перший квартиль (найприбутковіші 25% покупців) приносить помітно більше чверті виручки — класичне «правило Парето». Зверніть увагу на `sum(sum(revenue)) OVER ()`: віконна функція може приймати агрегат як аргумент, якщо запит згрупований.
+
+## PERCENT_RANK і CUME_DIST
+
+`percent_rank()` показує відносну позицію рядка від 0 до 1; `cume_dist()` — частку рядків зі значенням **не більшим** за поточне.
+
+<SqlSandbox
+  code={`SELECT name,
+       price,
+       round(percent_rank() OVER (ORDER BY price)::numeric, 3) AS pct_rank,
+       round(cume_dist()    OVER (ORDER BY price)::numeric, 3) AS cume_dist
+FROM products
+ORDER BY price
+LIMIT 5;`}
+/>
+
+<Tip title="вибір функції за питанням">
+
+«Потрібен рівно один рядок на групу» — `ROW_NUMBER`. «Потрібні всі лідери» — `RANK` або `DENSE_RANK`. «Який за чергою унікальний рівень» — `DENSE_RANK`. «Розбити на рівні групи» — `NTILE`.
+
+</Tip>
+
+<RealWork>
+
+Квартилі й децилі клієнтів за виручкою — основа сегментації: «топ-10% приносять половину грошей». Ранжування всередині групи — основа відбору «найкращих» (товари, менеджери, канали) і «останніх» (останнє замовлення, останній статус) записів.
+
+</RealWork>
+
+<Interview>
+
+«Виведіть другу за величиною зарплату в кожному відділі» — найчастіше завдання на вікна. Сильна відповідь: `DENSE_RANK() OVER (PARTITION BY dept ORDER BY salary DESC) = 2` (унікальні рівні) і пояснення, чому не `ROW_NUMBER` (нічиї) і не `RANK` (пропуски).
+
+</Interview>
+
+## Практика
+
+<SqlExercise id="sql-rank-top2-per-category" />
+
+<SqlExercise id="sql-rank-vs-dense-ties" />
+
+<SqlExercise id="sql-rank-dense-second-price" />
+
+<SqlExercise id="sql-rank-revenue-quartiles" />
+
+## Перевірте себе
+
+<Quiz
+  id="ranking-functions"
+  questions={[
+    {
+      question: "Значення 100, 90, 90, 80. Які ранги поверне `RANK()` за спаданням?",
+      options: ["1, 2, 3, 4", "1, 2, 2, 3", "1, 1, 2, 3", "1, 2, 2, 4"],
+      answer: 3,
+      explanation: "`RANK()` дає однаковим значенням один ранг і пропускає наступний номер: 1, 2, 2, 4. Без пропусків вийде у `DENSE_RANK()`.",
+    },
+    {
+      question: "Потрібно вибрати товар з максимальною ціною в кожній категорії, а за нічиєї — усі такі товари. Що використати?",
+      options: ["`ROW_NUMBER() = 1`", "`RANK() = 1`", "`NTILE(1)`", "`MAX()`"],
+      answer: 1,
+      explanation: "`RANK()` присвоює всім товарам з максимальною ціною ранг 1, а `ROW_NUMBER()` залишив би лише одного з них.",
+    },
+    {
+      question: "Чому фільтр `WHERE rn <= 3` не можна писати в тому самому `SELECT`, де обчислюється `rn`?",
+      options: [
+        "Тому що `rn` — зарезервоване слово, і його треба брати в лапки або перейменувати в `row_num`",
+        "Тому що `WHERE` перевіряє лише числа",
+        "Можна, це працює",
+        "Віконні функції не можна використовувати в `WHERE`: умову треба ставити в підзапиті або CTE ззовні",
+      ],
+      answer: 3,
+      explanation: "`WHERE` виконується раніше, ніж обчислюються віконні функції, тому на цьому кроці стовпця `rn` ще немає.",
+    },
+    {
+      question: "Що робить `ntile(4) OVER (ORDER BY revenue DESC)`?",
+      options: ["Бере чотири рядки з найбільшою виручкою і відкидає решту", "Ділить рядки на чотири майже рівні кошики за спаданням виручки", "Рахує четверту частину суми", "Обчислює перцентиль 4"],
+      answer: 1,
+      explanation: "`NTILE(n)` нумерує рядки номерами кошиків від 1 до `n` так, щоб розміри кошиків були майже рівними.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="ranking-functions-cards"
+  cards={[
+    { front: "ROW_NUMBER, RANK, DENSE_RANK за нічиїх", back: "ROW_NUMBER: унікальні номери; RANK: однаковий ранг і пропуски; DENSE_RANK: однаковий ранг без пропусків." },
+    { front: "Як обрати топ-N на групу?", back: "`row_number() OVER (PARTITION BY g ORDER BY x DESC)` у підзапиті або CTE, потім `WHERE rn <= N` ззовні." },
+    { front: "Як залишити всіх лідерів за нічиєї?", back: "`RANK() = 1` (або `DENSE_RANK()`), а не `ROW_NUMBER() = 1`." },
+    { front: "Для чого NTILE?", back: "Поділ на рівні за розміром кошики: квартилі, децилі, сегменти клієнтів." },
+  ]}
+/>
+
+## Підсумки
+
+- `ROW_NUMBER` нумерує підряд, `RANK` — з пропусками після нічиїх, `DENSE_RANK` — без пропусків.
+- Топ-N на групу: ранжування в підзапиті/CTE і фільтр `rn <= N` ззовні.
+- За нічиїх «лідерів» треба обирати свідомо: усіх (`RANK`) або рівно одного (`ROW_NUMBER` з детермінованим порядком).
+- `NTILE(n)` ділить дані на кошики; зручно для квартилів і децилів клієнтів.
+- `PERCENT_RANK` і `CUME_DIST` показують відносну позицію значення у вибірці.

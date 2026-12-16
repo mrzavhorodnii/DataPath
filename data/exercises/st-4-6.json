@@ -1,0 +1,154 @@
+[
+  {
+    "id": "st-sample-size",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: A/B-тести",
+    "title": "Розмір вибірки на групу",
+    "statement": "Базова конверсія `base` порахована за групою A експерименту `checkout_redesign` (≈ 11,31%). Розрахуйте розмір вибірки **на групу** для виявлення відносного зростання на 10% (`p2 = base · 1,1`) при α = 5% (двосторонній) і потужності 80% за формулою `n = (z_α·√(2·p̄(1−p̄)) + z_β·√(p1(1−p1)+p2(1−p2)))² / (p2−p1)²`, де `p̄ = (p1+p2)/2`, `z_α = norm.ppf(0.975)`, `z_β = norm.ppf(0.8)`. Збережіть у `result` ціле число, округлене **вгору**.",
+    "datasets": [
+      "ab_test_results"
+    ],
+    "starter": "import numpy as np\nfrom scipy import stats\n\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nbase = ab[ab[\"group_name\"] == \"A\"][\"converted\"].mean()\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nfrom scipy import stats\n\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nbase = ab[ab[\"group_name\"] == \"A\"][\"converted\"].mean()\np1, p2 = base, base * 1.1\npbar = (p1 + p2) / 2\nza, zb = stats.norm.ppf(0.975), stats.norm.ppf(0.8)\nnum = za * np.sqrt(2 * pbar * (1 - pbar)) + zb * np.sqrt(p1 * (1 - p1) + p2 * (1 - p2))\nresult = int(np.ceil(num ** 2 / (p2 - p1) ** 2))",
+    "hints": [
+      "`p1 = base`, `p2 = base * 1.1`, `pbar = (p1 + p2) / 2`.",
+      "Квантилі: `stats.norm.ppf(0.975)` і `stats.norm.ppf(0.8)`.",
+      "Підставте у формулу і округліть вгору: `int(np.ceil(...))`."
+    ],
+    "explanation": "Для +10% до бази 11,3% потрібно 12 837 користувачів на групу — значно більше, ніж набрав тест."
+  },
+  {
+    "id": "st-test-days",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: A/B-тести",
+    "title": "Тривалість тесту в днях",
+    "statement": "Для експерименту `checkout_redesign` потрібно `n = 12837` користувачів на групу. Експеримент тривав 21 день і набрав `len(ab)` користувачів (обидві групи), тож денний трафік `daily = len(ab) / 21`. Збережіть у `result` кількість днів, потрібних для набору `2·n` користувачів, округлену **вгору**.",
+    "datasets": [
+      "ab_test_results"
+    ],
+    "starter": "import numpy as np\n\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nn = 12837\ndaily = len(ab) / 21\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nn = 12837\ndaily = len(ab) / 21\nresult = int(np.ceil(2 * n / daily))",
+    "hints": [
+      "Усього потрібно `2 * n` користувачів.",
+      "Дні = `2 * n / daily`.",
+      "Округліть вгору: `int(np.ceil(...))`."
+    ],
+    "explanation": "169 днів — майже півроку: за такого трафіку тест на +10% не має практичного сенсу без зміни дизайну."
+  },
+  {
+    "id": "st-arpu-sample-size",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: A/B-тести",
+    "title": "Розмір вибірки для виручки на користувача",
+    "statement": "Для виявлення зростання виручки на користувача (ARPU) на 10% за формулою `n = 2·((z_α + z_β)·σ / δ)²`, де σ — стандартне відхилення `ab[\"revenue\"]` (за обома групами, `ddof=1`), δ = 10% від середнього `ab[\"revenue\"]`, `z_α = norm.ppf(0.975)`, `z_β = norm.ppf(0.8)`. Збережіть у `result` ціле число (округлення вгору) — розмір вибірки на групу.",
+    "datasets": [
+      "ab_test_results"
+    ],
+    "starter": "import numpy as np\nfrom scipy import stats\n\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nfrom scipy import stats\n\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nza, zb = stats.norm.ppf(0.975), stats.norm.ppf(0.8)\nsd, mean = ab[\"revenue\"].std(), ab[\"revenue\"].mean()\ndelta = 0.1 * mean\nresult = int(np.ceil(2 * ((za + zb) * sd / delta) ** 2))",
+    "hints": [
+      "`sd = ab[\"revenue\"].std()`, `mean = ab[\"revenue\"].mean()`.",
+      "`delta = 0.1 * mean`.",
+      "`2 * ((za + zb) * sd / delta) ** 2`, округліть вгору."
+    ],
+    "explanation": "ARPU потрібно близько 18 700 користувачів на групу — більше, ніж для конверсії (12 837)."
+  },
+  {
+    "id": "st-hash-balance",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: A/B-тести",
+    "title": "Хеш-рандомізація: частка групи B",
+    "statement": "Функція `group(user_id, salt)` призначає користувача до групи 0 або 1 детерміновано за хешем. Для `ids = 1…5000` і солі `\"exp-checkout\"` порахуйте частку тих, хто потрапив у групу 1. Збережіть у `result` частку, округлену до 3 знаків.",
+    "datasets": [],
+    "starter": "import hashlib\nimport numpy as np\n\ndef group(user_id, salt):\n    return int(hashlib.md5(f\"{salt}-{user_id}\".encode()).hexdigest(), 16) % 2\n\nids = np.arange(1, 5001)\n\n# Ваш код\nresult = ...\n",
+    "solution": "import hashlib\nimport numpy as np\n\ndef group(user_id, salt):\n    return int(hashlib.md5(f\"{salt}-{user_id}\".encode()).hexdigest(), 16) % 2\n\nids = np.arange(1, 5001)\ng = np.array([group(i, \"exp-checkout\") for i in ids])\nresult = round(g.mean(), 3)",
+    "hints": [
+      "Викличте `group(i, \"exp-checkout\")` для кожного `i`.",
+      "Зберіть масив: `np.array([...])`.",
+      "Частка одиниць — `.mean()`."
+    ],
+    "explanation": "Близько 0,498 — розбиття за хешем майже порівну."
+  },
+  {
+    "id": "st-ab-srm",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: A/B-тести",
+    "title": "SRM-перевірка експерименту",
+    "statement": "Для експерименту `checkout_redesign` порахуйте розміри груп A і B та перевірте рівність критерієм `stats.chisquare`. Збережіть у `result` p-value, округлене до 4 знаків.",
+    "datasets": [
+      "ab_test_results"
+    ],
+    "starter": "from scipy import stats\n\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "from scipy import stats\n\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nsizes = ab[\"group_name\"].value_counts().sort_index()\nresult = round(stats.chisquare(sizes.values)[1], 4)",
+    "hints": [
+      "`ab[\"group_name\"].value_counts()` дає розміри груп.",
+      "`stats.chisquare(sizes.values)` — очікування за замовчуванням «порівну».",
+      "Другий елемент результату — p-value."
+    ],
+    "explanation": "p = 0,7503: перекосу груп немає, експеримент чесний."
+  },
+  {
+    "id": "st-ab-lift",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: A/B-тести",
+    "title": "Абсолютний і відносний приріст конверсії",
+    "statement": "Для `checkout_redesign` порахуйте конверсію груп A і B. Збережіть у `result` словник `{\"diff_pp\": ..., \"rel_pct\": ...}`: абсолютна різниця (B − A) у відсоткових пунктах і відносний приріст `(B − A)/A` у відсотках; обидва округліть до 1 знака.",
+    "datasets": [
+      "ab_test_results"
+    ],
+    "starter": "ab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "ab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\ng = ab.groupby(\"group_name\")[\"converted\"].mean()\nresult = {\"diff_pp\": round((g[\"B\"] - g[\"A\"]) * 100, 1), \"rel_pct\": round((g[\"B\"] / g[\"A\"] - 1) * 100, 1)}",
+    "hints": [
+      "`ab.groupby(\"group_name\")[\"converted\"].mean()` — конверсія за групами.",
+      "Абсолютна різниця: `g[\"B\"] - g[\"A\"]`, у п.п. — помножте на 100.",
+      "Відносний приріст: `g[\"B\"] / g[\"A\"] - 1`."
+    ],
+    "explanation": "+2,7 п. п. і +23,6% відносно: обидва числа потрібні, вони відповідають на різні питання.",
+    "altSolution": "ab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\na = ab[ab[\"group_name\"] == \"A\"]\nb = ab[ab[\"group_name\"] == \"B\"]\nca = a[\"converted\"].sum() / len(a)\ncb = b[\"converted\"].sum() / len(b)\nresult = {\"diff_pp\": round((cb - ca) * 100, 1), \"rel_pct\": round((cb / ca - 1) * 100, 1)}"
+  },
+  {
+    "id": "st-ab-segment-ios",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: A/B-тести",
+    "title": "Ефект у сегменті iOS",
+    "statement": "Приєднайте до `ab` пристрій користувача (`users.device` за `user_id = users.id`). Для пристрою `ios` порахуйте конверсію груп A і B (у відсотках, 1 знак) і двосторонній p-value z-тесту двох часток (об’єднана частка за H₀; округліть до 4 знаків). Збережіть у `result` словник `{\"cr_a\": ..., \"cr_b\": ..., \"p\": ...}`.",
+    "datasets": [
+      "ab_test_results",
+      "users"
+    ],
+    "starter": "import numpy as np\nfrom scipy import stats\n\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nm = ab.merge(users[[\"id\", \"device\"]], left_on=\"user_id\", right_on=\"id\", suffixes=(\"\", \"_u\"))\nios = m[m[\"device\"] == \"ios\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nfrom scipy import stats\n\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nm = ab.merge(users[[\"id\", \"device\"]], left_on=\"user_id\", right_on=\"id\", suffixes=(\"\", \"_u\"))\nios = m[m[\"device\"] == \"ios\"]\na = ios[ios[\"group_name\"] == \"A\"][\"converted\"]\nb = ios[ios[\"group_name\"] == \"B\"][\"converted\"]\np = (a.sum() + b.sum()) / (len(a) + len(b))\nz = (b.mean() - a.mean()) / np.sqrt(p * (1 - p) * (1 / len(a) + 1 / len(b)))\nresult = {\"cr_a\": round(a.mean() * 100, 1), \"cr_b\": round(b.mean() * 100, 1), \"p\": round(2 * stats.norm.sf(abs(z)), 4)}",
+    "hints": [
+      "Розділіть `ios` на групи A і B за `group_name`.",
+      "z = (pB − pA) / √(p(1−p)(1/nA + 1/nB)), `p` — об’єднана частка.",
+      "p-value: `2 * stats.norm.sf(abs(z))`."
+    ],
+    "explanation": "10,0% → 16,9%, p ≈ 0,001: ефект зосереджений на iOS; для інших пристроїв різниці немає."
+  },
+  {
+    "id": "st-ab-weekly-lift",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: A/B-тести",
+    "title": "Приріст за тижнями експерименту",
+    "statement": "Пронумеруйте тижні експерименту `checkout_redesign`: `week = (assigned_at − min(assigned_at)).dt.days // 7 + 1`. Для кожного тижня порахуйте різницю конверсій B − A у відсоткових пунктах. Збережіть у `result` список із трьох чисел (тижні 1, 2, 3), округлених до 2 знаків.",
+    "datasets": [
+      "ab_test_results"
+    ],
+    "starter": "ab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nab = ab.copy()\n\n# Ваш код\nresult = ...\n",
+    "solution": "ab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nab = ab.copy()\nab[\"week\"] = (ab[\"assigned_at\"] - ab[\"assigned_at\"].min()).dt.days // 7 + 1\nt = ab.pivot_table(index=\"week\", columns=\"group_name\", values=\"converted\", aggfunc=\"mean\") * 100\nresult = [round(v, 2) for v in (t[\"B\"] - t[\"A\"]).tolist()]",
+    "hints": [
+      "Створіть стовпець `week`.",
+      "`pivot_table(index=\"week\", columns=\"group_name\", values=\"converted\", aggfunc=\"mean\")` дає таблицю тиждень × групи.",
+      "Різниця `t[\"B\"] - t[\"A\"]`, потім у список і округліть."
+    ],
+    "explanation": "Приріст +0,88, +2,71, +4,44 п. п.: ефект не згасає."
+  }
+]

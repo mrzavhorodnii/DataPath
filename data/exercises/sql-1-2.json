@@ -1,0 +1,418 @@
+[
+  {
+    "id": "sql-select-columns",
+    "type": "sql",
+    "level": 1,
+    "topic": "SELECT",
+    "title": "Три стовпці товарів",
+    "statement": "Виведіть стовпці `name`, `brand` і `price` для всіх товарів.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "ordered": false,
+    "solution": "SELECT name, brand, price\nFROM products;",
+    "hints": [
+      "Потрібна одна таблиця — `products` — і три стовпці в `SELECT`, перелічені через кому.",
+      "Порядок стовпців у результаті — такий самий, як у списку після `SELECT`.",
+      "`SELECT name, brand, price FROM products;`"
+    ],
+    "explanation": "Перелічуючи стовпці, ви отримуєте лише те, що потрібно, і в потрібному порядку. `SELECT *` повернув би всі стовпці таблиці."
+  },
+  {
+    "id": "sql-select-margin",
+    "type": "sql",
+    "level": 2,
+    "topic": "SELECT",
+    "title": "Маржа і ціна з ПДВ",
+    "statement": "Для всіх товарів виведіть `id`, `name`, `margin` (ціна мінус собівартість) і `price_with_vat` (ціна з ПДВ 20%, тобто ціна, помножена на 1,2).\n\nУ частини товарів собівартість не вказана — для них `margin` має залишитися порожньою (NULL).",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "ordered": false,
+    "solution": "SELECT id,\n       name,\n       price - cost AS margin,\n       price * 1.2  AS price_with_vat\nFROM products;",
+    "hints": [
+      "Маржа — це просто `price - cost`, ціна з ПДВ — `price * 1.2`.",
+      "Кожному обчислюваному стовпцю дайте назву через `AS`.",
+      "`SELECT id, name, price - cost AS margin, price * 1.2 AS price_with_vat FROM products;` — NULL у `cost` сам перетворить `margin` на NULL, нічого окремо писати не потрібно."
+    ],
+    "explanation": "Вирази працюють порядково, по рядках. NULL у `cost` автоматично дає NULL у `margin`: обробляти його вручну потрібно, лише якщо ви хочете замінити порожнє значення чимось (про це — урок про NULL)."
+  },
+  {
+    "id": "sql-select-distinct-on",
+    "type": "sql",
+    "level": 3,
+    "topic": "DISTINCT ON",
+    "title": "Останнє замовлення кожного користувача",
+    "statement": "Для користувачів з `user_id` від 1 до 5 знайдіть **останнє** за часом замовлення. Виведіть `user_id`, `order_id` (це `orders.id`) і `ordered_at`.\n\nВідсортуйте результат за `user_id`. Використовуйте `DISTINCT ON` і умову `WHERE user_id <= 5`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "ordered": true,
+    "solution": "SELECT DISTINCT ON (user_id)\n       user_id,\n       id AS order_id,\n       ordered_at\nFROM orders\nWHERE user_id <= 5\nORDER BY user_id, ordered_at DESC;",
+    "hints": [
+      "Потрібно залишити по одному рядку на кожного користувача: `DISTINCT ON (user_id)`.",
+      "Який рядок залишиться, вирішує `ORDER BY`. Найсвіжіше замовлення — це сортування `ordered_at DESC`.",
+      "В `ORDER BY` ключ групи йде першим: `ORDER BY user_id, ordered_at DESC`. Умова `WHERE user_id <= 5` стоїть між `FROM` і `ORDER BY`."
+    ],
+    "explanation": "Без `ORDER BY ... ordered_at DESC` PostgreSQL залишив би довільне замовлення кожного користувача. Сортування перетворює «будь-який» рядок на «перший у порядку», тобто найсвіжіший.\n\nВ інших СУБД цю задачу розв’язують інакше (наприклад, віконними функціями — ми розберемо їх пізніше), але `DISTINCT ON` коротший і читається простіше."
+  },
+  {
+    "id": "sql-where-basic",
+    "type": "sql",
+    "level": 1,
+    "topic": "WHERE",
+    "title": "Виконані замовлення iOS у грудні",
+    "statement": "Виведіть `id`, `user_id` і `ordered_at` виконаних (`status = 'completed'`) замовлень, оформлених на платформі `ios` у грудні 2025 року.\n\nПеріод запишіть напіввідкритим інтервалом.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "ordered": false,
+    "solution": "SELECT id, user_id, ordered_at\nFROM orders\nWHERE status = 'completed'\n  AND platform = 'ios'\n  AND ordered_at >= '2025-12-01'\n  AND ordered_at <  '2026-01-01';",
+    "hints": [
+      "Три умови: статус, платформа і період. Вони мають виконуватися одночасно, отже, їх з’єднує `AND`.",
+      "Період грудня: початок включно `>= '2025-12-01'` і кінець невключно — початок наступного місяця `< '2026-01-01'`.",
+      "`WHERE status = 'completed' AND platform = 'ios' AND ordered_at >= '2025-12-01' AND ordered_at < '2026-01-01'`"
+    ],
+    "explanation": "Напіввідкритий інтервал `>= початок AND < початок_наступного` однаково працює для дат і часу, не втрачає останні доби і дозволяє без проблем стикувати сусідні періоди."
+  },
+  {
+    "id": "sql-where-or-precedence",
+    "type": "sql",
+    "level": 2,
+    "topic": "WHERE",
+    "title": "Користувачі з двох країн і двох каналів",
+    "statement": "Виведіть `id` користувачів з України **або** Польщі, які прийшли через канал `paid_search` **або** `social_ads`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id\nFROM users\nWHERE country IN ('Україна', 'Польща')\n  AND acquisition_channel IN ('paid_search', 'social_ads');",
+    "hints": [
+      "Умов дві, і кожна — «один із двох варіантів». Разом вони мають виконуватися одночасно.",
+      "Умову «одне з кількох значень» зручно писати через `IN (...)`, і тоді `OR` взагалі не потрібен.",
+      "`WHERE country IN ('Україна', 'Польща') AND acquisition_channel IN ('paid_search', 'social_ads')`"
+    ],
+    "explanation": "Якщо записати те саме через `OR` без дужок (`country = 'Україна' OR country = 'Польща' AND ...`), пріоритет `AND` спотворить сенс. `IN` вирішує проблему: кожне «або» заховано всередині дужок списку."
+  },
+  {
+    "id": "sql-where-like",
+    "type": "sql",
+    "level": 2,
+    "topic": "WHERE",
+    "title": "Недорогі моделі «Pro»",
+    "statement": "Знайдіть товари, у назві яких зустрічається слово «pro» у будь-якому регістрі, а ціна менша за 5000. Виведіть `id`, `name` і `price`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "ordered": false,
+    "solution": "SELECT id, name, price\nFROM products\nWHERE name ILIKE '%pro%'\n  AND price < 5000;",
+    "hints": [
+      "Для пошуку підрядка без урахування регістру підходить `ILIKE` із шаблоном `'%...%'`.",
+      "Знак `%` замінює будь-яку кількість символів з обох боків слова.",
+      "`WHERE name ILIKE '%pro%' AND price < 5000`"
+    ],
+    "explanation": "`LIKE` розрізняє регістр, тому `'%pro%'` не знайшов би «Pro». `ILIKE` — розширення PostgreSQL без урахування регістру. Воно підходить для швидкого пошуку, але не використовує звичайний індекс."
+  },
+  {
+    "id": "sql-where-between-trap",
+    "type": "sql",
+    "level": 3,
+    "interview": true,
+    "topic": "WHERE",
+    "title": "Замовлення за березень: без втраченого дня",
+    "statement": "Виведіть `id` і `ordered_at` усіх замовлень, оформлених у березні 2025 року.\n\nПеревірте, що ви не втратили замовлення 31 березня: кількість рядків має збігатися з межами місяця `>= 2025-03-01` і `< 2025-04-01`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id, ordered_at\nFROM orders\nWHERE ordered_at >= '2025-03-01'\n  AND ordered_at <  '2025-04-01';",
+    "hints": [
+      "Головне — правильно задати межі місяця.",
+      "`BETWEEN '2025-03-01' AND '2025-03-31'` не годиться: `'2025-03-31'` — це північ, і 31 березня майже цілком випаде.",
+      "`WHERE ordered_at >= '2025-03-01' AND ordered_at < '2025-04-01'`"
+    ],
+    "explanation": "Класичне питання на співбесідах. Верхня межа включається в `BETWEEN`, а для `timestamp` рядок `'2025-03-31'` означає `2025-03-31 00:00:00`. Усе, що було пізніше за північ, зникає з результату, і жодної помилки ви не побачите."
+  },
+  {
+    "id": "sql-null-promo-web",
+    "type": "sql",
+    "level": 1,
+    "topic": "NULL",
+    "title": "Замовлення з промокодом на сайті",
+    "statement": "Виведіть `id` і `promo_code` замовлень, оформлених на сайті (`platform = 'web'`) **з** промокодом.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id, promo_code\nFROM orders\nWHERE platform = 'web'\n  AND promo_code IS NOT NULL;",
+    "hints": [
+      "Замовлення без промокоду зберігає в `promo_code` порожнє значення — NULL.",
+      "Перевірка «значення є» — `IS NOT NULL`, а не `<> ''` і не `!= NULL`.",
+      "`WHERE platform = 'web' AND promo_code IS NOT NULL`."
+    ],
+    "explanation": "Порівняння `promo_code != NULL` завжди дає UNKNOWN, і запит повернув би порожню таблицю. Для перевірки на порожнечу в SQL є лише `IS NULL` і `IS NOT NULL`.",
+    "ordered": false
+  },
+  {
+    "id": "sql-null-coalesce",
+    "type": "sql",
+    "level": 2,
+    "topic": "NULL",
+    "title": "Підпис промокоду",
+    "statement": "Виведіть для всіх замовлень `id` і стовпець `promo` — код промокоду, а якщо його немає, текст `немає`.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "ordered": false,
+    "solution": "SELECT id,\n       coalesce(promo_code, 'немає') AS promo\nFROM orders;",
+    "hints": [
+      "Потрібно замінити порожнє значення запасним. Для цього є функція, що приймає кілька аргументів і повертає перший непорожній.",
+      "`coalesce(promo_code, 'немає')` — якщо `promo_code` порожній, повернеться `'немає'`.",
+      "`SELECT id, coalesce(promo_code, 'немає') AS promo FROM orders;`"
+    ],
+    "explanation": "`COALESCE` приймає будь-яку кількість аргументів і перевіряє їх зліва направо. Тип запасного значення має збігатися з типом стовпця: не можна підставити число замість тексту."
+  },
+  {
+    "id": "sql-null-not-in",
+    "type": "sql",
+    "level": 3,
+    "topic": "NULL",
+    "title": "Пастка NOT IN",
+    "statement": "Виведіть `id` і `name` товарів, чий `id` не входить до списку `(1, 2, NULL)`.\n\nСпочатку запустіть наївне розв’язання з `NOT IN (1, 2, NULL)` і переконайтеся, що воно поверне нуль рядків. Потім перепишіть умову так, щоб отримати товари з `id` 3–6: виключіть `NULL` зі списку.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "ordered": false,
+    "solution": "SELECT id, name\nFROM products\nWHERE id NOT IN (1, 2);",
+    "hints": [
+      "Якщо в списку `NOT IN` є `NULL`, умова ніколи не стане істинною.",
+      "Приберіть `NULL` зі списку.",
+      "`WHERE id NOT IN (1, 2)`"
+    ],
+    "explanation": "Коли в списку є `NULL`, `id <> NULL` для будь-якого рядка невідомо, і `NOT IN` не пропускає нічого. У реальних запитах список часто надходить з іншого запиту і містить `NULL` непомітно — пізніше в курсі ми побачимо надійні способи (уроки про з’єднання і підзапити)."
+  },
+  {
+    "id": "sql-order-top5",
+    "type": "sql",
+    "level": 1,
+    "topic": "ORDER BY",
+    "title": "П’ять найдорожчих товарів",
+    "statement": "Виведіть `name` і `price` п’яти найдорожчих товарів. За однакової ціни спершу йде товар з меншим `id`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT name, price\nFROM products\nORDER BY price DESC, id\nLIMIT 5;",
+    "hints": [
+      "Сортування за спаданням ціни: `ORDER BY price DESC`.",
+      "Нічию за ціною розв’язує другий ключ сортування: `, id`.",
+      "`SELECT name, price FROM products ORDER BY price DESC, id LIMIT 5;`"
+    ],
+    "explanation": "Другий ключ сортування (`id`) — тай-брейкер: за однакових цін результат завжди буде одним і тим самим. Без нього порядок рівних цін невизначений.",
+    "ordered": true
+  },
+  {
+    "id": "sql-order-nulls",
+    "type": "sql",
+    "level": 2,
+    "topic": "ORDER BY",
+    "title": "Найстарші користувачі",
+    "statement": "Виведіть `id` і `age` п’яти користувачів з найбільшим віком. Користувачі без віку не повинні опинитися на початку списку. За рівного віку — за зростанням `id`.\n\nНе дивуйтеся значенням на кшталт 999 або 150: це «бруд» у даних, його ми будемо чистити пізніше.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id, age\nFROM users\nORDER BY age DESC NULLS LAST, id\nLIMIT 5;",
+    "hints": [
+      "При сортуванні за спаданням NULL за замовчуванням іде першим.",
+      "Щоб відправити порожні значення в кінець, додайте після напрямку `NULLS LAST`.",
+      "`ORDER BY age DESC NULLS LAST, id LIMIT 5`"
+    ],
+    "explanation": "Сортування за спаданням — найшвидший спосіб знайти викиди: одразу видно неможливі віки. Це один із перших кроків при знайомстві з таблицею.",
+    "ordered": true
+  },
+  {
+    "id": "sql-order-pagination",
+    "type": "sql",
+    "level": 2,
+    "topic": "LIMIT/OFFSET",
+    "title": "Третя сторінка каталогу",
+    "statement": "Каталог показують по 10 товарів на сторінці в порядку `id`. Виведіть `id` і `name` товарів **третьої** сторінки.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id, name\nFROM products\nORDER BY id\nLIMIT 10 OFFSET 20;",
+    "hints": [
+      "Третя сторінка — це пропустити два попередні по 10 товарів.",
+      "Пропускає рядки `OFFSET`, обмежує `LIMIT`.",
+      "`ORDER BY id LIMIT 10 OFFSET 20`"
+    ],
+    "explanation": "Номер сторінки `p` при розмірі `n` дає `OFFSET (p - 1) * n`. Для великих таблиць такий спосіб сповільнюється зі зростанням `p`: тоді застосовують keyset-пагінацію (`WHERE id > останній_id`).",
+    "ordered": true
+  },
+  {
+    "id": "sql-order-with-ties",
+    "type": "sql",
+    "level": 3,
+    "topic": "FETCH WITH TIES",
+    "title": "Топ-3 ціни з урахуванням нічиїх",
+    "statement": "Виведіть `name` і `price` товарів із трійки найвищих цін, включно з **усіма** товарами, у яких ціна дорівнює третій за величиною. Порядок рядків не важливий.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT name, price\nFROM products\nORDER BY price DESC\nFETCH FIRST 3 ROWS WITH TIES;",
+    "hints": [
+      "Просто `LIMIT 3` відріже товари з ціною, що дорівнює третій.",
+      "Стандартний SQL уміє включати «рівних» останньому рядку: `FETCH FIRST 3 ROWS WITH TIES`.",
+      "`ORDER BY price DESC FETCH FIRST 3 ROWS WITH TIES;` — `WITH TIES` вимагає `ORDER BY`."
+    ],
+    "explanation": "`WITH TIES` повертає щонайменше три рядки: усі, у яких ключ сортування дорівнює ключу останнього рядка в топі. Пізніше в курсі ми побачимо інший спосіб отримати такий самий результат — через ранжування.",
+    "interview": true
+  },
+  {
+    "id": "sql-execution-alias-order",
+    "type": "sql",
+    "level": 1,
+    "topic": "Порядок виконання",
+    "title": "Маржа за спаданням",
+    "statement": "Виведіть `id`, `name` і `margin` (`price - cost`) п’яти товарів з найбільшою маржею. Товари з невідомою собівартістю виключіть. За рівної маржі — за зростанням `id`.\n\nВикористовуйте псевдонім `margin` в `ORDER BY`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id, name, price - cost AS margin\nFROM products\nWHERE cost IS NOT NULL\nORDER BY margin DESC, id\nLIMIT 5;",
+    "hints": [
+      "Вираз `price - cost AS margin` задайте в `SELECT`.",
+      "Псевдонім можна використовувати в `ORDER BY`, але не в `WHERE`. Фільтр за `cost` пишеться через вихідний стовпець.",
+      "`WHERE cost IS NOT NULL ORDER BY margin DESC, id LIMIT 5`"
+    ],
+    "explanation": "`ORDER BY` виконується після `SELECT`, тому псевдонім `margin` йому доступний. А фільтр `WHERE` працює раніше і псевдонім не бачить — умову на собівартість ми виражаємо через вихідний стовпець.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-execution-where-having",
+    "type": "sql",
+    "level": 2,
+    "topic": "WHERE і HAVING",
+    "title": "Платформи з великою кількістю виконаних замовлень",
+    "statement": "Серед **виконаних** замовлень (`status = 'completed'`) знайдіть платформи, на яких їх більше 5000. Виведіть `platform` і `orders_cnt` (кількість таких замовлень) за спаданням `orders_cnt`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT platform, count(*) AS orders_cnt\nFROM orders\nWHERE status = 'completed'\nGROUP BY platform\nHAVING count(*) > 5000\nORDER BY orders_cnt DESC;",
+    "hints": [
+      "Умова на статус стосується рядків, а умова «більше 5000» — груп.",
+      "Фільтр за рядками йде в `WHERE` (до групування), фільтр за агрегатом — в `HAVING` (після).",
+      "`WHERE status = 'completed' GROUP BY platform HAVING count(*) > 5000 ORDER BY orders_cnt DESC`"
+    ],
+    "explanation": "Правило вибору просте: якщо умову можна перевірити за одним рядком без агрегатів — це `WHERE`. Якщо вона про агрегат групи — `HAVING`. Розміщення `status = 'completed'` в `HAVING` дало б ту саму відповідь, але змусило б групувати всі замовлення.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-execution-distinct-order",
+    "type": "sql",
+    "level": 2,
+    "topic": "DISTINCT і ORDER BY",
+    "title": "Дві останні платформи за алфавітом",
+    "statement": "Виведіть дві платформи з таблиці замовлень, які йдуть **останніми** в алфавітному порядку. Кожна платформа — по одному разу, один стовпець `platform`, за спаданням.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT DISTINCT platform\nFROM orders\nORDER BY platform DESC\nLIMIT 2;",
+    "hints": [
+      "Потрібен один стовпець без повторів: `SELECT DISTINCT platform`.",
+      "Останні за алфавітом — це перші при сортуванні за спаданням.",
+      "`SELECT DISTINCT platform FROM orders ORDER BY platform DESC LIMIT 2;`"
+    ],
+    "explanation": "`DISTINCT` виконується до `ORDER BY`, а `LIMIT` — в самому кінці. Сортування йде вже за унікальними значеннями, і лише потім беруться перші два рядки.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-select-alias",
+    "type": "sql",
+    "level": 1,
+    "topic": "SELECT",
+    "title": "Перейменуйте стовпці",
+    "statement": "Виведіть з таблиці `products` стовпці `name` під назвою `product_name` і `price` під назвою `price_rub`.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT name AS product_name, price AS price_rub\nFROM products;",
+    "hints": [
+      "Для нової назви стовпця результату використовується `AS`.",
+      "Запис `стовпець AS нова_назва` — по одному на кожен стовпець, через кому.",
+      "`SELECT name AS product_name, price AS price_rub FROM products;`"
+    ],
+    "explanation": "Псевдонім змінює лише назву стовпця в результаті, а не в таблиці. Назви з латиниці та `snake_case` не потребують лапок.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-select-distinct",
+    "type": "sql",
+    "level": 2,
+    "topic": "DISTINCT",
+    "title": "Унікальні поєднання країни та каналу",
+    "statement": "У таблиці `users` виведіть усі **різні** поєднання `country` і `acquisition_channel`: два стовпці, без повторів.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT DISTINCT country, acquisition_channel\nFROM users;",
+    "hints": [
+      "Щоб прибрати повтори, додайте слово `DISTINCT` одразу після `SELECT`.",
+      "`DISTINCT` застосовується до всього рядка результату, тобто до пари стовпців.",
+      "`SELECT DISTINCT country, acquisition_channel FROM users;`"
+    ],
+    "explanation": "`DISTINCT` залишає по одному рядку на кожну унікальну пару значень. Якби ви вибрали лише `country`, результат був би коротшим: країн менше, ніж пар «країна + канал».",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-where-compare",
+    "type": "sql",
+    "level": 1,
+    "topic": "WHERE",
+    "title": "Товари дорожчі за 3000",
+    "statement": "Виведіть `id`, `name` і `price` товарів, ціна яких строго більша за 3000.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id, name, price\nFROM products\nWHERE price > 3000;",
+    "hints": [
+      "Умова записується після `FROM` словом `WHERE`.",
+      "Строго більше — оператор `>`.",
+      "`SELECT id, name, price FROM products WHERE price > 3000;`"
+    ],
+    "explanation": "`WHERE` залишає лише рядки, для яких умова істинна. Оператор `>` не включає межу, `>=` — включає.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-where-null",
+    "type": "sql",
+    "level": 1,
+    "topic": "WHERE",
+    "title": "Користувачі без віку",
+    "statement": "Виведіть `id` і `country` користувачів, у яких вік (`age`) не вказано.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id, country\nFROM users\nWHERE age IS NULL;",
+    "hints": [
+      "Порожнє значення — це `NULL`. Порівняння `= NULL` ніколи не спрацьовує.",
+      "Перевірка на порожнечу записується як `стовпець IS NULL`.",
+      "`SELECT id, country FROM users WHERE age IS NULL;`"
+    ],
+    "explanation": "З `NULL` не можна порівнювати через `=`: результат невідомий, і рядок не пройде фільтр. Порожнечу перевіряють лише через `IS NULL` або `IS NOT NULL`.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-null-nullif",
+    "type": "sql",
+    "level": 2,
+    "topic": "NULL",
+    "title": "Ділення без помилки",
+    "statement": "Виведіть для всіх замовлень `id` і `safe_ratio` — результат `100 / (id - 3)`. Для замовлення з `id = 3` знаменник дорівнює нулю: запит не повинен падати, а значення має бути порожнім (NULL).",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id,\n       100 / NULLIF(id - 3, 0) AS safe_ratio\nFROM orders;",
+    "hints": [
+      "Ділення на нуль спричиняє помилку, тому знаменник треба «знешкодити».",
+      "`NULLIF(x, 0)` повертає NULL, коли `x` дорівнює нулю, а ділення на NULL дає NULL.",
+      "`SELECT id, 100 / NULLIF(id - 3, 0) AS safe_ratio FROM orders;`"
+    ],
+    "explanation": "Коли знаменник перетворюється на NULL, результат ділення стає NULL замість помилки. Це стандартний захист обчислюваних часток і коефіцієнтів.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-null-fill-rate",
+    "type": "sql",
+    "level": 2,
+    "topic": "NULL",
+    "title": "Користувачі без віку і без статі",
+    "statement": "У таблиці `users` виведіть `id`, `gender` і `age` користувачів, у яких **одночасно** не вказано стать і вік.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id, gender, age\nFROM users\nWHERE gender IS NULL\n  AND age IS NULL;",
+    "hints": [
+      "Потрібні дві умови на порожнечу одночасно.",
+      "Кожна перевіряється через `IS NULL`; з’єднує їх `AND`.",
+      "`WHERE gender IS NULL AND age IS NULL`"
+    ],
+    "explanation": "Кожна умова на порожнечу перевіряється окремо через `IS NULL`; `AND` залишає рядки, де порожні обидва поля. Такі «подвійні пропуски» часто означають користувачів, які майже нічого про себе не розповіли.",
+    "checkColumnNames": true
+  }
+]

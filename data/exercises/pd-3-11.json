@@ -1,0 +1,159 @@
+[
+  {
+    "id": "pd-case-cohort-size",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: кейс «когорти»",
+    "title": "Розміри перших когорт",
+    "statement": "Когорта — користувачі, у яких перше завершене замовлення припало на той самий місяць. Знайдіть розміри перших трьох когорт і збережіть у `result` таблицю `cohort` (рядок `РРРР-ММ`), `users` за порядком місяців.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "done = orders[orders[\"status\"] == \"completed\"]\num = (done.assign(month=done[\"ordered_at\"].dt.to_period(\"M\"))[[\"user_id\", \"month\"]].drop_duplicates())\num[\"m\"] = um[\"month\"].dt.year * 12 + um[\"month\"].dt.month\num[\"n\"] = um[\"m\"] - um.groupby(\"user_id\")[\"m\"].transform(\"min\")\num = um.join(um.groupby(\"user_id\")[\"month\"].min().rename(\"cohort\"), on=\"user_id\")\nsizes = um[um[\"n\"] == 0].groupby(\"cohort\")[\"user_id\"].nunique().head(3)\nresult = sizes.rename_axis(\"cohort\").reset_index(name=\"users\")\nresult[\"cohort\"] = result[\"cohort\"].astype(str)",
+    "hints": [
+      "Унікальні пари «користувач — місяць»: `drop_duplicates()`.",
+      "Місяць життя `n = місяць − місяць першого замовлення`; розмір когорти — користувачі з `n == 0`.",
+      "Групування за когортою, `nunique`, перші три рядки."
+    ],
+    "explanation": "Розмір когорти — знаменник усіх часток утримання. Рахуємо унікальних користувачів, а не замовлення.",
+    "ordered": true
+  },
+  {
+    "id": "pd-case-cohort-m1",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: кейс «когорти»",
+    "title": "Утримання когорти березня 2024",
+    "statement": "Порахуйте утримання першого місяця для когорти, перше замовлення якої припало на березень 2024: частку її користувачів, які купили у квітні 2024. Збережіть у `result` відсоток з одним знаком.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "import pandas as pd\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\ndone = orders[orders[\"status\"] == \"completed\"]\num = (done.assign(month=done[\"ordered_at\"].dt.to_period(\"M\"))[[\"user_id\", \"month\"]].drop_duplicates())\num[\"m\"] = um[\"month\"].dt.year * 12 + um[\"month\"].dt.month\num[\"n\"] = um[\"m\"] - um.groupby(\"user_id\")[\"m\"].transform(\"min\")\num = um.join(um.groupby(\"user_id\")[\"month\"].min().rename(\"cohort\"), on=\"user_id\")\nc = um[um[\"cohort\"] == pd.Period(\"2024-03\")]\nsize = c[c[\"n\"] == 0][\"user_id\"].nunique()\nreturned = c[c[\"n\"] == 1][\"user_id\"].nunique()\nresult = round(returned / size * 100, 1)",
+    "hints": [
+      "Відфільтруйте когорту: `um[\"cohort\"] == pd.Period(\"2024-03\")`.",
+      "Розмір — унікальні користувачі при `n == 0`; ті, хто повернувся, — при `n == 1`.",
+      "Частка: `returned / size * 100`."
+    ],
+    "explanation": "Результат збігається з SQL: 62,6% покупців березневої когорти повернулися в квітні."
+  },
+  {
+    "id": "pd-case-cohort-avg-m1",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: кейс «когорти»",
+    "title": "Утримання M1 для когорт 2024 року",
+    "statement": "Серед користувачів, перше завершене замовлення яких припало на 2024 рік, порахуйте загальне утримання першого місяця: частку тих, хто купив у місяці, наступному за місяцем першого замовлення. Збережіть у `result` відсоток з одним знаком.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "done = orders[orders[\"status\"] == \"completed\"]\num = (done.assign(month=done[\"ordered_at\"].dt.to_period(\"M\"))[[\"user_id\", \"month\"]].drop_duplicates())\num[\"m\"] = um[\"month\"].dt.year * 12 + um[\"month\"].dt.month\num[\"n\"] = um[\"m\"] - um.groupby(\"user_id\")[\"m\"].transform(\"min\")\num = um.join(um.groupby(\"user_id\")[\"month\"].min().rename(\"cohort\"), on=\"user_id\")\nc = um[um[\"cohort\"].dt.year == 2024]\nresult = round(c[c[\"n\"] == 1][\"user_id\"].nunique() / c[c[\"n\"] == 0][\"user_id\"].nunique() * 100, 1)",
+    "hints": [
+      "Залиште когорти 2024 року: `um[\"cohort\"].dt.year == 2024`.",
+      "Знаменник — унікальні користувачі при `n == 0`.",
+      "Чисельник — унікальні користувачі при `n == 1`."
+    ],
+    "explanation": "Той самий розрахунок на SQL (завдання про утримання за когортами 2024 року) дає те саме число — це перевірка визначення метрики."
+  },
+  {
+    "id": "pd-case-retention-channel",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: кейс «когорти»",
+    "title": "Утримання M1 за каналами",
+    "statement": "Для когорт 2024 року порахуйте утримання першого місяця за каналами залучення користувачів. Збережіть у `result` таблицю `channel`, `buyers`, `m1_pct` (1 знак), відсортовану за `m1_pct` за спаданням, потім за `channel`.",
+    "datasets": [
+      "orders",
+      "users"
+    ],
+    "starter": "import pandas as pd\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\ndone = orders[orders[\"status\"] == \"completed\"]\num = (done.assign(month=done[\"ordered_at\"].dt.to_period(\"M\"))[[\"user_id\", \"month\"]].drop_duplicates())\num[\"m\"] = um[\"month\"].dt.year * 12 + um[\"month\"].dt.month\num[\"n\"] = um[\"m\"] - um.groupby(\"user_id\")[\"m\"].transform(\"min\")\num = um.join(um.groupby(\"user_id\")[\"month\"].min().rename(\"cohort\"), on=\"user_id\")\num = um.join(users.set_index(\"id\")[\"acquisition_channel\"], on=\"user_id\")\nc = um[um[\"cohort\"].dt.year == 2024]\nsize = c[c[\"n\"] == 0].groupby(\"acquisition_channel\")[\"user_id\"].nunique()\nm1 = c[c[\"n\"] == 1].groupby(\"acquisition_channel\")[\"user_id\"].nunique()\nr = pd.DataFrame({\"buyers\": size, \"m1_pct\": (m1 / size * 100).round(1)}).rename_axis(\"channel\").reset_index()\nresult = r.sort_values([\"m1_pct\", \"channel\"], ascending=[False, True]).reset_index(drop=True)",
+    "hints": [
+      "Приєднайте канал до пар «користувач — місяць»: `join(users.set_index(\"id\")[\"acquisition_channel\"], on=\"user_id\")`.",
+      "Розмір когорти і тих, хто повернувся, рахуйте окремо за каналами.",
+      "Зберіть таблицю і відсортуйте."
+    ],
+    "explanation": "Referral і organic утримують краще за платні канали — висновок той самий, що в SQL-уроці про когорти.",
+    "ordered": true
+  },
+  {
+    "id": "pd-case-funnel-sessions",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: кейс «воронка»",
+    "title": "Сесії за кроками воронки",
+    "statement": "Порахуйте кількість сесій, які досягли кожного кроку: `app_open`, `view_item`, `add_to_cart`, `checkout`, `purchase`. Збережіть у `result` словник `{крок: кількість сесій}`.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "steps = [\"app_open\", \"view_item\", \"add_to_cart\", \"checkout\", \"purchase\"]\nreached = events.drop_duplicates([\"session_id\", \"event_type\"]).groupby(\"event_type\").size().reindex(steps)\nresult = {k: int(v) for k, v in reached.items()}",
+    "hints": [
+      "Одна сесія зараховується на кроці один раз: `drop_duplicates([\"session_id\", \"event_type\"])`.",
+      "Кількість сесій на крок — `groupby(\"event_type\").size()`.",
+      "Порядок кроків задає `reindex(steps)`."
+    ],
+    "explanation": "Воронка за сесіями — найпоширеніша постановка. Числа збігаються з SQL-розрахунком `bool_or` + `count(*) FILTER`."
+  },
+  {
+    "id": "pd-case-funnel-step-conv",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: кейс «воронка»",
+    "title": "Покрокова конверсія",
+    "statement": "Порахуйте покрокову конверсію воронки (частка сесій кроку від попереднього кроку у відсотках, 1 знак) для кроків `view_item`, `add_to_cart`, `checkout`, `purchase`. Збережіть у `result` список із чотирьох чисел у порядку кроків.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "steps = [\"app_open\", \"view_item\", \"add_to_cart\", \"checkout\", \"purchase\"]\nreached = events.drop_duplicates([\"session_id\", \"event_type\"]).groupby(\"event_type\").size().reindex(steps)\nresult = (reached / reached.shift(1) * 100).round(1).dropna().tolist()",
+    "hints": [
+      "Сесії на кроках — як у попередньому завданні.",
+      "Попередній крок дає `shift(1)`.",
+      "`dropna()` прибере `NaN` першого кроку."
+    ],
+    "explanation": "Найменше (46,2%) доходять від перегляду товару до кошика — це головна точка зростання.",
+    "altSolution": "steps = [\"app_open\", \"view_item\", \"add_to_cart\", \"checkout\", \"purchase\"]\ncounts = [events.loc[events[\"event_type\"] == s, \"session_id\"].nunique() for s in steps]\nresult = [round(counts[i] / counts[i - 1] * 100, 1) for i in range(1, len(steps))]"
+  },
+  {
+    "id": "pd-case-funnel-platform",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: кейс «воронка»",
+    "title": "Конверсія в покупку за платформами",
+    "statement": "Для кожної сесії визначте платформу (перше значення `platform`) і ознаку наявності покупки. Збережіть у `result` таблицю `platform`, `purchase_rate` (частка сесій з покупкою у відсотках, 2 знаки) за порядком платформ.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "ses = events.groupby(\"session_id\").agg(platform=(\"platform\", \"first\"), purchased=(\"event_type\", lambda s: (s == \"purchase\").any()))\nresult = (ses.groupby(\"platform\")[\"purchased\"].mean() * 100).round(2).rename(\"purchase_rate\").reset_index()",
+    "hints": [
+      "Згорніть події до сесій: `groupby(\"session_id\").agg(...)`.",
+      "Ознака покупки — `(s == \"purchase\").any()`.",
+      "Середнє булевого стовпця за платформами — частка; помножте на 100."
+    ],
+    "explanation": "Конверсія iOS (10,77%) трохи вища за Android (10,19%).",
+    "ordered": true
+  },
+  {
+    "id": "pd-case-funnel-time",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: кейс «воронка»",
+    "title": "Час від кошика до покупки",
+    "statement": "Для сесій, де є і `add_to_cart`, і `purchase`, знайдіть медіану часу від **першого** додавання в кошик до **першої** покупки в хвилинах. Збережіть у `result` число з двома знаками.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "t = events.pivot_table(index=\"session_id\", columns=\"event_type\", values=\"event_ts\", aggfunc=\"min\")\nminutes = (t[\"purchase\"] - t[\"add_to_cart\"]).dt.total_seconds() / 60\nresult = round(float(minutes.median()), 2)",
+    "hints": [
+      "Час першої події кожного типу в сесії: `pivot_table(..., aggfunc=\"min\")`.",
+      "Різниця стовпців — `Timedelta`; хвилини — `.dt.total_seconds() / 60`.",
+      "Медіана ігнорує `NaN` сесій без покупки."
+    ],
+    "explanation": "Типова покупка відбувається за кілька хвилин після кошика — оформлення має бути максимально простим."
+  }
+]

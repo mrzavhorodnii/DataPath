@@ -1,0 +1,671 @@
+[
+  {
+    "id": "lc-py-orders-platform",
+    "type": "python",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Замовлення за платформами",
+    "statement": "Порахуйте замовлення (усі статуси) за платформами. У `result` — таблиця `platform`, `orders`; спочатку найчастіша платформа.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nresult = orders[\"platform\"].value_counts().rename_axis(\"platform\").reset_index(name=\"orders\")\n",
+    "hints": [
+      "Частоти значень одного стовпця рахує `value_counts`.",
+      "`value_counts` повертає Series, відсортовану за спаданням.",
+      "Перетворіть її на таблицю: `.rename_axis(\"platform\").reset_index(name=\"orders\")`."
+    ],
+    "explanation": "`value_counts` — найкоротший шлях до частот, і сортування за спаданням у нього за замовчуванням. Те саме дає `groupby(\"platform\").size()` з явним сортуванням.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\ng = orders.groupby(\"platform\").size().reset_index(name=\"orders\")\nresult = g.sort_values(\"orders\", ascending=False).reset_index(drop=True)\n"
+  },
+  {
+    "id": "lc-py-avg-price-category",
+    "type": "python",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Середня ціна за категоріями",
+    "statement": "Для товарів у продажу (`is_active`) порахуйте середню ціну за категоріями. У `result` — таблиця `category`, `avg_price` (2 знаки); спочатку найдорожча категорія.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nact = products[products[\"is_active\"]]\ng = act.groupby(\"category\", as_index=False)[\"price\"].mean()\ng = g.rename(columns={\"price\": \"avg_price\"})\ng[\"avg_price\"] = g[\"avg_price\"].round(2)\nresult = g.sort_values(\"avg_price\", ascending=False).reset_index(drop=True)\n",
+    "hints": [
+      "Спочатку відфільтруйте активні товари: `is_active` уже булевий.",
+      "`groupby(\"category\")[\"price\"].mean()`.",
+      "Перейменуйте стовпець, округліть і відсортуйте за спаданням."
+    ],
+    "explanation": "Булевий стовпець сам служить маскою: `products[products[\"is_active\"]]`. `as_index=False` одразу залишає категорію звичайним стовпцем.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\np = products.loc[products[\"is_active\"]].pivot_table(index=\"category\", values=\"price\", aggfunc=\"mean\")\nresult = p[\"price\"].round(2).sort_values(ascending=False).rename(\"avg_price\").reset_index()\n"
+  },
+  {
+    "id": "lc-py-median-age-country",
+    "type": "python",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Медіанний вік за країнами",
+    "statement": "Порахуйте медіанний вік клієнтів за країнами. У `result` — `country`, `median_age`; спочатку «наймолодша» країна, за рівності — за `country`.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nm = users.groupby(\"country\")[\"age\"].median().reset_index(name=\"median_age\")\nresult = m.sort_values([\"median_age\", \"country\"]).reset_index(drop=True)\n",
+    "hints": [
+      "Вік вказано не в усіх — перевірте, як `median` поводиться з пропусками.",
+      "`groupby(\"country\")[\"age\"].median()` пропускає NaN.",
+      "Сортування за двома стовпцями: `sort_values([\"median_age\", \"country\"])`."
+    ],
+    "explanation": "Агрегати pandas за замовчуванням пропускають NaN, тож заповнювати пропуски перед медіаною не потрібно — і не можна заповнювати їх нулем: медіана зсунеться вниз.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\nm = users.groupby(\"country\").agg(median_age=(\"age\", \"median\")).reset_index()\nresult = m.sort_values([\"median_age\", \"country\"], ignore_index=True)\n"
+  },
+  {
+    "id": "lc-py-cancelled-2025",
+    "type": "python",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Скасовані замовлення 2025 року",
+    "statement": "Скільки замовлень 2025 року скасовано (`status == \"cancelled\"`)? У `result` — ціле число.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\no = orders[(orders[\"ordered_at\"] >= \"2025-01-01\") & (orders[\"ordered_at\"] < \"2026-01-01\")]\nresult = int((o[\"status\"] == \"cancelled\").sum())\n",
+    "hints": [
+      "Дві умови: рік і статус.",
+      "Кожна умова — у дужках, об’єднання через `&`.",
+      "Сума булевої маски — число `True`."
+    ],
+    "explanation": "Сума булевої Series рахує збіги. Дужки навколо умов обов’язкові: `&` у Python зв’язує сильніше, ніж `==`.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\no = orders.query(\"status == 'cancelled'\")\nresult = len(o[o[\"ordered_at\"].dt.year == 2025])\n"
+  },
+  {
+    "id": "lc-py-top-brands",
+    "type": "python",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Бренди з найширшим асортиментом",
+    "statement": "Знайдіть п’ять брендів із найбільшою кількістю товарів у каталозі (усі товари). У `result` — `brand`, `products`; спочатку найбільший бренд, за рівності — за `brand`.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nc = products[\"brand\"].value_counts().rename_axis(\"brand\").reset_index(name=\"products\")\nresult = c.sort_values([\"products\", \"brand\"], ascending=[False, True]).head(5).reset_index(drop=True)\n",
+    "hints": [
+      "Кількість товарів бренду — частота значення в стовпці `brand`.",
+      "За однакової кількості товарів потрібен другий ключ сортування.",
+      "`sort_values([\"products\", \"brand\"], ascending=[False, True]).head(5)`."
+    ],
+    "explanation": "У кількох брендів однакова кількість товарів. Без другого ключа порядок серед них випадковий, і «п’ятірка» могла б змінюватися від запуску до запуску — на співбесіді це варто проговорити.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\ng = products.groupby(\"brand\", as_index=False).agg(products=(\"id\", \"count\"))\nresult = g.sort_values([\"products\", \"brand\"], ascending=[False, True]).iloc[:5].reset_index(drop=True)\n"
+  },
+  {
+    "id": "lc-py-signups-2025",
+    "type": "python",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Реєстрації за місяцями 2025 року",
+    "statement": "Порахуйте реєстрації за місяцями 2025 року. У `result` — `month` (рядок виду `2025-01`) і `users`, за зростанням місяця.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nu = users[users[\"registered_at\"].dt.year == 2025]\nmonth = u[\"registered_at\"].dt.strftime(\"%Y-%m\")\nresult = u.groupby(month).size().rename_axis(\"month\").reset_index(name=\"users\")\n",
+    "hints": [
+      "Рік і місяць беруться через `.dt`.",
+      "`dt.strftime(\"%Y-%m\")` дає рядок місяця, за яким можна групувати.",
+      "`groupby(month).size()`, потім `rename_axis` і `reset_index(name=...)`."
+    ],
+    "explanation": "Групувати можна не лише за стовпцем, а й за будь-якою Series тієї самої довжини — наприклад, за обчисленим місяцем.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\nu = users.assign(month=users[\"registered_at\"].dt.to_period(\"M\").astype(str))\nu = u[u[\"month\"].str.startswith(\"2025\")]\nresult = u.groupby(\"month\", as_index=False).agg(users=(\"id\", \"size\"))\n"
+  },
+  {
+    "id": "lc-py-spend-share",
+    "type": "python",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Частка каналів у маркетинговому бюджеті",
+    "statement": "Порахуйте витрати 2025 року за каналами та частку кожного каналу в загальному бюджеті. У `result` — `channel`, `spend` (2 знаки), `share_pct` (1 знак); спочатку найзатратніший канал.",
+    "datasets": [
+      "marketing_spend"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nm = marketing_spend[marketing_spend[\"date\"].dt.year == 2025]\ns = m.groupby(\"channel\")[\"spend\"].sum()\nresult = pd.DataFrame({\"spend\": s.round(2), \"share_pct\": (s / s.sum() * 100).round(1)})\nresult = result.sort_values(\"spend\", ascending=False).reset_index()\n",
+    "hints": [
+      "Спочатку сума за каналами, потім частка від загальної суми.",
+      "Частка — `s / s.sum() * 100`.",
+      "Зберіть дві Series в один DataFrame і відсортуйте."
+    ],
+    "explanation": "Частка рахується від неокруглених сум: округлення — останній крок, інакше похибки округлення накопичуються.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\nm = marketing_spend.loc[(marketing_spend[\"date\"] >= \"2025-01-01\") & (marketing_spend[\"date\"] < \"2026-01-01\")]\ng = m.groupby(\"channel\", as_index=False)[\"spend\"].sum()\ng[\"share_pct\"] = (100 * g[\"spend\"] / g[\"spend\"].sum()).round(1)\ng[\"spend\"] = g[\"spend\"].round(2)\nresult = g.sort_values(\"spend\", ascending=False, ignore_index=True)\n"
+  },
+  {
+    "id": "lc-py-dept-headcount",
+    "type": "python",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Відділи: чисельність і максимальна зарплата",
+    "statement": "Для кожного відділу порахуйте кількість співробітників і максимальну зарплату. У `result` — `department`, `employees`, `max_salary`; спочатку найбільший відділ, за рівності — за `department`.",
+    "datasets": [
+      "employees"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ng = employees.groupby(\"department\").agg(employees=(\"id\", \"size\"), max_salary=(\"salary\", \"max\")).reset_index()\nresult = g.sort_values([\"employees\", \"department\"], ascending=[False, True]).reset_index(drop=True)\n",
+    "hints": [
+      "Два агрегати за одним групуванням.",
+      "Іменована агрегація: `agg(employees=(\"id\", \"size\"), max_salary=(\"salary\", \"max\"))`.",
+      "Сортування за двома ключами з різним напрямком."
+    ],
+    "explanation": "Іменована агрегація одразу дає зрозумілі імена стовпців — не потрібно перейменовувати MultiIndex після `agg`.",
+    "ordered": true,
+    "interview": true
+  },
+  {
+    "id": "lc-py-promo-share",
+    "type": "python",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Частка замовлень із промокодом",
+    "statement": "Яка частка всіх замовлень оформлена з промокодом? У `result` — відсоток з 1 знаком (число).",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nresult = round(orders[\"promo_code\"].notna().mean() * 100, 1)\n",
+    "hints": [
+      "Замовлення без промокоду — пропуск у `promo_code`.",
+      "`notna()` дає булеву маску, середнє булевих — частка `True`.",
+      "Помножте на 100 і округліть."
+    ],
+    "explanation": "Середнє булевої маски — це частка: коротше, ніж ділити `count` на `len`, і працює для будь-якої умови.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\nresult = round(100 * orders[\"promo_code\"].count() / len(orders), 1)\n"
+  },
+  {
+    "id": "lc-py-subs-2025-plan",
+    "type": "python",
+    "level": 1,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Нові підписки 2025 року за тарифами",
+    "statement": "Скільки підписок оформлено у 2025 році за кожним тарифом? У `result` — `plan`, `subscriptions`; спочатку найпопулярніший тариф.",
+    "datasets": [
+      "subscriptions"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ns = subscriptions[subscriptions[\"started_at\"] >= \"2025-01-01\"]\nresult = s[\"plan\"].value_counts().rename_axis(\"plan\").reset_index(name=\"subscriptions\")\n",
+    "hints": [
+      "Дата оформлення — `started_at`.",
+      "Порівняння стовпця дат з рядком `\"2025-01-01\"` працює.",
+      "`value_counts` за `plan`."
+    ],
+    "explanation": "pandas сам приводить рядок до дати під час порівняння зі стовпцем `datetime64`, тому `>= \"2025-01-01\"` — короткий і надійний фільтр.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\ns = subscriptions[subscriptions[\"started_at\"].dt.year == 2025]\nresult = s.groupby(\"plan\").size().sort_values(ascending=False).reset_index(name=\"subscriptions\")\n"
+  },
+  {
+    "id": "lc-py-weekday-revenue",
+    "type": "python",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Виручка за днями тижня",
+    "statement": "Порахуйте виручку виконаних замовлень 2025 року за днями тижня. Виручка позиції — `quantity * unit_price - discount`. У `result` — `weekday` (1 — понеділок, 7 — неділя) і `revenue` (2 знаки), за зростанням `weekday`.",
+    "datasets": [
+      "orders",
+      "order_items"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ndone = orders[(orders[\"status\"] == \"completed\") & (orders[\"ordered_at\"].dt.year == 2025)]\nit = order_items.merge(done[[\"id\", \"ordered_at\"]], left_on=\"order_id\", right_on=\"id\")\nit[\"amount\"] = it[\"quantity\"] * it[\"unit_price\"] - it[\"discount\"]\nit[\"weekday\"] = it[\"ordered_at\"].dt.dayofweek + 1\nresult = it.groupby(\"weekday\")[\"amount\"].sum().round(2).reset_index(name=\"revenue\")\n",
+    "hints": [
+      "Дата замовлення — в `orders`, суми — в `order_items`: потрібен `merge`.",
+      "`dt.dayofweek` нумерує дні з 0 (понеділок).",
+      "Додайте 1, згрупуйте і просумуйте `amount`."
+    ],
+    "explanation": "`dt.dayofweek` починається з нуля, а в завданні нумерація з одиниці — часта дрібна пастка. ISO-номер дня дає і `dt.isocalendar().day`.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\ndone = orders[(orders[\"status\"] == \"completed\") & (orders[\"ordered_at\"].dt.year == 2025)]\nit = order_items.merge(done[[\"id\", \"ordered_at\"]], left_on=\"order_id\", right_on=\"id\")\nit[\"amount\"] = it[\"quantity\"] * it[\"unit_price\"] - it[\"discount\"]\nit[\"weekday\"] = it[\"ordered_at\"].dt.isocalendar().day.astype(int)\nresult = it.groupby(\"weekday\", as_index=False).agg(revenue=(\"amount\", \"sum\")).round({\"revenue\": 2})\n"
+  },
+  {
+    "id": "lc-py-aov-payment",
+    "type": "python",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Середній чек за способами оплати",
+    "statement": "Порахуйте середній чек виконаних замовлень за способом оплати. У `result` — `payment_method`, `orders`, `aov` (2 знаки); спочатку найвищий чек.",
+    "datasets": [
+      "orders",
+      "order_items"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\namount = (order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"]).groupby(order_items[\"order_id\"]).sum()\ndone = orders[orders[\"status\"] == \"completed\"].merge(amount.rename(\"amount\"), left_on=\"id\", right_index=True)\ng = done.groupby(\"payment_method\").agg(orders=(\"id\", \"size\"), aov=(\"amount\", \"mean\")).reset_index()\ng[\"aov\"] = g[\"aov\"].round(2)\nresult = g.sort_values(\"aov\", ascending=False).reset_index(drop=True)\n",
+    "hints": [
+      "Середній чек — середнє за замовленнями, тому спочатку сума кожного замовлення.",
+      "Сума замовлення: `groupby(\"order_id\")` за позиціями.",
+      "Приєднайте суми до виконаних замовлень і усередніть за `payment_method`."
+    ],
+    "explanation": "Якщо усереднити позиції, вийде середня позиція, а не середнє замовлення. Два кроки — сума замовлення, потім середнє — захищають від цієї помилки.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\nit = order_items.merge(orders.loc[orders[\"status\"] == \"completed\", [\"id\", \"payment_method\"]], left_on=\"order_id\", right_on=\"id\")\nit[\"amount\"] = it[\"quantity\"] * it[\"unit_price\"] - it[\"discount\"]\ng = it.groupby(\"payment_method\").agg(revenue=(\"amount\", \"sum\"), orders=(\"order_id\", \"nunique\"))\ng[\"aov\"] = (g[\"revenue\"] / g[\"orders\"]).round(2)\nresult = g[[\"orders\", \"aov\"]].sort_values(\"aov\", ascending=False).reset_index()\n"
+  },
+  {
+    "id": "lc-py-channel-conversion",
+    "type": "python",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Конверсія в покупця за каналами",
+    "statement": "Для кожного каналу залучення порахуйте користувачів, покупців (хоча б одне виконане замовлення) і конверсію. У `result` — `channel`, `users`, `buyers`, `conversion_pct` (1 знак); спочатку найвища конверсія.",
+    "datasets": [
+      "users",
+      "orders"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nbuyer_ids = orders.loc[orders[\"status\"] == \"completed\", \"user_id\"].unique()\nu = users.assign(buyer=users[\"id\"].isin(buyer_ids))\ng = u.groupby(\"acquisition_channel\").agg(users=(\"id\", \"size\"), buyers=(\"buyer\", \"sum\"))\ng[\"conversion_pct\"] = (g[\"buyers\"] / g[\"users\"] * 100).round(1)\nresult = g.reset_index().rename(columns={\"acquisition_channel\": \"channel\"}).sort_values(\"conversion_pct\", ascending=False).reset_index(drop=True)\n",
+    "hints": [
+      "Користувачі без замовлень мають лишитися у знаменнику.",
+      "Ознака покупця: `users[\"id\"].isin(список покупців)`.",
+      "Сума ознаки — кількість покупців, розмір групи — кількість користувачів."
+    ],
+    "explanation": "`isin` не розмножує рядки, на відміну від `merge` із замовленнями: після з’єднання користувач повторився б за кількістю замовлень.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\nb = orders[orders[\"status\"] == \"completed\"][[\"user_id\"]].drop_duplicates().assign(buyer=1)\nu = users.merge(b, left_on=\"id\", right_on=\"user_id\", how=\"left\").fillna({\"buyer\": 0})\ng = u.groupby(\"acquisition_channel\", as_index=False).agg(users=(\"id\", \"count\"), buyers=(\"buyer\", \"sum\"))\ng[\"conversion_pct\"] = (100 * g[\"buyers\"] / g[\"users\"]).round(1)\nresult = g.rename(columns={\"acquisition_channel\": \"channel\"}).sort_values(\"conversion_pct\", ascending=False, ignore_index=True)\n"
+  },
+  {
+    "id": "lc-py-category-units",
+    "type": "python",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Продані штуки за категоріями",
+    "statement": "Порахуйте, скільки штук товарів кожної категорії продано у виконаних замовленнях 2025 року, і частку категорії в штуках. У `result` — `category`, `units`, `share_pct` (1 знак); спочатку найбільша категорія.",
+    "datasets": [
+      "orders",
+      "order_items",
+      "products"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ndone = orders[(orders[\"status\"] == \"completed\") & (orders[\"ordered_at\"].dt.year == 2025)]\nit = order_items.merge(done[[\"id\", \"ordered_at\"]], left_on=\"order_id\", right_on=\"id\")\nit[\"amount\"] = it[\"quantity\"] * it[\"unit_price\"] - it[\"discount\"]\nit = it.merge(products[[\"id\", \"category\"]], left_on=\"product_id\", right_on=\"id\", suffixes=(\"\", \"_p\"))\nunits = it.groupby(\"category\")[\"quantity\"].sum()\nresult = pd.DataFrame({\"units\": units, \"share_pct\": (units / units.sum() * 100).round(1)})\nresult = result.sort_values(\"units\", ascending=False).reset_index()\n",
+    "hints": [
+      "Штуки — сума `quantity`, а не кількість рядків.",
+      "Категорія — у `products`: ще один `merge` за `product_id`.",
+      "Частка — від суми штук за всіма категоріями."
+    ],
+    "explanation": "За двох `merge` поспіль стежте за однаковими іменами стовпців (`id` є і в замовленнях, і в товарах): параметр `suffixes` або вибір потрібних стовпців перед з’єднанням.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\ndone_ids = orders.loc[(orders[\"status\"] == \"completed\") & (orders[\"ordered_at\"].dt.year == 2025), \"id\"]\nit = order_items[order_items[\"order_id\"].isin(done_ids)]\ncat = it[\"product_id\"].map(products.set_index(\"id\")[\"category\"])\nunits = it[\"quantity\"].groupby(cat).sum().sort_values(ascending=False)\nresult = units.rename_axis(\"category\").reset_index(name=\"units\")\nresult[\"share_pct\"] = (100 * result[\"units\"] / result[\"units\"].sum()).round(1)\n"
+  },
+  {
+    "id": "lc-py-ctr-cpc",
+    "type": "python",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "CTR і ціна кліку за каналами",
+    "statement": "За витратами 2025 року порахуйте для каналів CTR (`clicks / impressions`, у відсотках, 2 знаки) і ціну кліку `cpc` (`spend / clicks`, 2 знаки). В одного каналу покази і кліки не зібрані — виключіть його. У `result` — `channel`, `ctr_pct`, `cpc`; спочатку найдешевший клік.",
+    "datasets": [
+      "marketing_spend"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nm = marketing_spend[marketing_spend[\"date\"].dt.year == 2025].dropna(subset=[\"impressions\", \"clicks\"])\ng = m.groupby(\"channel\")[[\"spend\", \"impressions\", \"clicks\"]].sum()\nresult = pd.DataFrame({\n    \"ctr_pct\": (g[\"clicks\"] / g[\"impressions\"] * 100).round(2),\n    \"cpc\": (g[\"spend\"] / g[\"clicks\"]).round(2),\n}).sort_values(\"cpc\").reset_index()\n",
+    "hints": [
+      "Перевірте пропуски: `marketing_spend.isna().sum()`.",
+      "Рядки без показів приберіть до групування — `dropna(subset=[...])`.",
+      "Спочатку суми за каналом, потім відношення сум."
+    ],
+    "explanation": "Якщо не прибрати пропуски, `sum` перетворить їх на 0, і в каналу вийде ділення на нуль — `inf` замість ціни кліку. І відношення рахується від сум, а не як середнє денних CTR: дні з малою кількістю показів спотворили б середнє.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\nm = marketing_spend.loc[(marketing_spend[\"date\"] >= \"2025-01-01\") & (marketing_spend[\"date\"] < \"2026-01-01\") & marketing_spend[\"clicks\"].notna()]\ng = m.groupby(\"channel\", as_index=False).agg(spend=(\"spend\", \"sum\"), impressions=(\"impressions\", \"sum\"), clicks=(\"clicks\", \"sum\"))\ng[\"ctr_pct\"] = (100 * g[\"clicks\"] / g[\"impressions\"]).round(2)\ng[\"cpc\"] = (g[\"spend\"] / g[\"clicks\"]).round(2)\nresult = g[[\"channel\", \"ctr_pct\", \"cpc\"]].sort_values(\"cpc\", ignore_index=True)\n"
+  },
+  {
+    "id": "lc-py-recency-buckets",
+    "type": "python",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Давність останньої покупки",
+    "statement": "Для покупців із виконаними замовленнями порахуйте, скільки повних днів минуло від останнього виконаного замовлення до `2026-01-01`, і розбийте на групи `0–30`, `31–90`, `91–180`, `181+`. У `result` — `recency` (назва групи рядком) і `buyers`, групи у вказаному порядку.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nlast = orders[orders[\"status\"] == \"completed\"].groupby(\"user_id\")[\"ordered_at\"].max()\ndays = (pd.Timestamp(\"2026-01-01\") - last).dt.days\ngroups = pd.cut(days, bins=[-1, 30, 90, 180, float(\"inf\")], labels=[\"0–30\", \"31–90\", \"91–180\", \"181+\"])\nresult = groups.value_counts(sort=False).rename_axis(\"recency\").reset_index(name=\"buyers\")\nresult[\"recency\"] = result[\"recency\"].astype(str)\n",
+    "hints": [
+      "Спочатку дата останнього виконаного замовлення за покупцем.",
+      "Різниця дат — `Timedelta`; `.dt.days` дає повні дні.",
+      "Групи за межами — `pd.cut(days, bins=[-1, 30, 90, 180, inf], labels=[...])`."
+    ],
+    "explanation": "`pd.cut` із правими закритими межами: `(-1, 30]` включає 0 і 30. `value_counts(sort=False)` зберігає порядок груп, а не сортує за частотою.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\nlast = orders.loc[orders[\"status\"] == \"completed\"].groupby(\"user_id\", as_index=False)[\"ordered_at\"].max()\nd = (pd.Timestamp(\"2026-01-01\") - last[\"ordered_at\"]).dt.days\nlabel = d.apply(lambda x: \"0–30\" if x <= 30 else \"31–90\" if x <= 90 else \"91–180\" if x <= 180 else \"181+\")\norder = [\"0–30\", \"31–90\", \"91–180\", \"181+\"]\nresult = pd.DataFrame({\"recency\": order, \"buyers\": [int((label == g).sum()) for g in order]})\n"
+  },
+  {
+    "id": "lc-py-pivot-platform-month",
+    "type": "python",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Замовлення IV кварталу: місяць × платформа",
+    "statement": "Побудуйте зведену таблицю замовлень (усі статуси) за жовтень–грудень 2025 року: рядки — місяць (`month`, рядок виду `2025-10`), стовпці — платформи `android`, `ios`, `web`, значення — кількість замовлень. У `result` — таблиця `month`, `android`, `ios`, `web`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\no = orders[orders[\"ordered_at\"] >= \"2025-10-01\"]\no = o.assign(month=o[\"ordered_at\"].dt.strftime(\"%Y-%m\"))\np = o.pivot_table(index=\"month\", columns=\"platform\", values=\"id\", aggfunc=\"count\")\nresult = p.reset_index().rename_axis(columns=None)\n",
+    "hints": [
+      "Зведена таблиця — `pivot_table(index=..., columns=..., values=..., aggfunc=...)`.",
+      "Спочатку додайте стовпець місяця через `assign`.",
+      "`reset_index()` перетворить місяць на стовпець; `rename_axis(columns=None)` прибере назву осі стовпців."
+    ],
+    "explanation": "`pivot_table` — аналог зведеної таблиці Excel.",
+    "ordered": true,
+    "interview": true
+  },
+  {
+    "id": "lc-py-ab-summary",
+    "type": "python",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Зведення за A/B-тестами",
+    "statement": "Для кожного експерименту та групи порахуйте кількість учасників, конверсію і середню виручку на учасника. У `result` — `experiment`, `group_name`, `users`, `conversion_pct` (2 знаки), `arpu` (2 знаки), за зростанням експерименту та групи.",
+    "datasets": [
+      "ab_test_results"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ng = ab_test_results.groupby([\"experiment\", \"group_name\"]).agg(\n    users=(\"user_id\", \"size\"), conversion_pct=(\"converted\", \"mean\"), arpu=(\"revenue\", \"mean\")\n).reset_index()\ng[\"conversion_pct\"] = (g[\"conversion_pct\"] * 100).round(2)\ng[\"arpu\"] = g[\"arpu\"].round(2)\nresult = g\n",
+    "hints": [
+      "Групування за двома стовпцями одразу.",
+      "Конверсія — середнє булевого `converted`; ARPU — середнє `revenue` за всіма учасниками.",
+      "Іменована агрегація і округлення після неї."
+    ],
+    "explanation": "ARPU рахують за всіма учасниками, включно з тими, хто не купував: так метрика враховує і конверсію, і чек. Середнє лише за тими, хто купував, — це ARPPU.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\na = ab_test_results\ng = a.groupby([\"experiment\", \"group_name\"], as_index=False).agg(users=(\"id\", \"count\"), conv=(\"converted\", \"sum\"), rev=(\"revenue\", \"sum\"))\ng[\"conversion_pct\"] = (100 * g[\"conv\"] / g[\"users\"]).round(2)\ng[\"arpu\"] = (g[\"rev\"] / g[\"users\"]).round(2)\nresult = g[[\"experiment\", \"group_name\", \"users\", \"conversion_pct\", \"arpu\"]].sort_values([\"experiment\", \"group_name\"], ignore_index=True)\n"
+  },
+  {
+    "id": "lc-py-sessions-per-user",
+    "type": "python",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Сесій на користувача",
+    "statement": "За подіями грудня 2025 року порахуйте для кожної платформи кількість унікальних користувачів, кількість унікальних сесій і середню кількість сесій на користувача. У `result` — `platform`, `users`, `sessions`, `sessions_per_user` (2 знаки), за зростанням `platform`.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ne = events[events[\"event_ts\"] >= \"2025-12-01\"]\ng = e.groupby(\"platform\").agg(users=(\"user_id\", \"nunique\"), sessions=(\"session_id\", \"nunique\"))\ng[\"sessions_per_user\"] = (g[\"sessions\"] / g[\"users\"]).round(2)\nresult = g.reset_index()\n",
+    "hints": [
+      "Кожна подія — рядок, тому рахуйте унікальні значення.",
+      "`nunique` для користувачів і для сесій.",
+      "Відношення двох агрегатів — після групування."
+    ],
+    "explanation": "`size` порахував би події, а не сесії та людей. `nunique` — головний агрегат продуктової аналітики: DAU, сесії, покупці.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\ne = events.loc[(events[\"event_ts\"] >= \"2025-12-01\") & (events[\"event_ts\"] < \"2026-01-01\"), [\"platform\", \"user_id\", \"session_id\"]]\nu = e[[\"platform\", \"user_id\"]].drop_duplicates().groupby(\"platform\").size().rename(\"users\")\ns = e[[\"platform\", \"session_id\"]].drop_duplicates().groupby(\"platform\").size().rename(\"sessions\")\nresult = pd.concat([u, s], axis=1).assign(sessions_per_user=lambda x: (x[\"sessions\"] / x[\"users\"]).round(2)).reset_index()\n"
+  },
+  {
+    "id": "lc-py-dup-events",
+    "type": "python",
+    "level": 2,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Дублікати в подіях",
+    "statement": "У `events` є точні копії рядків, які відрізняються лише `id`. Скільки зайвих копій (рядків, що повторюють раніший рядок)? У `result` — ціле число.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nresult = int(events.drop(columns=\"id\").duplicated().sum())\n",
+    "hints": [
+      "`id` у копій різний — порівнювати треба інші стовпці.",
+      "`duplicated()` позначає повтор, залишаючи перший рядок непозначеним.",
+      "`events.drop(columns=\"id\").duplicated().sum()`."
+    ],
+    "explanation": "`duplicated` рахує саме зайві копії: у трійки однакових рядків позначено два. Це та кількість рядків, яка піде після `drop_duplicates`.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\nno_id = events.drop(columns=\"id\")\nresult = len(no_id) - len(no_id.drop_duplicates())\n"
+  },
+  {
+    "id": "lc-py-top2-products-month",
+    "type": "python",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Два лідери кожного місяця",
+    "statement": "За виконаними замовленнями жовтня–грудня 2025 року знайдіть у кожному місяці два товари з найбільшою виручкою. У `result` — `month` (рядок `2025-10`), `name`, `revenue` (2 знаки); за зростанням місяця, всередині — за спаданням виручки.",
+    "datasets": [
+      "orders",
+      "order_items",
+      "products"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ndone = orders[(orders[\"status\"] == \"completed\") & (orders[\"ordered_at\"] >= \"2025-10-01\")]\nit = order_items.merge(done[[\"id\", \"ordered_at\"]], left_on=\"order_id\", right_on=\"id\")\nit[\"amount\"] = it[\"quantity\"] * it[\"unit_price\"] - it[\"discount\"]\nit[\"month\"] = it[\"ordered_at\"].dt.strftime(\"%Y-%m\")\nr = it.groupby([\"month\", \"product_id\"], as_index=False)[\"amount\"].sum()\nr = r.sort_values([\"month\", \"amount\"], ascending=[True, False]).groupby(\"month\").head(2)\nr = r.merge(products[[\"id\", \"name\"]], left_on=\"product_id\", right_on=\"id\")\nr[\"revenue\"] = r[\"amount\"].round(2)\nresult = r.sort_values([\"month\", \"revenue\"], ascending=[True, False])[[\"month\", \"name\", \"revenue\"]].reset_index(drop=True)\n",
+    "hints": [
+      "Спочатку виручка за парами «місяць — товар».",
+      "Відсортуйте за місяцем і спаданням виручки, потім `groupby(\"month\").head(2)`.",
+      "Назви товарів приєднайте в кінці, коли рядків уже мало."
+    ],
+    "explanation": "`sort_values` + `groupby(...).head(n)` — ідіома pandas для топ-N у групі, аналог `row_number() <= n` у SQL. Довідник краще приєднувати до вже агрегованих даних.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\ndone = orders.loc[(orders[\"status\"] == \"completed\") & (orders[\"ordered_at\"] >= \"2025-10-01\"), [\"id\", \"ordered_at\"]]\nit = order_items.merge(done, left_on=\"order_id\", right_on=\"id\")\nit = it.assign(amount=it[\"quantity\"] * it[\"unit_price\"] - it[\"discount\"], month=it[\"ordered_at\"].dt.strftime(\"%Y-%m\"))\nr = it.groupby([\"month\", \"product_id\"])[\"amount\"].sum().reset_index()\nr[\"rk\"] = r.groupby(\"month\")[\"amount\"].rank(method=\"first\", ascending=False)\nr = r[r[\"rk\"] <= 2]\nr[\"name\"] = r[\"product_id\"].map(products.set_index(\"id\")[\"name\"])\nr[\"revenue\"] = r[\"amount\"].round(2)\nresult = r.sort_values([\"month\", \"rk\"])[[\"month\", \"name\", \"revenue\"]].reset_index(drop=True)\n"
+  },
+  {
+    "id": "lc-py-cohort-retention",
+    "type": "python",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Утримання когорт першого півріччя",
+    "statement": "Когорта покупця — місяць його першого виконаного замовлення. Для когорт січня–червня 2025 року порахуйте розмір когорти і частку покупців когорти, які зробили виконане замовлення через 1, 2 і 3 місяці після першого (`m1`, `m2`, `m3`, у відсотках, 1 знак). У `result` — `cohort` (рядок `2025-01`), `buyers`, `m1`, `m2`, `m3`, за зростанням когорти.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nd = orders[orders[\"status\"] == \"completed\"][[\"user_id\", \"ordered_at\"]]\nd = d.assign(mi=d[\"ordered_at\"].dt.year * 12 + d[\"ordered_at\"].dt.month - 1)\nd[\"first\"] = d.groupby(\"user_id\")[\"mi\"].transform(\"min\")\nd[\"k\"] = d[\"mi\"] - d[\"first\"]\nd = d[(d[\"first\"] >= 2025 * 12) & (d[\"first\"] < 2025 * 12 + 6)]\nsize = d.groupby(\"first\")[\"user_id\"].nunique()\nactive = d[d[\"k\"].between(1, 3)].pivot_table(index=\"first\", columns=\"k\", values=\"user_id\", aggfunc=\"nunique\", fill_value=0)\nret = active.div(size, axis=0).mul(100).round(1)\nresult = pd.DataFrame({\n    \"cohort\": [f\"{f // 12}-{f % 12 + 1:02d}\" for f in size.index],\n    \"buyers\": size.values,\n    \"m1\": ret[1].values,\n    \"m2\": ret[2].values,\n    \"m3\": ret[3].values,\n})\n",
+    "hints": [
+      "Номер місяця як число (`рік * 12 + місяць`) спрощує різницю місяців.",
+      "Місяць першої покупки — `groupby(\"user_id\")[...].transform(\"min\")`: він потрапить у кожен рядок.",
+      "Унікальні покупці за (когорта, зсув) → `pivot_table`, потім ділення на розмір когорти."
+    ],
+    "explanation": "`transform` повертає результат групового агрегату тієї самої довжини, що й вихідна таблиця, — так у кожного замовлення з’являється когорта без окремого `merge`. Когорту шукають за всією історією, а фільтр за півріччям ставлять уже після.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\nd = orders.loc[orders[\"status\"] == \"completed\", [\"user_id\", \"ordered_at\"]].copy()\nd[\"month\"] = d[\"ordered_at\"].dt.to_period(\"M\")\nfirst = d.groupby(\"user_id\")[\"month\"].min().rename(\"cohort\")\nd = d.join(first, on=\"user_id\")\nd = d[(d[\"cohort\"] >= pd.Period(\"2025-01\", \"M\")) & (d[\"cohort\"] <= pd.Period(\"2025-06\", \"M\"))]\nrows = []\nfor cohort, g in d.groupby(\"cohort\"):\n    users = g[\"user_id\"].nunique()\n    row = {\"cohort\": str(cohort), \"buyers\": users}\n    for k in (1, 2, 3):\n        back = g.loc[g[\"month\"] == cohort + k, \"user_id\"].nunique()\n        row[f\"m{k}\"] = round(100 * back / users, 1)\n    rows.append(row)\nresult = pd.DataFrame(rows)\n"
+  },
+  {
+    "id": "lc-py-half-year-date",
+    "type": "python",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Коли набрано половину річної виручки",
+    "statement": "За виконаними замовленнями 2025 року знайдіть першу дату, до кінця якої накопичена виручка року досягла 50% річної. У `result` — рядок виду `2025-07-15`.",
+    "datasets": [
+      "orders",
+      "order_items"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ndone = orders[(orders[\"status\"] == \"completed\") & (orders[\"ordered_at\"].dt.year == 2025)]\nit = order_items.merge(done[[\"id\", \"ordered_at\"]], left_on=\"order_id\", right_on=\"id\")\nit[\"amount\"] = it[\"quantity\"] * it[\"unit_price\"] - it[\"discount\"]\ndaily = it.groupby(it[\"ordered_at\"].dt.normalize())[\"amount\"].sum().sort_index()\ncum = daily.cumsum()\nresult = cum[cum >= daily.sum() / 2].index[0].strftime(\"%Y-%m-%d\")\n",
+    "hints": [
+      "Спочатку виручка за днями, відсортована за датою.",
+      "`cumsum()` — накопичена сума.",
+      "Перша дата, де накопичене ≥ половини суми: фільтр і `index[0]` (або `idxmax` за булевою маскою)."
+    ],
+    "explanation": "Через сезонність (пік у листопаді–грудні) половина виручки набирається помітно пізніше 1 липня — гарний привід для коментаря на співбесіді.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\ndone = orders[(orders[\"status\"] == \"completed\") & (orders[\"ordered_at\"].dt.year == 2025)]\nit = order_items.merge(done[[\"id\", \"ordered_at\"]], left_on=\"order_id\", right_on=\"id\")\nit[\"amount\"] = it[\"quantity\"] * it[\"unit_price\"] - it[\"discount\"]\nit[\"day\"] = it[\"ordered_at\"].dt.date\ndaily = it.groupby(\"day\")[\"amount\"].sum()\nshare = daily.cumsum() / daily.sum()\nresult = str((share >= 0.5).idxmax())\n"
+  },
+  {
+    "id": "lc-py-gap-by-country",
+    "type": "python",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Інтервал між покупками за країнами",
+    "statement": "Для кожного покупця порахуйте інтервали в повних днях між сусідніми виконаними замовленнями. Виведіть за країнами кількість інтервалів `gaps` і середній інтервал `avg_gap_days` (1 знак). У `result` — `country`, `gaps`, `avg_gap_days`; спочатку країна з найкоротшим інтервалом, за рівності — за `country`.",
+    "datasets": [
+      "orders",
+      "users"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nd = orders[orders[\"status\"] == \"completed\"].sort_values([\"user_id\", \"ordered_at\", \"id\"])\nd = d.assign(gap=d.groupby(\"user_id\")[\"ordered_at\"].diff().dt.days).dropna(subset=[\"gap\"])\nd = d.merge(users[[\"id\", \"country\"]].rename(columns={\"id\": \"user_id\"}), on=\"user_id\")\ng = d.groupby(\"country\").agg(gaps=(\"gap\", \"size\"), avg_gap_days=(\"gap\", \"mean\")).reset_index()\ng[\"avg_gap_days\"] = g[\"avg_gap_days\"].round(1)\nresult = g.sort_values([\"avg_gap_days\", \"country\"]).reset_index(drop=True)\n",
+    "hints": [
+      "Інтервал — різниця з попереднім замовленням того самого покупця.",
+      "Відсортуйте за покупцем і часом, потім `groupby(\"user_id\")[\"ordered_at\"].diff()`.",
+      "У першого замовлення інтервалу немає (NaT) — приберіть ці рядки, потім приєднайте країну."
+    ],
+    "explanation": "`groupby(...).diff()` — аналог `ordered_at - lag(ordered_at)` у SQL. Без попереднього сортування різниці порахувалися б між випадковими сусідами.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\nd = orders.loc[orders[\"status\"] == \"completed\", [\"id\", \"user_id\", \"ordered_at\"]].sort_values([\"user_id\", \"ordered_at\", \"id\"])\nprev = d.groupby(\"user_id\")[\"ordered_at\"].shift()\nd = d.assign(gap=(d[\"ordered_at\"] - prev).dt.days)\nd = d[d[\"gap\"].notna()]\nd[\"country\"] = d[\"user_id\"].map(users.set_index(\"id\")[\"country\"])\ng = d.groupby(\"country\", as_index=False)[\"gap\"].agg([\"size\", \"mean\"])\ng = g.rename(columns={\"size\": \"gaps\", \"mean\": \"avg_gap_days\"})\ng[\"avg_gap_days\"] = g[\"avg_gap_days\"].round(1)\nresult = g.sort_values([\"avg_gap_days\", \"country\"], ignore_index=True)\n"
+  },
+  {
+    "id": "lc-py-funnel-platform",
+    "type": "python",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Воронка грудня за платформами",
+    "statement": "За подіями грудня 2025 року порахуйте для кожної платформи кількість унікальних користувачів на кроках `view_item`, `add_to_cart`, `checkout`, `purchase` і конверсію з перегляду в покупку. У `result` — `platform`, `view_item`, `add_to_cart`, `checkout`, `purchase`, `conversion_pct` (1 знак).",
+    "datasets": [
+      "events"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ne = events[events[\"event_ts\"] >= \"2025-12-01\"]\np = e.pivot_table(index=\"platform\", columns=\"event_type\", values=\"user_id\", aggfunc=\"nunique\")\nsteps = [\"view_item\", \"add_to_cart\", \"checkout\", \"purchase\"]\nresult = p[steps].assign(conversion_pct=lambda x: (x[\"purchase\"] / x[\"view_item\"] * 100).round(1))\nresult = result.reset_index().rename_axis(columns=None)\n",
+    "hints": [
+      "Потрібні унікальні користувачі на кроці — `nunique`, а не кількість подій.",
+      "`pivot_table(index=\"platform\", columns=\"event_type\", values=\"user_id\", aggfunc=\"nunique\")`.",
+      "Виберіть кроки в потрібному порядку і додайте конверсію через `assign`."
+    ],
+    "explanation": "Це нестрога воронка: кроки рахуються незалежно. Сувора вимагає, щоб покупка йшла після перегляду того самого користувача, — на співбесіді варто уточнити, яку потрібно.",
+    "ordered": false,
+    "interview": true
+  },
+  {
+    "id": "lc-py-manager-span",
+    "type": "python",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Керівники та їхні команди",
+    "statement": "Для кожного співробітника, у якого є прямі підлеглі, виведіть `full_name`, кількість прямих підлеглих `reports`, середню зарплату підлеглих `avg_report_salary` (округліть до цілих) і відношення своєї зарплати до неї `salary_ratio` (2 знаки). Спочатку керівники з найбільшою командою, за рівності — за `full_name`.",
+    "datasets": [
+      "employees"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nrep = employees.groupby(\"manager_id\").agg(reports=(\"id\", \"size\"), avg_report_salary=(\"salary\", \"mean\"))\nrep.index = rep.index.astype(int)\nm = employees.merge(rep, left_on=\"id\", right_index=True)\nm[\"salary_ratio\"] = (m[\"salary\"] / m[\"avg_report_salary\"]).round(2)\nm[\"avg_report_salary\"] = m[\"avg_report_salary\"].round(0)\nresult = m[[\"full_name\", \"reports\", \"avg_report_salary\", \"salary_ratio\"]].sort_values([\"reports\", \"full_name\"], ascending=[False, True]).reset_index(drop=True)\n",
+    "hints": [
+      "Згрупуйте підлеглих за `manager_id`.",
+      "`manager_id` зберігається як float через пропуск у головного керівника — перетворіть індекс на `int` перед з’єднанням.",
+      "Приєднайте агрегати до самих керівників за `id`."
+    ],
+    "explanation": "Самоз’єднання в pandas — звичайний `merge` таблиці з самою собою або з її агрегатом. Відношення рахується від неокругленої середньої, округлення — наприкінці.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\ne = employees\npair = e.merge(e, left_on=\"manager_id\", right_on=\"id\", suffixes=(\"\", \"_m\"))\ng = pair.groupby([\"id_m\", \"full_name_m\", \"salary_m\"], as_index=False).agg(reports=(\"id\", \"count\"), avg_report_salary=(\"salary\", \"mean\"))\ng[\"salary_ratio\"] = (g[\"salary_m\"] / g[\"avg_report_salary\"]).round(2)\ng[\"avg_report_salary\"] = g[\"avg_report_salary\"].round(0)\ng = g.rename(columns={\"full_name_m\": \"full_name\"})\nresult = g[[\"full_name\", \"reports\", \"avg_report_salary\", \"salary_ratio\"]].sort_values([\"reports\", \"full_name\"], ascending=[False, True], ignore_index=True)\n"
+  },
+  {
+    "id": "lc-py-abc-products",
+    "type": "python",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "ABC-аналіз усього асортименту",
+    "statement": "За виручкою виконаних замовлень 2025 року поділіть проданні товари на класи: товар у класі A, якщо накопичена частка виручки **до нього** (товари за спаданням виручки) менша за 80%, у B — якщо менша за 95%, інакше C. У `result` — `abc`, `products` (кількість товарів), `revenue_share_pct` (частка виручки класу, 1 знак), класи за алфавітом.",
+    "datasets": [
+      "orders",
+      "order_items"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ndone = orders[(orders[\"status\"] == \"completed\") & (orders[\"ordered_at\"].dt.year == 2025)]\nit = order_items.merge(done[[\"id\", \"ordered_at\"]], left_on=\"order_id\", right_on=\"id\")\nit[\"amount\"] = it[\"quantity\"] * it[\"unit_price\"] - it[\"discount\"]\nr = it.groupby(\"product_id\")[\"amount\"].sum().sort_values(ascending=False)\nbefore = (r.cumsum() - r) / r.sum()\nabc = pd.cut(before, bins=[-float(\"inf\"), 0.8, 0.95, float(\"inf\")], right=False, labels=[\"A\", \"B\", \"C\"]).astype(str)\ng = r.groupby(abc).agg([\"size\", \"sum\"])\nresult = pd.DataFrame({\"abc\": g.index, \"products\": g[\"size\"].values, \"revenue_share_pct\": (g[\"sum\"] / r.sum() * 100).round(1).values})\n",
+    "hints": [
+      "Виручка за товарами, відсортована за спаданням.",
+      "Накопичена частка до товару — `(cumsum() - r) / r.sum()`.",
+      "Класи за межами 0,8 і 0,95 — через `pd.cut(..., right=False)` або умови; далі агрегат за класом."
+    ],
+    "explanation": "Межа «до товару» гарантує, що товар, на якому частка перевалює за 80%, потрапить у A. Визначення ABC варто проговорити на співбесіді: у компаніях його рахують по-різному.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\ndone = orders[(orders[\"status\"] == \"completed\") & (orders[\"ordered_at\"].dt.year == 2025)]\nit = order_items.merge(done[[\"id\", \"ordered_at\"]], left_on=\"order_id\", right_on=\"id\")\nit[\"amount\"] = it[\"quantity\"] * it[\"unit_price\"] - it[\"discount\"]\nr = it.groupby(\"product_id\", as_index=False)[\"amount\"].sum().sort_values(\"amount\", ascending=False, ignore_index=True)\ntotal = r[\"amount\"].sum()\nr[\"before\"] = r[\"amount\"].cumsum().shift(fill_value=0) / total\nr[\"abc\"] = r[\"before\"].apply(lambda s: \"A\" if s < 0.8 else (\"B\" if s < 0.95 else \"C\"))\nresult = r.groupby(\"abc\", as_index=False).agg(products=(\"product_id\", \"count\"), revenue=(\"amount\", \"sum\"))\nresult[\"revenue_share_pct\"] = (100 * result[\"revenue\"] / total).round(1)\nresult = result[[\"abc\", \"products\", \"revenue_share_pct\"]]\n"
+  },
+  {
+    "id": "lc-py-churned-h2",
+    "type": "python",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Покупці, які пішли в другому півріччі",
+    "statement": "Покупець першого півріччя 2025 року — той, у кого було виконане замовлення з січня по червень. Той, хто пішов, — покупець першого півріччя без виконаних замовлень у липні–грудні. За каналами залучення виведіть `channel`, `h1_buyers`, `churned`, `churn_pct` (1 знак); спочатку канал з найбільшим відтоком.",
+    "datasets": [
+      "orders",
+      "users"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ndone = orders[orders[\"status\"] == \"completed\"]\nh1 = done.loc[(done[\"ordered_at\"] >= \"2025-01-01\") & (done[\"ordered_at\"] < \"2025-07-01\"), \"user_id\"].unique()\nh2 = done.loc[(done[\"ordered_at\"] >= \"2025-07-01\") & (done[\"ordered_at\"] < \"2026-01-01\"), \"user_id\"].unique()\nu = users[users[\"id\"].isin(h1)]\nu = u.assign(churned=~u[\"id\"].isin(h2))\ng = u.groupby(\"acquisition_channel\").agg(h1_buyers=(\"id\", \"size\"), churned=(\"churned\", \"sum\"))\ng[\"churn_pct\"] = (g[\"churned\"] / g[\"h1_buyers\"] * 100).round(1)\nresult = g.reset_index().rename(columns={\"acquisition_channel\": \"channel\"}).sort_values(\"churn_pct\", ascending=False).reset_index(drop=True)\n",
+    "hints": [
+      "Дві множини покупців: першого і другого півріччя.",
+      "Ті, хто пішов, — з першої множини, але не з другої: `~isin(...)`.",
+      "Прапорець відтоку сумується за каналом так само, як прапорець покупця."
+    ],
+    "explanation": "Різниця множин через `isin` і `~` — аналог `NOT EXISTS` або `EXCEPT` у SQL. Канали referral і organic утримують краще — це видно і тут.",
+    "ordered": true,
+    "interview": true
+  },
+  {
+    "id": "lc-py-price-quartiles",
+    "type": "python",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "Виручка за ціновими квартилями",
+    "statement": "Розбийте всі товари каталогу за поточною ціною на чотири квартильні групи (`pd.qcut`, приблизно порівну товарів; через однакові ціни групи можуть відрізнятися на пару товарів) (`Q1` — найдешевші, `Q4` — найдорожчі) і порахуйте частку кожної групи у виручці виконаних замовлень 2025 року. Товари без продажів лишаються у своїй групі з нульовою виручкою. У `result` — `price_group`, `products`, `revenue_share_pct` (1 знак), від `Q1` до `Q4`.",
+    "datasets": [
+      "orders",
+      "order_items",
+      "products"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ndone = orders[(orders[\"status\"] == \"completed\") & (orders[\"ordered_at\"].dt.year == 2025)]\nit = order_items.merge(done[[\"id\", \"ordered_at\"]], left_on=\"order_id\", right_on=\"id\")\nit[\"amount\"] = it[\"quantity\"] * it[\"unit_price\"] - it[\"discount\"]\nrev = it.groupby(\"product_id\")[\"amount\"].sum()\np = products[[\"id\", \"price\"]].assign(price_group=pd.qcut(products[\"price\"], 4, labels=[\"Q1\", \"Q2\", \"Q3\", \"Q4\"]).astype(str))\np[\"revenue\"] = p[\"id\"].map(rev).fillna(0)\ng = p.groupby(\"price_group\").agg(products=(\"id\", \"size\"), revenue=(\"revenue\", \"sum\"))\ng[\"revenue_share_pct\"] = (g[\"revenue\"] / g[\"revenue\"].sum() * 100).round(1)\nresult = g[[\"products\", \"revenue_share_pct\"]].reset_index()\n",
+    "hints": [
+      "Групи, рівні за кількістю за значенням — `pd.qcut(price, 4, labels=[...])`.",
+      "Виручку за товарами порахуйте окремо і приєднайте до каталогу через `map` або лівий `merge`.",
+      "Товари без продажів отримають NaN — замініть на 0, потім агрегуйте за групою."
+    ],
+    "explanation": "`qcut` ріже за квантилями (порівну товарів у групі), а `cut` — за рівними інтервалами ціни. Ліве з’єднання з каталогом зберігає непродані товари у знаменнику кількості.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\ndone = orders[(orders[\"status\"] == \"completed\") & (orders[\"ordered_at\"].dt.year == 2025)]\nit = order_items.merge(done[[\"id\", \"ordered_at\"]], left_on=\"order_id\", right_on=\"id\")\nit[\"amount\"] = it[\"quantity\"] * it[\"unit_price\"] - it[\"discount\"]\nrev = it.groupby(\"product_id\", as_index=False)[\"amount\"].sum()\np = products[[\"id\", \"price\"]].merge(rev, left_on=\"id\", right_on=\"product_id\", how=\"left\")\np[\"amount\"] = p[\"amount\"].fillna(0)\np[\"price_group\"] = pd.qcut(p[\"price\"], 4, labels=[\"Q1\", \"Q2\", \"Q3\", \"Q4\"]).astype(str)\ng = p.groupby(\"price_group\", as_index=False).agg(products=(\"id\", \"count\"), amount=(\"amount\", \"sum\"))\ng[\"revenue_share_pct\"] = (100 * g[\"amount\"] / g[\"amount\"].sum()).round(1)\nresult = g[[\"price_group\", \"products\", \"revenue_share_pct\"]]\n"
+  },
+  {
+    "id": "lc-py-mrr-month-end",
+    "type": "python",
+    "level": 3,
+    "topic": "Співбесіда: live-coding на Pandas",
+    "title": "MRR на кінець місяця",
+    "statement": "Підписка активна на дату `d`, якщо `started_at <= d` і (`ended_at` порожній або `ended_at > d`). Для останнього дня кожного місяця 2025 року порахуйте кількість активних підписок і їх сумарний MRR. У `result` — `month_end` (рядок `2025-01-31`), `active_subscriptions`, `mrr` (2 знаки), за зростанням дати.",
+    "datasets": [
+      "subscriptions"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nends = pd.date_range(\"2025-02-01\", periods=12, freq=\"MS\") - pd.Timedelta(days=1)\ns = subscriptions\nrows = []\nfor d in ends:\n    act = s[(s[\"started_at\"] <= d) & (s[\"ended_at\"].isna() | (s[\"ended_at\"] > d))]\n    rows.append({\"month_end\": d.strftime(\"%Y-%m-%d\"), \"active_subscriptions\": len(act), \"mrr\": round(act[\"mrr\"].sum(), 2)})\nresult = pd.DataFrame(rows)\n",
+    "hints": [
+      "Дати кінців місяців: перші числа наступних місяців мінус один день.",
+      "Для кожної дати — маска активності за умовою із завдання; порожній `ended_at` — `isna()`.",
+      "Зберіть рядки у список словників і зробіть із нього DataFrame."
+    ],
+    "explanation": "Знімок стану на дату — умова «інтервал покриває дату». Замість циклу можна зробити `merge(how=\"cross\")` календаря з підписками і відфільтрувати — це аналог з’єднання за нерівністю в SQL.",
+    "ordered": true,
+    "interview": true,
+    "altSolution": "import pandas as pd\n\ncal = pd.DataFrame({\"d\": pd.date_range(\"2025-02-01\", periods=12, freq=\"MS\") - pd.Timedelta(days=1)})\nx = cal.merge(subscriptions[[\"started_at\", \"ended_at\", \"mrr\"]], how=\"cross\")\nx = x[(x[\"started_at\"] <= x[\"d\"]) & (x[\"ended_at\"].isna() | (x[\"ended_at\"] > x[\"d\"]))]\ng = x.groupby(\"d\", as_index=False).agg(active_subscriptions=(\"mrr\", \"size\"), mrr=(\"mrr\", \"sum\"))\ng[\"month_end\"] = g[\"d\"].dt.strftime(\"%Y-%m-%d\")\ng[\"mrr\"] = g[\"mrr\"].round(2)\nresult = g[[\"month_end\", \"active_subscriptions\", \"mrr\"]]\n"
+  }
+]

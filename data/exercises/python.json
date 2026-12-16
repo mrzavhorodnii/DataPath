@@ -1,0 +1,42 @@
+[
+  {
+    "id": "pandas-orders-by-status",
+    "type": "python",
+    "level": 1,
+    "topic": "Групування в Pandas",
+    "title": "Скільки замовлень у кожному статусі",
+    "statement": "У змінній `orders` лежить таблиця замовлень. Порахуйте кількість замовлень у кожному статусі.\n\nЗбережіть у `result` таблицю з двох стовпців: `status` і `n`. Порядок рядків не важливий.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Таблиця orders уже завантажена\nresult = ...\n",
+    "solution": "result = orders.groupby('status').size().reset_index(name='n')",
+    "hints": [
+      "Потрібне групування за стовпцем `status`: `orders.groupby('status')`.",
+      "Кількість рядків у кожній групі повертає `.size()`. Результат — Series, у якій статуси лежать в індексі.",
+      "`orders.groupby('status').size().reset_index(name='n')` перетворює Series назад на таблицю і називає лічильник `n`."
+    ],
+    "explanation": "`groupby(...).size()` рахує рядки в групі, включно з пропусками, на відміну від `.count()`, який рахує непорожні значення в кожному стовпці.\n\n`reset_index(name='n')` повертає ключ групування з індексу в звичайний стовпець і задає ім’я стовпцю з лічильником. Альтернатива: `orders['status'].value_counts().reset_index()`, але імена стовпців у неї залежать від версії Pandas."
+  },
+  {
+    "id": "pandas-orders-by-country",
+    "type": "python",
+    "level": 2,
+    "topic": "Об’єднання таблиць у Pandas",
+    "title": "Замовлення за країнами",
+    "statement": "У змінних `orders` і `users` лежать замовлення та користувачі. Порахуйте, скільки замовлень оформили користувачі з кожної країни.\n\nУ `result` збережіть таблицю зі стовпцями `country` і `orders`, відсортовану за `orders` за спаданням, а за рівності — за `country` за зростанням. Індекс має бути звичайним (0, 1, 2…).",
+    "datasets": [
+      "orders",
+      "users"
+    ],
+    "starter": "# Таблиці orders і users уже завантажені\nresult = ...\n",
+    "solution": "result = (\n    orders.merge(users, left_on='user_id', right_on='id')\n    .groupby('country')\n    .size()\n    .reset_index(name='orders')\n    .sort_values(['orders', 'country'], ascending=[False, True])\n    .reset_index(drop=True)\n)",
+    "ordered": true,
+    "hints": [
+      "Країна зберігається в `users`, а замовлення — в `orders`. Таблиці пов’язані через `orders.user_id` і `users.id`: використовуйте `merge(..., left_on=..., right_on=...)`.",
+      "Після об’єднання згрупуйте за `country`, порахуйте рядки через `.size()` і поверніть ключ у стовпець методом `.reset_index(name='orders')`.",
+      "Для сортування за двома стовпцями з різними напрямками: `.sort_values(['orders', 'country'], ascending=[False, True])`, а потім `.reset_index(drop=True)`."
+    ],
+    "explanation": "Тут три кроки, які трапляються майже в будь-якому аналізі: об’єднати таблиці, згрупувати і відсортувати. Якщо у таблиць однаково називаються стовпці (`id` є і там, і там), Pandas додасть суфікси `_x` і `_y`.\n\n`sort_values` приймає список стовпців і список напрямків. Без `reset_index(drop=True)` індекс збереже старі номери у перемішаному порядку."
+  }
+]

@@ -1,0 +1,188 @@
+---
+title: "Умовна агрегація: CASE всередині агрегатів і FILTER"
+section: "1.4 Агрегація"
+order: 15
+minutes: 50
+level: 2
+summary: "Як рахувати «за умовою» всередині групи: sum(CASE …), count(*) FILTER (WHERE …), частки і зведені таблиці «у стовпці» одним запитом."
+prerequisites:
+  - sql/execution-order
+---
+
+## Навіщо це аналітику
+
+Бізнес питає не «скільки замовлень», а «скільки з них виконано, скільки скасовано і яка частка повернень» — причому за кожною платформою. Це означає: одним групуванням потрібно отримати кілька умовних лічильників. Без цього прийому довелося б писати по запиту на кожен статус. З ним уся зведена інформація вміщується в один запит.
+
+<Intuition>
+
+Уявіть, що чеки лежать стосом на кожну платформу, а ви хочете дізнатися, скільки в стосі виконаних, скасованих і повернених. Ви не розкладаєте стос ще тричі — ви просто ведете три лічильники і, переглядаючи кожен чек, додаєте одиницю в потрібний. Умовний агрегат — це лічильник, який реагує лише на відповідні рядки.
+
+</Intuition>
+
+## CASE всередині агрегату
+
+Якщо помістити `CASE` всередину агрегатної функції, можна рахувати «за умовою»: `sum(CASE WHEN … THEN 1 ELSE 0 END)` рахує кількість рядків, що підходять під умову, а `sum(CASE WHEN … THEN amount END)` — суму за умовою (решта гілок дають NULL, і агрегат їх ігнорує).
+
+<SqlSandbox
+  code={`SELECT platform,
+       count(*)                                                        AS orders,
+       sum(CASE WHEN status = 'completed' THEN 1 ELSE 0 END)           AS completed,
+       sum(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END)           AS cancelled,
+       sum(CASE WHEN status = 'returned'  THEN 1 ELSE 0 END)           AS returned
+FROM orders
+GROUP BY platform
+ORDER BY platform;`}
+/>
+
+Цей прийом перетворює значення категоріального стовпця на **окремі стовпці**: виходить зведена таблиця (pivot) прямо в SQL.
+
+## FILTER: той самий прийом коротше
+
+У PostgreSQL для агрегатів є стисліший запис `FILTER (WHERE умова)`:
+
+<SqlSandbox
+  code={`SELECT platform,
+       count(*)                                           AS orders,
+       count(*) FILTER (WHERE status = 'completed')       AS completed,
+       round(100.0 * count(*) FILTER (WHERE status = 'completed') / count(*), 1) AS completed_pct
+FROM orders
+GROUP BY platform
+ORDER BY platform;`}
+/>
+
+`FILTER` читається зрозуміліше, особливо в розрахунку часток. Він є в PostgreSQL, але не у всіх СУБД: наприклад, у MySQL і SQL Server доведеться використовувати `CASE`. Тому на співбесіді добре знати обидві форми. Шаблон частки всередині групи — «чисельник з умовою, знаменник — усі рядки» — трапляється в десятках метрик: частка повернень, конверсія в оплату, відсоток помилок.
+
+<Mistake title="забули ELSE 0 в sum(CASE …)">
+
+`sum(CASE WHEN status = 'completed' THEN 1 END)` без `ELSE` поверне `NULL`, якщо жоден рядок групи не підійшов, а не `0`. Для підрахунку за умовою використовуйте `ELSE 0` або `count(*) FILTER (...)`, який за замовчуванням дає `0`.
+
+</Mistake>
+
+## Сума за умовою
+
+Умовні агрегати працюють не лише як лічильники, а й як суми. Виручка за позиціями замовлення з розділенням на «зі знижкою» і «без знижки»:
+
+<SqlSandbox
+  code={`SELECT count(*)                                                                  AS lines,
+       sum(quantity * unit_price - discount)
+         FILTER (WHERE discount > 0)                                             AS revenue_with_discount,
+       sum(quantity * unit_price - discount)
+         FILTER (WHERE discount = 0)                                             AS revenue_no_discount
+FROM order_items;`}
+/>
+
+## Сегменти з підрахунком
+
+`CASE` з уроку про умовну логіку можна використати як ключ `GROUP BY` і одразу порахувати розмір кожного сегмента. Приведемо «брудне» поле статі до трьох категорій і підрахуємо користувачів:
+
+<SqlSandbox
+  code={`SELECT CASE
+         WHEN lower(gender) IN ('f', 'female') THEN 'F'
+         WHEN lower(gender) IN ('m', 'male')   THEN 'M'
+         ELSE 'не вказано'
+       END      AS gender_clean,
+       count(*) AS users
+FROM users
+GROUP BY 1
+ORDER BY users DESC;`}
+/>
+
+А так виглядають вікові групи:
+
+<SqlSandbox
+  code={`SELECT CASE
+         WHEN age IS NULL           THEN 'немає даних'
+         WHEN age < 14 OR age > 100 THEN 'некоректний'
+         WHEN age < 25              THEN '14–24'
+         WHEN age < 35              THEN '25–34'
+         WHEN age < 45              THEN '35–44'
+         ELSE '45+'
+       END      AS age_group,
+       count(*) AS users
+FROM users
+GROUP BY 1
+ORDER BY users DESC;`}
+/>
+
+Сміттєві значення віку (0, 150, 999) відсікаються окремою гілкою, інакше вони потрапили б у групу `45+`: це типова перевірка якості даних прямо в сегментації.
+
+<RealWork>
+
+Правила сегментації («що таке новий клієнт», «до якої цінової категорії належить товар») змінюються, і їх не можна «зашивати» в десятки запитів. У зрілих командах такі `CASE` виносять в одну спільну вітрину або довідник, щоб бізнес-логіка жила в одному місці.
+
+</RealWork>
+
+<Interview>
+
+Популярне завдання: «Для кожного користувача виведіть кількість замовлень у кожному статусі окремим стовпцем». Очікувана відповідь — умовна агрегація (`FILTER` або `sum(CASE …)`) з `GROUP BY user_id`. Якщо ви згадаєте, що в інших СУБД є оператор `PIVOT`, але переносний спосіб — це `CASE`, це плюс.
+
+</Interview>
+
+## Практика
+
+<SqlExercise id="sql-cond-gender-count" />
+
+<SqlExercise id="sql-case-pivot-status" />
+
+<SqlExercise id="sql-cond-age-groups-count" />
+
+<SqlExercise id="sql-case-completed-pct" />
+
+## Перевірте себе
+
+<Quiz
+  id="conditional-aggregation"
+  questions={[
+    {
+      question: "Чим `count(*) FILTER (WHERE status = 'completed')` відрізняється від `sum(CASE WHEN status = 'completed' THEN 1 END)`?",
+      options: [
+        "Результат завжди різний",
+        "`FILTER` поверне 0, якщо відповідних рядків немає, а `sum(CASE …)` без `ELSE 0` поверне NULL",
+        "`FILTER` працює лише в `WHERE`",
+        "Це одне й те саме за всіх випадків: обидва записи завжди повертають одне й те саме число, навіть якщо рядків немає",
+      ],
+      answer: 1,
+      explanation: "`count` ніколи не повертає NULL, а `sum` за набором із самих NULL — повертає NULL. Тому `FILTER` з `count` надійніший.",
+    },
+    {
+      question: "Як отримати частку виконаних замовлень у відсотках для кожної платформи?",
+      options: [
+        "`count(*) FILTER (WHERE status = 'completed') / count(*)` з групуванням за платформою",
+        "`100.0 * count(*) FILTER (WHERE status = 'completed') / count(*)` з групуванням за платформою",
+        "`sum(status = 'completed')`",
+        "Це неможливо без підзапиту",
+      ],
+      answer: 1,
+      explanation: "Чисельник — умовний лічильник, знаменник — усі рядки групи; `100.0` захищає від цілочисельного ділення.",
+    },
+    {
+      question: "Для чого потрібна умовна агрегація?",
+      options: [
+        "Щоб перетворити значення категорії на окремі стовпці і рахувати «за умовою» всередині групи",
+        "Щоб замінити `WHERE`: фільтрувати рядки до групування без окремої умови й підзапитів",
+        "Щоб відсортувати групи",
+        "Щоб видалити дублікати",
+      ],
+      answer: 0,
+      explanation: "Умовні агрегати дають в одному групуванні кілька метрик за різними умовами — основу зведених таблиць на SQL.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="conditional-aggregation-cards"
+  cards={[
+    { front: "Як перетворити значення категорії на окремі стовпці?", back: "`count(*) FILTER (WHERE status = 'x')` або `sum(CASE WHEN status = 'x' THEN 1 ELSE 0 END)` з `GROUP BY`." },
+    { front: "Як порахувати частку за умовою у відсотках?", back: "`100.0 * count(*) FILTER (WHERE умова) / count(*)`." },
+    { front: "Що поверне sum(CASE … END) без ELSE, якщо нічого не підійшло?", back: "NULL, а не 0. Додавайте `ELSE 0` або використовуйте `count(*) FILTER (…)`." },
+    { front: "Чи можна групувати за CASE?", back: "Так: `GROUP BY 1` за виразом `CASE …` дає розміри сегментів." },
+  ]}
+/>
+
+## Підсумки
+
+- Умовна агрегація рахує «за умовою» всередині групи: `sum(CASE WHEN … THEN 1 ELSE 0 END)` або `count(*) FILTER (WHERE …)`.
+- За її допомогою будь-яку категорію можна «повернути» з рядків у стовпці — зведена таблиця на чистому SQL.
+- Частка всередині групи: умовний лічильник у чисельнику, `count(*)` у знаменнику, `100.0` проти цілочисельного ділення.
+- `FILTER` коротший і безпечніший (дає 0), але є не в усіх СУБД; `CASE` працює скрізь.
+- `CASE` у `GROUP BY` перетворює правила сегментації на готові зведення за сегментами.

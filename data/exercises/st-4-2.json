@@ -1,0 +1,76 @@
+[
+  {
+    "id": "st-norm-share",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: розподіли",
+    "title": "Модель і дані: частка користувачів молодше 25",
+    "statement": "Змінні `age` (вік 14–100 років), `m` (середнє) і `s` (стандартне відхилення) уже порахані. Збережіть у `result` словник `{\"model\": ..., \"actual\": ...}`: частка користувачів молодших за 25 років у відсотках за нормальною моделлю (`stats.norm.cdf`) і в даних; обидві округліть до одного знака.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "from scipy import stats\nage = users[\"age\"]\nage = age[(age >= 14) & (age <= 100)]\nm, s = age.mean(), age.std()\n\n# Ваш код\nresult = ...\n",
+    "solution": "from scipy import stats\nage = users[\"age\"]\nage = age[(age >= 14) & (age <= 100)]\nm, s = age.mean(), age.std()\nresult = {\"model\": round(stats.norm.cdf(25, m, s) * 100, 1), \"actual\": round((age < 25).mean() * 100, 1)}",
+    "hints": [
+      "`stats.norm.cdf(x, mu, sigma)` — ймовірність значення не більше x.",
+      "Частка в даних — середнє булевої маски `age < 25`.",
+      "Помножте обидві частки на 100 і округліть `round(..., 1)`."
+    ],
+    "explanation": "Модель (20,1%) і дані (19,7%) майже збігаються: нормальне наближення для віку працює."
+  },
+  {
+    "id": "st-binom-tail",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: розподіли",
+    "title": "Шанс отримати 200 конверсій і більше",
+    "statement": "В експерименті `checkout_redesign` у групі A — 1591 користувач, конверсія 180/1591. Вважаючи цю частку справжньою, знайдіть ймовірність побачити **200 і більше** конверсій при нових 1591 користувачах (біноміальний розподіл). Збережіть у `result` ймовірність, округлену до 4 знаків.",
+    "datasets": [],
+    "starter": "from scipy import stats\nn, x = 1591, 180\np = x / n\n\n# Ваш код\nresult = ...\n",
+    "solution": "from scipy import stats\nn, x = 1591, 180\np = x / n\nresult = round(stats.binom.sf(199, n, p), 4)",
+    "hints": [
+      "`stats.binom.sf(k, n, p)` — ймовірність **більше** k успіхів.",
+      "«200 і більше» = «більше 199».",
+      "Округліть: `round(..., 4)`."
+    ],
+    "explanation": "Близько 6%: навіть за незмінної конверсії кількість конверсій «гуляє» — звідси шум в A/B-тестах."
+  },
+  {
+    "id": "st-poisson-hour",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: розподіли",
+    "title": "Пуассон: година з 8 замовленнями і більше",
+    "statement": "У змінній `day` — кількість замовлень у кожну годину з 12 до 16 за тиждень 3–9 листопада 2025. Вважаючи кількість замовлень за годину пуассонівською з λ, що дорівнює середньому `day`, знайдіть ймовірність години з 8 замовленнями і більше. Збережіть у `result` словник `{\"lambda\": ..., \"p_ge_8\": ...}`: λ з 2 знаками і ймовірність з 4 знаками.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "import pandas as pd\nfrom scipy import stats\n\nweek = orders[(orders[\"ordered_at\"] >= \"2025-11-03\") & (orders[\"ordered_at\"] < \"2025-11-10\")]\nhours = pd.date_range(\"2025-11-03\", \"2025-11-09 23:00\", freq=\"h\")\nper_hour = week.groupby(week[\"ordered_at\"].dt.floor(\"h\")).size().reindex(hours, fill_value=0)\nday = per_hour[per_hour.index.hour.isin([12, 13, 14, 15])]\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\nfrom scipy import stats\n\nweek = orders[(orders[\"ordered_at\"] >= \"2025-11-03\") & (orders[\"ordered_at\"] < \"2025-11-10\")]\nhours = pd.date_range(\"2025-11-03\", \"2025-11-09 23:00\", freq=\"h\")\nper_hour = week.groupby(week[\"ordered_at\"].dt.floor(\"h\")).size().reindex(hours, fill_value=0)\nday = per_hour[per_hour.index.hour.isin([12, 13, 14, 15])]\nlam = day.mean()\nresult = {\"lambda\": round(lam, 2), \"p_ge_8\": round(stats.poisson.sf(7, lam), 4)}",
+    "hints": [
+      "λ — середня кількість замовлень за годину: `day.mean()`.",
+      "`stats.poisson.sf(k, lam)` — ймовірність більше k подій.",
+      "«8 і більше» = «більше 7»."
+    ],
+    "explanation": "Пуассон дає шанс рідкісного сплеску; він застосовний, бо у денному вікні середнє майже дорівнює дисперсії."
+  },
+  {
+    "id": "st-exp-gaps",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: розподіли",
+    "title": "Експонента: паузи довші за 5 хвилин",
+    "statement": "У `win` — паузи (у хвилинах) між сусідніми замовленнями в грудні 2025 у вікні 12–16 годин. Збережіть у `result` словник `{\"actual\": ..., \"model\": ...}`: частка пауз довших за 5 хвилин у даних і за експоненційною моделлю із середнім `win.mean()` (`stats.expon.sf(5, scale=win.mean())`), обидві у відсотках з одним знаком.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "import numpy as np\nfrom scipy import stats\n\ndec = orders[(orders[\"ordered_at\"] >= \"2025-12-01\") & (orders[\"ordered_at\"] < \"2026-01-01\")].sort_values(\"ordered_at\").copy()\ndec[\"gap\"] = dec[\"ordered_at\"].diff().dt.total_seconds() / 60\ndec[\"hour\"] = dec[\"ordered_at\"].dt.hour\nwin = dec[(dec[\"hour\"] >= 12) & (dec[\"hour\"] < 16) & (dec[\"gap\"] < 240)][\"gap\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nfrom scipy import stats\n\ndec = orders[(orders[\"ordered_at\"] >= \"2025-12-01\") & (orders[\"ordered_at\"] < \"2026-01-01\")].sort_values(\"ordered_at\").copy()\ndec[\"gap\"] = dec[\"ordered_at\"].diff().dt.total_seconds() / 60\ndec[\"hour\"] = dec[\"ordered_at\"].dt.hour\nwin = dec[(dec[\"hour\"] >= 12) & (dec[\"hour\"] < 16) & (dec[\"gap\"] < 240)][\"gap\"]\nresult = {\"actual\": round((win > 5).mean() * 100, 1), \"model\": round(stats.expon.sf(5, scale=win.mean()) * 100, 1)}",
+    "hints": [
+      "У даних: `(win > 5).mean()`.",
+      "Модель: `stats.expon.sf(5, scale=win.mean())` — ймовірність паузи більше 5 хвилин.",
+      "Помножте на 100 і округліть `round(..., 1)`."
+    ],
+    "explanation": "68,4% проти 69,6% — модель добре узгоджується з даними у вікні сталої інтенсивності."
+  }
+]

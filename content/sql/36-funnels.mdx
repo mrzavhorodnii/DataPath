@@ -1,0 +1,249 @@
+---
+title: "Воронки конверсії"
+section: "1.8 Аналітичні патерни"
+order: 36
+minutes: 75
+level: 3
+summary: "Як порахувати воронку за сесіями і користувачами: кроки та конверсію між ними, воронка з урахуванням порядку подій, розрізи за платформами та час між кроками."
+prerequisites:
+  - sql/cohorts-retention
+---
+
+## Навіщо це аналітику
+
+Людина відкрила застосунок, переглянула товар, додала в кошик, дійшла до оформлення і, можливо, купила. На кожному кроці частина людей відпадає. **Воронка** показує, скільки людей дійшло до кожного кроку і де втрачається найбільше. Саме з неї походить більшість гіпотез: «на оформленні втрачаємо 41% — давайте спростимо форму».
+
+<Intuition>
+
+Воронка — це лійка з кількома звужуваними секціями. У кожну наступну секцію потрапляє не більше, ніж було в попередній. Аналітик міряє, скільки води залишилося після кожної секції, і шукає найвужче місце.
+
+</Intuition>
+
+## Дві конверсії
+
+Для кожного кроку рахують два числа:
+
+- **крокова конверсія** — частка тих, хто дійшов до кроку, від тих, хто був на попередньому кроці;
+- **наскрізна конверсія** — частка від першого кроку (входу у воронку).
+
+Кроки нашої воронки: `app_open` → `view_item` → `add_to_cart` → `checkout` → `purchase`.
+
+## Воронка за сесіями
+
+Одиниця підрахунку — **сесія**: у кожній сесії крок або був, або ні. Найкомпактніший спосіб — умовна агрегація:
+
+<SqlSandbox
+  code={`WITH per_session AS (
+  SELECT session_id,
+         bool_or(event_type = 'app_open')    AS opened,
+         bool_or(event_type = 'view_item')   AS viewed,
+         bool_or(event_type = 'add_to_cart') AS carted,
+         bool_or(event_type = 'checkout')    AS checked_out,
+         bool_or(event_type = 'purchase')    AS purchased
+  FROM events
+  GROUP BY session_id
+)
+SELECT count(*) FILTER (WHERE opened)      AS step1_open,
+       count(*) FILTER (WHERE viewed)      AS step2_view,
+       count(*) FILTER (WHERE carted)      AS step3_cart,
+       count(*) FILTER (WHERE checked_out) AS step4_checkout,
+       count(*) FILTER (WHERE purchased)   AS step5_purchase
+FROM per_session;`}
+/>
+
+Результат — один рядок із п’ятьма числами: так просто «розгортається» воронка, але для розрахунку конверсій зручніший довгий формат (по рядку на крок). Тоді конверсію рахує віконна функція `lag`:
+
+<SqlSandbox
+  code={`WITH steps (n, step) AS (
+  VALUES (1, 'app_open'), (2, 'view_item'), (3, 'add_to_cart'), (4, 'checkout'), (5, 'purchase')
+),
+counts AS (
+  SELECT s.n,
+         s.step,
+         count(DISTINCT e.session_id) AS sessions
+  FROM steps s
+  JOIN events e ON e.event_type = s.step
+  GROUP BY s.n, s.step
+)
+SELECT n,
+       step,
+       sessions,
+       round(100.0 * sessions / lag(sessions) OVER (ORDER BY n), 1)         AS step_conv_pct,
+       round(100.0 * sessions / first_value(sessions) OVER (ORDER BY n), 1) AS total_conv_pct
+FROM counts
+ORDER BY n;`}
+/>
+
+Тут `VALUES` задає довідник кроків прямо в запиті, `lag` бере попередній крок, а `first_value` — перший. З таблиці одразу видно: найбільше втрачається між переглядом і кошиком (крокова конверсія 46%), а до покупки доходить близько 10% сесій.
+
+<Tip title="VALUES як міні-довідник">
+
+`WITH steps (n, step) AS (VALUES (1, 'a'), (2, 'b'))` створює тимчасову таблицю з констант. Так зручно задавати порядок кроків, назви сегментів, пороги, яких немає в базі.
+
+</Tip>
+
+## Воронка за користувачами і порядок кроків
+
+Для сесій достатньо перевірки «крок був», бо в сесії події йдуть підряд. Для воронки за **користувачами** за період важливо, щоб кроки йшли **у правильному порядку**: покупка до перегляду у воронку не зараховується. Сувора воронка бере час першої події кожного кроку і порівнює:
+
+<SqlSandbox
+  code={`WITH first_times AS (
+  SELECT user_id,
+         min(event_ts) FILTER (WHERE event_type = 'view_item')   AS viewed_at,
+         min(event_ts) FILTER (WHERE event_type = 'add_to_cart') AS carted_at,
+         min(event_ts) FILTER (WHERE event_type = 'checkout')    AS checkout_at,
+         min(event_ts) FILTER (WHERE event_type = 'purchase')    AS purchased_at
+  FROM events
+  GROUP BY user_id
+)
+SELECT count(*) FILTER (WHERE viewed_at IS NOT NULL)                                 AS viewed,
+       count(*) FILTER (WHERE carted_at > viewed_at)                                 AS carted_after_view,
+       count(*) FILTER (WHERE checkout_at > carted_at AND carted_at > viewed_at)     AS checkout_after_cart,
+       count(*) FILTER (WHERE purchased_at > checkout_at
+                          AND checkout_at > carted_at
+                          AND carted_at > viewed_at)                                AS purchased_in_order
+FROM first_times;`}
+/>
+
+Порівняння з `NULL` дає невідомо, а отже, користувач без якогось кроку автоматично випадає з підрахунку. Це зручно: ланцюжок умов виражає «дійшов до кроку і все попереднє було раніше».
+
+<Mistake title="рахувати кроки незалежно">
+
+Якщо для кожного кроку просто рахувати `count(DISTINCT user_id)` за типом події, воронка може «виглядати» коректно, але порушувати порядок: людина могла купити, а потім переглянути товар. Для суворої воронки порівнюйте час подій або рахуйте за сесіями, усередині яких порядок задає сам потік.
+
+</Mistake>
+
+## Воронка в розрізах
+
+Щоб зрозуміти, **для кого** воронка гірша, її рахують за платформами, версіями та іншими ознаками сесії. Платформа є в будь-якої події:
+
+<SqlSandbox
+  code={`WITH per_session AS (
+  SELECT session_id,
+         max(platform)                                            AS platform,
+         bool_or(event_type = 'add_to_cart')                      AS carted,
+         bool_or(event_type = 'purchase')                         AS purchased
+  FROM events
+  GROUP BY session_id
+)
+SELECT platform,
+       count(*)                                                       AS sessions,
+       count(*) FILTER (WHERE carted)                                 AS carts,
+       count(*) FILTER (WHERE purchased)                              AS purchases,
+       round(100.0 * count(*) FILTER (WHERE purchased) / count(*), 2) AS conv_pct
+FROM per_session
+GROUP BY platform
+ORDER BY platform;`}
+/>
+
+Прийом той самий: згорнути події до сесій, а потім згрупувати за потрібною ознакою. Так само можна порівнювати, наприклад, джерела запуску з властивостей події — для цього треба вміти діставати значення з JSON, про що ми поговоримо в розділі про просунутий SQL.
+
+## Час між кроками
+
+Окрім «скільки», важливо «як швидко». Медіана часу від перегляду до покупки підкаже, наскільки імпульсивні покупки:
+
+<SqlSandbox
+  code={`WITH per_session AS (
+  SELECT session_id,
+         min(event_ts) FILTER (WHERE event_type = 'view_item') AS viewed_at,
+         min(event_ts) FILTER (WHERE event_type = 'purchase')  AS purchased_at
+  FROM events
+  GROUP BY session_id
+)
+SELECT count(*)                                                                      AS purchased_sessions,
+       round(percentile_cont(0.5) WITHIN GROUP
+             (ORDER BY extract(epoch FROM purchased_at - viewed_at) / 60)::numeric, 1) AS median_minutes
+FROM per_session
+WHERE purchased_at IS NOT NULL AND viewed_at IS NOT NULL;`}
+/>
+
+Беріть **медіану**, а не середнє: кілька «завислих» сесій сильно зсувають середнє.
+
+<RealWork>
+
+Воронки — основний інструмент продуктової аналітики та маркетингу: онбординг, реєстрація, оформлення замовлення, підписка. Їх рахують у SQL, а потім візуалізують у BI. Уважно фіксуйте визначення кроку (яка подія), одиницю підрахунку (сесія чи користувач) і вікно (у межах сесії, дня, 7 днів): різні визначення дають різні числа, і команди нерідко сперечаються саме про це.
+
+</RealWork>
+
+<Interview>
+
+«Порахуйте конверсію воронки в SQL» — сильна відповідь: уточнити одиницю (користувач або сесія) і вікно, згорнути події в один рядок на одиницю через `bool_or` або `min(ts) FILTER`, порахувати `count(*) FILTER` за кроками і показати, як отримати крокову та наскрізну конверсію через `lag` і `first_value`.
+
+</Interview>
+
+## Практика
+
+<SqlExercise id="sql-funnel-sessions" />
+
+<SqlExercise id="sql-funnel-step-conv" />
+
+<SqlExercise id="sql-funnel-strict-users" />
+
+<SqlExercise id="sql-funnel-by-platform" />
+
+<SqlExercise id="sql-funnel-median-time" />
+
+## Перевірте себе
+
+<Quiz
+  id="funnels"
+  questions={[
+    {
+      question: "Чим крокова конверсія відрізняється від наскрізної?",
+      options: [
+        "Це одне й те саме",
+        "Крокова рахується лише за сесіями, а наскрізна — лише за унікальними користувачами",
+        "Крокова рахується від попереднього кроку, наскрізна — від першого кроку воронки",
+        "Наскрізна рахується за виручкою",
+      ],
+      answer: 2,
+      explanation: "Крокова конверсія показує перехід між сусідніми кроками, наскрізна — частку від входу у воронку.",
+    },
+    {
+      question: "Якою функцією в довгій таблиці воронки отримати значення попереднього кроку?",
+      options: ["`lag()`", "`lead()`", "`ntile()`", "`rank()`"],
+      answer: 0,
+      explanation: "`lag(sessions) OVER (ORDER BY n)` повертає кількість сесій на попередньому кроці; на першому кроці результат NULL.",
+    },
+    {
+      question: "Як у воронці за користувачами забезпечити правильний порядок кроків?",
+      options: [
+        "Рахувати `count(DISTINCT user_id)` за кожним кроком окремо і порівняти підсумки",
+        "Сортувати результат за часом",
+        "Використовувати `DISTINCT ON`",
+        "Порівнювати час першої події кожного кроку з часом попереднього",
+      ],
+      answer: 3,
+      explanation: "Умова `step_n_at > step_{n-1}_at` відсікає користувачів, у яких події йшли в іншому порядку або відсутні.",
+    },
+    {
+      question: "Чому для часу між кроками краще медіана, ніж середнє?",
+      options: [
+        "Медіана швидше рахується",
+        "Рідкісні дуже довгі сесії сильно зсувають середнє, медіана до них стійка",
+        "Середнє не працює з інтервалами: `avg` за стовпцем типу `interval` дає помилку",
+        "Медіана завжди більша за середнє",
+      ],
+      answer: 1,
+      explanation: "У розподілі часу багато «хвостів»: медіана описує типового користувача, а середнє тягнеться вгору.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="funnels-cards"
+  cards={[
+    { front: "Воронка за сесіями в SQL", back: "Згорнути події в один рядок на сесію через `bool_or(event_type = …)`, далі `count(*) FILTER (WHERE крок)`." },
+    { front: "Крокова і наскрізна конверсія", back: "`n / lag(n)` і `n / first_value(n)` за таблицею кроків." },
+    { front: "Строгий порядок кроків", back: "`min(ts) FILTER (WHERE крок)` за кожним кроком і порівняння `ts_n > ts_{n-1}`." },
+    { front: "Міні-довідник кроків", back: "`WITH steps (n, step) AS (VALUES (1, 'a'), (2, 'b'))`." },
+  ]}
+/>
+
+## Підсумки
+
+- Воронка показує частку тих, хто дійшов до кожного кроку; рахують крокову і наскрізну конверсію.
+- Одиниця підрахунку (сесія чи користувач) і вікно задаються заздалегідь: від них залежать числа.
+- Події згортають у рядок на одиницю через `bool_or` або `min(ts) FILTER`, кроки рахують `count(*) FILTER`.
+- Конверсію між кроками зручно отримувати віконними `lag` і `first_value` за таблицею кроків.
+- Для суворої воронки за користувачами порівнюйте часи кроків; розрізи за платформою і джерелом будуються тим самим згортанням.

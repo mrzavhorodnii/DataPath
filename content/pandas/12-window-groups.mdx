@@ -1,0 +1,289 @@
+---
+title: "Вікна всередині груп: transform, rank, cumsum і shift"
+section: "3.5 Дати, часові ряди і вікна"
+order: 12
+minutes: 55
+level: 3
+summary: "Усі аналоги SQL OVER (PARTITION BY … ORDER BY …) в одному місці: transform (включно із заповненням пропусків за групою), rank і cumcount, топ-N у групі, cumsum/Парето та пауза між замовленнями клієнта."
+prerequisites:
+  - pandas/datetime
+related:
+  - sql/window-functions-intro
+  - sql/ranking-functions
+  - sql/offset-functions
+---
+
+## Навіщо це аналітику
+
+`groupby().agg()` згортає кожну групу в один рядок. Але в реальних завданнях часто потрібно **залишити всі рядки на місці** і дописати поруч «віконну» метрику за своєю групою:
+- яку частку ціни в своїй категорії займає кожен товар;
+- на якому місці товар у рейтингу категорії (топ-2 за ціною);
+- скільки днів минуло з **попереднього замовлення того самого клієнта**;
+- як заповнити пропущений вік медіаною **своєї країни** одним рядком;
+- яка частка виручки накопичилася до поточного товару (Парето / ABC).
+
+У PostgreSQL ви розв’язували це через `OVER (PARTITION BY … ORDER BY …)`. У Pandas формула переходу проста: **`PARTITION BY` → `groupby(key)`, `ORDER BY` → попередній `sort_values`**, а далі працюють `transform`, `rank`, `cumcount`, `cumsum`, `shift` і `diff`.
+
+<Intuition>
+
+`agg` дає зведену відомість «по одному рядку на відділ». `transform` приклеює на картку кожного співробітника стікер: «середня зарплата у твоєму відділі — стільки-то». Рядків залишається рівно стільки, скільки було, і індекс не змінюється.
+
+</Intuition>
+
+## `transform`: агрегат групи в кожному рядку (і заповнення за групою)
+
+`groupby(k)[col].transform("mean")` повертає `Series` **точно такої самої довжини і з тим самим індексом**, що й вихідна таблиця. Це прямий аналог `AVG(col) OVER (PARTITION BY k)` — і найчистіший спосіб рахувати частки всередині групи або заповнювати пропуски медіаною своєї групи:
+
+<PythonSandbox
+  datasets={["products", "users"]}
+  code={`# 1. Частка і відхилення від середньої ціни своєї категорії
+p = products[["category", "name", "price"]].assign(
+    cat_avg=lambda d: d.groupby("category")["price"].transform("mean").round(0),
+    share_in_cat=lambda d: (d["price"] / d.groupby("category")["price"].transform("sum") * 100).round(2),
+)
+print("Перевірка: сума часток у кожній категорії = 100%:")
+print(p.groupby("category")["share_in_cat"].sum().round(0).to_dict())
+
+# 2. Заповнення пропусків віку медіаною своєї країни — одним рядком!
+country_med = users.groupby("country")["age"].transform("median")
+filled_age = users["age"].fillna(country_med)
+print()
+print("Пропусків віку до:", users["age"].isna().sum(), "→ після:", filled_age.isna().sum())
+
+p.head(5)`}
+/>
+
+Ще одне сильне застосування `transform` — **фільтрація цілих груп** (аналог `HAVING` зі збереженням вихідних рядків). Наприклад, залишити всі замовлення клієнтів, у яких не менше 5 завершених замовлень:
+
+<PythonSandbox
+  datasets={["orders"]}
+  code={`done = orders[orders["status"] == "completed"]
+user_orders = done.groupby("user_id")["id"].transform("size")
+loyal = done[user_orders >= 5]
+
+print("Постійних клієнтів (>=5 замовлень):", loyal["user_id"].nunique(), "| їх замовлень:", len(loyal))`}
+/>
+
+> У Pandas також існує `groupby().filter(lambda g: len(g) >= 5)`, але на великих таблицях він у рази повільніший: `transform("size")` + булева маска виконуються векторно і читаються простіше.
+
+## Ранги і топ-N у групі: `rank`, `cumcount`, `groupby().head(n)`
+
+Метод `rank(method=...)` точно повторює ранжувальні функції SQL:
+
+| `method` у `rank()` | Поведінка на значеннях `250, 180, 180, 100` | Аналог у SQL |
+|---|---|---|
+| `"first"` | `1, 2, 3, 4` (унікальні за порядком рядків) | `ROW_NUMBER()` |
+| `"min"` | `1, 2, 2, 4` (нічия + пропуск місця) | `RANK()` |
+| `"dense"` | `1, 2, 2, 3` (нічия без пропусків) | `DENSE_RANK()` |
+| `"average"` (за замовчуванням) | `1, 2.5, 2.5, 4` (середнє місць) | — |
+
+Для простої нумерації рядків усередині групи після сортування є швидкий `cumcount()` (починається з 0, тому для `1, 2, 3…` пишуть `cumcount() + 1`). А якщо потрібні просто **топ-N рядків кожної групи** (або перший/другий запис) — сортуєте і викликаєте `groupby(k).head(n)` або `.nth(k)`:
+
+<PythonSandbox
+  datasets={["products"]}
+  code={`ranked = (
+    products
+    .sort_values(["category", "price", "id"], ascending=[True, False, True])
+    .assign(
+        rn=lambda d: d.groupby("category").cumcount() + 1,
+        dense_rk=lambda d: d.groupby("category")["price"].rank(method="dense", ascending=False).astype(int),
+    )
+)
+
+# Топ-2 товари в кожній категорії
+ranked[ranked["rn"] <= 2][["category", "name", "price", "rn", "dense_rk"]].head(8).reset_index(drop=True)`}
+/>
+
+## Накопичення і крива Парето: `cumsum`, `cummax`
+
+`cumsum`, `cummax`, `cummin` і `cumprod` рахують накопичення згори вниз; всередині `groupby` кожна група накопичується незалежно. Поділивши `cumsum()` на загальну суму після сортування за спаданням, отримуємо **накопичену частку Парето** — основу ABC-аналізу:
+
+<PythonSandbox
+  datasets={["orders", "order_items", "products"]}
+  code={`done = orders[orders["status"] == "completed"][["id"]]
+cat_rev = (
+    order_items
+    .merge(done, left_on="order_id", right_on="id", validate="many_to_one")
+    .merge(products[["id", "category"]], left_on="product_id", right_on="id", suffixes=("", "_p"), validate="many_to_one")
+    .assign(revenue=lambda d: d["quantity"] * d["unit_price"] - d["discount"])
+    .groupby("category", as_index=False)["revenue"]
+    .sum()
+    .sort_values("revenue", ascending=False)
+    .assign(
+        share_pct=lambda d: (d["revenue"] / d["revenue"].sum() * 100).round(1),
+        cum_pct=lambda d: (d["revenue"].cumsum() / d["revenue"].sum() * 100).round(1),
+    )
+    .round({"revenue": 0})
+    .reset_index(drop=True)
+)
+cat_rev`}
+/>
+
+## Порівняння з попереднім рядком групи: `shift` і `diff`
+
+Усередині `groupby("user_id")` методи `shift(1)` і `diff()` ніколи не «перестрибують» до чужого користувача — у першого замовлення кожного клієнта чесно стоїть `NaN` / `NaT`. Порахуємо середню паузу між повторними замовленнями і порівняємо чек з попереднім замовленням того самого клієнта:
+
+<PythonSandbox
+  datasets={["orders", "order_items"]}
+  code={`per_order = (
+    order_items
+    .assign(revenue=lambda d: d["quantity"] * d["unit_price"] - d["discount"])
+    .groupby("order_id", as_index=False)["revenue"]
+    .sum()
+    .rename(columns={"revenue": "total"})
+)
+
+seq = (
+    orders[orders["status"] == "completed"][["id", "user_id", "ordered_at"]]
+    .merge(per_order, left_on="id", right_on="order_id", validate="one_to_one")
+    .sort_values(["user_id", "ordered_at", "id"])
+    .assign(
+        order_num=lambda d: d.groupby("user_id").cumcount() + 1,
+        prev_total=lambda d: d.groupby("user_id")["total"].shift(1),
+        days_gap=lambda d: (d.groupby("user_id")["ordered_at"].diff().dt.total_seconds() / 86400).round(1),
+    )
+)
+
+print("Середня пауза між повторними замовленнями (днів):", round(seq["days_gap"].mean(), 1))
+print("Медіанна пауза (днів):", round(seq["days_gap"].median(), 1))
+seq[["user_id", "order_num", "ordered_at", "total", "prev_total", "days_gap"]].dropna().head(6)`}
+/>
+
+<CodeCompare>
+<Bad note="Без попереднього сортування diff() і cumsum() працюють у випадковому порядку рядків таблиці — вийдуть безглузді (і навіть від’ємні!) інтервали.">
+
+```python
+done["days_gap"] = done.groupby("user_id")["ordered_at"].diff().dt.days
+```
+
+</Bad>
+<Good note="Спочатку явно сортуємо за ключем групи, часом і тай-брейкером id, потім рахуємо віконний зсув.">
+
+```python
+done = (
+    orders[orders["status"] == "completed"]
+    .sort_values(["user_id", "ordered_at", "id"])
+    .assign(days_gap=lambda d: d.groupby("user_id")["ordered_at"].diff().dt.days)
+)
+```
+
+</Good>
+</CodeCompare>
+
+## SQL ↔ Pandas: вікна, дати і рядки поруч
+
+<SqlPandasTable category="Вікна, дати й рядки" />
+
+<Interview>
+
+Три класичні live-coding завдання на віконні операції в Pandas:
+1. *«Частка рядка в сумі своєї групи»* → `df["x"] / df.groupby("g")["x"].transform("sum")`.
+2. *«Топ-3 товари в кожній категорії»* → `sort_values(["category", "price", "id"], ascending=[True, False, True]).groupby("category").head(3)`.
+3. *«Час між послідовними замовленнями клієнта»* → сортування за `["user_id", "ordered_at", "id"]` і `groupby("user_id")["ordered_at"].diff()`.
+
+</Interview>
+
+<Checkpoint
+  title="Чому agg не можна присвоїти назад у стовпець?"
+  question="Колега написав products['cat_avg'] = products.groupby('category')['price'].mean(), і отримав суцільні NaN у новому стовпці. Чому?"
+  answer="Результат groupby('category')['price'].mean() має індексом назви категорій (6 рядків), а в products індекс — числа 0..299. При присвоєнні Pandas вирівняв два об’єкти за мітками індексу, не знайшов збігів і заповнив усе NaN. Потрібен transform('mean') — він зберігає вихідний індекс таблиці."
+/>
+
+## Практика
+
+Усі завдання розв’язуються лише тим, що вже пройдено до цього уроку. Завдання поділені за рівнями: ідіть згори вниз.
+
+### Рівень 1: новий прийом
+
+Один прийом із цього уроку, майже без зв’язку з іншими темами.
+
+<PandasExercise id="pd-transform-max-orders" />
+
+<PandasExercise id="pd-rank-toy" />
+
+### Рівень 2: разом із пройденим
+
+Прийом з уроку потрібно поєднати з тим, що ви вже знаєте з попередніх уроків.
+
+<PandasExercise id="pd-transform-top2-per-category" />
+
+<PandasExercise id="pd-rank-dense-books" />
+
+<PandasExercise id="pd-diff-days-between-orders" />
+
+### Рівень 3: самостійне завдання
+
+Завдання цілком: план розв’язання придумуєте самі. Нових тем тут немає, лише те, що вже пройдено.
+
+<PandasExercise id="pd-missing-fill-group" />
+
+<PandasExercise id="pd-cumshare-category-pareto" />
+
+## Перевірте себе
+
+<Quiz
+  id="pandas-window-groups"
+  questions={[
+    {
+      question: "Чим `df.groupby(\"g\")[\"x\"].transform(\"mean\")` відрізняється від `df.groupby(\"g\")[\"x\"].mean()`?",
+      options: [
+        "`transform` зберігає довжину і індекс таблиці, а `mean()` згортає групи до 1 рядка",
+        "`transform` автоматично ігнорує пропуски `NaN`, тоді як звичайний `mean()` за наявності `NaN` повертає пропуск",
+        "`transform` автоматично сортує групи за спаданням середнього значення, а `mean()` — строго за алфавітом",
+        "`transform` змінює вихідний стовпець `x` на місці, а звичайний `mean()` завжди створює новий DataFrame",
+      ],
+      answer: 0,
+      explanation: "`transform` працює як віконна функція `AVG(x) OVER (PARTITION BY g)`, зберігаючи розмір і індекс таблиці.",
+    },
+    {
+      question: "Який параметр `rank(method=...)` відповідає SQL-функції `DENSE_RANK()`?",
+      options: [
+        "`method=\"average\"`",
+        "`method=\"dense\"`",
+        "`method=\"first\"`",
+        "`method=\"min\"`",
+      ],
+      answer: 1,
+      explanation: "`dense` дає однаковий ранг за нічиєї і не пропускає наступний номер (`1, 2, 2, 3`); `min` відповідає `RANK()`, `first` — `ROW_NUMBER()`.",
+    },
+    {
+      question: "Що поверне `orders.groupby(\"user_id\")[\"ordered_at\"].diff()` для першого замовлення кожного користувача (після сортування за датою)?",
+      options: [
+        "Різницю в часі з останнім замовленням попереднього користувача у вихідній таблиці",
+        "Нульовий інтервал `0 days 00:00:00`, бо замовлення є першим для клієнта",
+        "`NaT` — у першого замовлення клієнта немає попереднього в його групі",
+        "Помилку `ValueError`, якщо хоча б у одного користувача всього одне замовлення",
+      ],
+      answer: 2,
+      explanation: "Усередині `groupby` віконні зсуви (`shift`, `diff`) строго ізольовані межами кожної групи.",
+    },
+    {
+      question: "Чому перед `groupby(\"user_id\").cumcount()` або `.shift(1)` обов’язково викликати `sort_values`?",
+      options: [
+        "Без попереднього сортування Pandas видасть помилку `NotSortedError` одразу під час виклику `shift`",
+        "Сортування прискорює групування, але майже не впливає на підсумкові значення зсуву",
+        "`cumcount()` працює лише зі стовпцями типу `datetime64[ns]`, відсортованими за спаданням",
+        "Віконні методи йдуть за поточним порядком рядків, а не сортують дати самі",
+      ],
+      answer: 3,
+      explanation: "На відміну від SQL `ORDER BY` всередині `OVER (...)`, у Pandas порядок задається явним `sort_values` до віконного методу.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="pandas-window-groups-cards"
+  cards={[
+    { front: "transform (вікно за групою)", back: "`df.groupby(\"g\")[\"x\"].transform(\"mean\")` — агрегат групи в кожному рядку (і для `fillna` за групою!)." },
+    { front: "Аналоги ROW_NUMBER / RANK / DENSE_RANK", back: "`rank(method=\"first\")` / `cumcount()+1`, `rank(method=\"min\")`, `rank(method=\"dense\")`." },
+    { front: "Топ-N у групі", back: "`sort_values([\"g\", \"x\", \"id\"], ascending=[True, False, True]).groupby(\"g\").head(n)`." },
+    { front: "Пауза і накопичення в групі", back: "Сортування + `groupby(\"user_id\")[\"ordered_at\"].diff()` і `groupby(\"g\")[\"x\"].cumsum()`." },
+  ]}
+/>
+
+## Підсумки
+
+- Переведення SQL-вікон у Pandas: `PARTITION BY` → `groupby(key)`, `ORDER BY` → попередній `sort_values` з тай-брейкером.
+- `transform` приклеює агрегат групи до кожного рядка без згортання — ідеально для часток, відхилень, заповнення пропусків медіаною групи та швидкої фільтрації груп.
+- `rank(method=...)`, `cumcount()` і `groupby().head(n)` розв’язують ранжування і «топ-N у групі».
+- `cumsum` будує наростаючий підсумок і криву Парето, а `groupby(...).shift(1)` / `.diff()` — порівняння з попереднім рядком того самого клієнта.

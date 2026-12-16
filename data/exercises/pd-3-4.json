@@ -1,0 +1,156 @@
+[
+  {
+    "id": "pd-dt-parse-russian",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: дати",
+    "title": "Дати у форматі ДД.ММ.РРРР",
+    "statement": "Стовпець `raw` містить дати у форматі `ДД.ММ.РРРР` і сміття. Перетворіть на дати (сміття стане пропуском) і збережіть у `result` список рядків у форматі `РРРР-ММ-ДД` (для пропусків — `None`).",
+    "datasets": [],
+    "starter": "import pandas as pd\n\nraw = pd.Series([\"31.12.2025\", \"01.01.2026\", \"не дата\", \"15.03.2025\"])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nraw = pd.Series([\"31.12.2025\", \"01.01.2026\", \"не дата\", \"15.03.2025\"])\nparsed = pd.to_datetime(raw, format=\"%d.%m.%Y\", errors=\"coerce\")\nresult = [None if pd.isna(x) else x.strftime(\"%Y-%m-%d\") for x in parsed]",
+    "hints": [
+      "Явний формат: `format=\"%d.%m.%Y\"`.",
+      "Сміття перетворює на `NaT` параметр `errors=\"coerce\"`.",
+      "Для виводу кожен елемент форматується `strftime(\"%Y-%m-%d\")`; для `NaT` потрібен `None`."
+    ],
+    "explanation": "Явний формат захищає від плутанини дня і місяця. `NaT` — аналог `NaN` для дат."
+  },
+  {
+    "id": "pd-dt-orders-weekday",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: дати",
+    "title": "Замовлення за днями тижня",
+    "statement": "Порахуйте завершені замовлення за днями тижня. Збережіть у `result` таблицю `weekday` (0 — понеділок) і `orders`, відсортовану за `weekday`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "done = orders[orders[\"status\"] == \"completed\"]\nresult = (done[\"ordered_at\"].dt.dayofweek.value_counts().sort_index()\n          .rename_axis(\"weekday\").reset_index(name=\"orders\"))",
+    "hints": [
+      "День тижня: `ordered_at.dt.dayofweek`.",
+      "Підрахунок значень — `value_counts()`, порядок днів — `sort_index()`.",
+      "Назви стовпців задайте `rename_axis(\"weekday\").reset_index(name=\"orders\")`."
+    ],
+    "explanation": "`dt.dayofweek` нумерує дні з нуля (понеділок = 0). Групувати можна за будь-яким Series тієї самої довжини.",
+    "ordered": true
+  },
+  {
+    "id": "pd-dt-days-to-first-order",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: дати",
+    "title": "Днів до першої покупки",
+    "statement": "Для користувачів із завершеними замовленнями знайдіть **медіану** кількості цілих днів між реєстрацією і першим завершеним замовленням. Збережіть число у `result` (округліть до 1 знака).",
+    "datasets": [
+      "users",
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "first = orders[orders[\"status\"] == \"completed\"].groupby(\"user_id\")[\"ordered_at\"].min()\ndf = users[users[\"id\"].isin(first.index)].copy()\ndf[\"first_order\"] = df[\"id\"].map(first)\nresult = round(float((df[\"first_order\"] - df[\"registered_at\"]).dt.days.median()), 1)",
+    "hints": [
+      "Перше завершене замовлення користувача — `groupby(\"user_id\")[\"ordered_at\"].min()` за виконаними замовленнями.",
+      "Залиште користувачів із такими замовленнями (`isin(first.index)`) і підставте дату через `df[\"id\"].map(first)`.",
+      "Різниця дат — `Timedelta`; число днів — `.dt.days`; далі `median()`."
+    ],
+    "explanation": "Медіана часу до першої покупки — класична продуктова метрика. Внутрішній `join` залишає лише тих, хто купував."
+  },
+  {
+    "id": "pd-dt-month-counts",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: дати",
+    "title": "Замовлення за місяцями 2025",
+    "statement": "Порахуйте кількість замовлень (усіх статусів) за місяцями 2025 року. Збережіть у `result` таблицю `month` (рядок `РРРР-ММ`) і `orders`, відсортовану за `month`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "o = orders[orders[\"ordered_at\"].dt.year == 2025]\nresult = (o[\"ordered_at\"].dt.strftime(\"%Y-%m\").value_counts().sort_index()\n          .rename_axis(\"month\").reset_index(name=\"orders\"))",
+    "hints": [
+      "Рік дати — `dt.year`; залиште 2025.",
+      "Мітка місяця — `dt.strftime(\"%Y-%m\")`.",
+      "Порахуйте `value_counts()`, упорядкуйте `sort_index()` і назвіть стовпці."
+    ],
+    "explanation": "`strftime` перетворює дату на рядок потрібного формату — швидкий спосіб отримати ключ групування.",
+    "ordered": true
+  },
+  {
+    "id": "pd-ts-monthly-orders",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: часові ряди",
+    "title": "Замовлення за місяцями через resample",
+    "statement": "Порахуйте завершені замовлення за місяцями за допомогою `resample(\"MS\")` і збережіть у `result` таблицю `month` (перше число місяця), `orders` за 2025 рік за зростанням місяця.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "done = orders[orders[\"status\"] == \"completed\"].set_index(\"ordered_at\")\nm = done.resample(\"MS\").size().loc[\"2025\"]\nresult = m.rename_axis(\"month\").reset_index(name=\"orders\")",
+    "hints": [
+      "Для `resample` потрібен індекс-дата: `set_index(\"ordered_at\")`.",
+      "`resample(\"MS\").size()` дає кількість рядків за місяцями.",
+      "Виберіть 2025 рік зрізом `.loc[\"2025\"]` і перетворіть на таблицю."
+    ],
+    "explanation": "`resample` створює безперервний ряд місяців, тому порівняння «до попереднього місяця» коректні.",
+    "ordered": true
+  },
+  {
+    "id": "pd-ts-mom-growth",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: часові ряди",
+    "title": "Зростання замовлень до попереднього місяця",
+    "statement": "Порахуйте зростання кількості завершених замовлень у грудні 2025 порівняно з листопадом 2025 у відсотках (округліть до 1 знака). Збережіть число у `result`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "m = orders[orders[\"status\"] == \"completed\"].set_index(\"ordered_at\").resample(\"MS\").size()\nresult = round(float(m.pct_change().loc[\"2025-12-01\"] * 100), 1)",
+    "hints": [
+      "Замовлення за місяцями — `resample(\"MS\").size()`.",
+      "Відносна зміна — `pct_change()`.",
+      "Значення за грудень: `.loc[\"2025-12-01\"]`; помножте на 100."
+    ],
+    "explanation": "`pct_change()` порівнює кожне значення з попереднім. Для першого періоду результат — `NaN`."
+  },
+  {
+    "id": "pd-ts-weekly-revenue",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: часові ряди",
+    "title": "Найзавантаженіший тиждень",
+    "statement": "Для завершених замовлень порахуйте кількість замовлень за календарними тижнями (`resample(\"W\")`) і збережіть у `result` максимальне тижневе значення.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "w = orders[orders[\"status\"] == \"completed\"].set_index(\"ordered_at\").resample(\"W\").size()\nresult = int(w.max())",
+    "hints": [
+      "Тиждень задається правилом `\"W\"`.",
+      "`resample(\"W\").size()` — кількість замовлень за тижнями.",
+      "Максимум — `.max()`."
+    ],
+    "explanation": "Правило `\"W\"` завершує тиждень у неділю. Перший і останній тижні можуть бути неповними."
+  },
+  {
+    "id": "pd-ts-yoy",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: часові ряди",
+    "title": "Зростання замовлень до минулого року",
+    "statement": "Порахуйте зростання кількості завершених замовлень у грудні 2025 порівняно з груднем 2024 у відсотках (округліть до 1 знака) і збережіть число у `result`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "done = orders[orders[\"status\"] == \"completed\"]\nmonthly = done.set_index(\"ordered_at\").resample(\"MS\").size()\nresult = round(float(monthly.pct_change(12).loc[\"2025-12-01\"] * 100), 1)",
+    "hints": [
+      "Замовлення за місяцями: `set_index(\"ordered_at\").resample(\"MS\").size()`.",
+      "Порівняння з минулим роком за місячним рядом — `pct_change(12)`.",
+      "Значення за грудень 2025 — `.loc[\"2025-12-01\"]`."
+    ],
+    "explanation": "`pct_change(12)` коректний, бо `resample` створює безперервний ряд місяців. Результат збігається з розрахунком через `LAG(…, 12)` у SQL."
+  }
+]

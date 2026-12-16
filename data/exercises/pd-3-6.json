@@ -1,0 +1,177 @@
+[
+  {
+    "id": "pd-group-orders-by-platform",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: groupby",
+    "title": "Замовлення за платформами",
+    "statement": "Порахуйте завершені замовлення за платформами і збережіть у `result` таблицю `platform`, `orders`, відсортовану за `orders` за спаданням (за рівності — за `platform`).",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "done = orders[orders[\"status\"] == \"completed\"]\nresult = (done.groupby(\"platform\").size().reset_index(name=\"orders\")\n          .sort_values([\"orders\", \"platform\"], ascending=[False, True]).reset_index(drop=True))",
+    "hints": [
+      "Відфільтруйте завершені замовлення.",
+      "`groupby(\"platform\").size()` рахує рядки в групах.",
+      "`reset_index(name=\"orders\")` перетворює результат на таблицю."
+    ],
+    "explanation": "`size()` рахує рядки груп — аналог `COUNT(*)` з `GROUP BY platform`.",
+    "ordered": true
+  },
+  {
+    "id": "pd-group-multi-agg",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: groupby",
+    "title": "Кілька агрегатів за категоріями",
+    "statement": "Для кожної категорії товарів порахуйте: `products` — кількість товарів, `avg_price` — середню ціну (округліть до цілих), `max_price` — максимальну ціну. Збережіть у `result` таблицю з цими стовпцями і `category`, відсортовану за `category`.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = (products.groupby(\"category\")\n          .agg(products=(\"id\", \"size\"), avg_price=(\"price\", \"mean\"), max_price=(\"price\", \"max\"))\n          .round({\"avg_price\": 0}).reset_index())",
+    "hints": [
+      "Іменовані агрегати: `agg(імя=(\"стовпець\", \"функція\"))`.",
+      "Кількість товарів — `(\"id\", \"size\")`, ціна — `\"mean\"` і `\"max\"`.",
+      "Округліть середню ціну і поверніть ключ у стовпці: `reset_index()`."
+    ],
+    "explanation": "Іменована агрегація одразу дає читабельні назви стовпців — без багаторівневих заголовків.",
+    "ordered": true
+  },
+  {
+    "id": "pd-group-two-keys",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: groupby",
+    "title": "Два ключі групування",
+    "statement": "Порахуйте замовлення за парами `platform` і `status`. Збережіть у `result` таблицю `platform`, `status`, `orders`, відсортовану за `platform`, потім за `status`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = orders.groupby([\"platform\", \"status\"], as_index=False).size().rename(columns={\"size\": \"orders\"})",
+    "hints": [
+      "Ключі передаються списком: `groupby([\"platform\", \"status\"])`.",
+      "`as_index=False` залишає ключі звичайними стовпцями.",
+      "Стовпець з лічильником називається `size`; перейменуйте його на `orders`."
+    ],
+    "explanation": "Після групування за двома ключами рядки впорядковані за ключами: спершу `platform`, потім `status`.",
+    "ordered": true
+  },
+  {
+    "id": "pd-group-promo-dropna",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: groupby",
+    "title": "Замовлення без промокоду через groupby",
+    "statement": "Скільки замовлень не мають промокоду? Порахуйте це через `groupby(\"promo_code\", dropna=False)` — пропуск у ключі має стати окремою групою. Збережіть число у `result`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "g = orders.groupby(\"promo_code\", dropna=False).size()\nresult = int(g[g.index.isna()].iloc[0])",
+    "hints": [
+      "За замовчуванням рядки з `NaN` у ключі відкидаються.",
+      "Параметр `dropna=False` залишає `NaN` окремою групою.",
+      "Знайдіть групу з пропуском в індексі: `g[g.index.isna()]`."
+    ],
+    "explanation": "Без `dropna=False` підсумок за групами був би меншим за загальну кількість замовлень: пропущені ключі губляться мовчки."
+  },
+  {
+    "id": "pd-group-top-channel",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: groupby",
+    "title": "Головний канал залучення",
+    "statement": "Знайдіть канал залучення (`acquisition_channel`) з найбільшою кількістю користувачів. Збережіть у `result` список із двох елементів: назву каналу і кількість користувачів.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "counts = users.groupby(\"acquisition_channel\").size().sort_values(ascending=False)\nresult = [counts.index[0], int(counts.iloc[0])]",
+    "hints": [
+      "Кількість користувачів за каналами: `groupby(\"acquisition_channel\").size()`.",
+      "Відсортуйте за спаданням: `sort_values(ascending=False)`.",
+      "Перший елемент — назва каналу в індексі і значення."
+    ],
+    "explanation": "Той самий результат дає `users[\"acquisition_channel\"].value_counts()`."
+  },
+  {
+    "id": "pd-transform-share-in-category",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: transform",
+    "title": "Частка найдорожчого товару в категорії",
+    "statement": "Для категорії «Книги» порахуйте частку найдорожчого товару в сумі цін усіх товарів цієї категорії у відсотках (округліть до 2 знаків). Використайте `transform`. Збережіть число у `result`.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "p = products.copy()\np[\"share\"] = p[\"price\"] / p.groupby(\"category\")[\"price\"].transform(\"sum\") * 100\nresult = round(float(p.loc[p[\"category\"] == \"Книги\", \"share\"].max()), 2)",
+    "hints": [
+      "Сума цін категорії в кожному рядку — `groupby(\"category\")[\"price\"].transform(\"sum\")`.",
+      "Частка — ціна, поділена на цю суму, помножена на 100.",
+      "Для «Книги» візьміть максимум частки."
+    ],
+    "explanation": "`transform` залишає всі рядки: зручно, коли потрібно порівняти значення рядка з агрегатом його групи."
+  },
+  {
+    "id": "pd-transform-top2-per-category",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: transform",
+    "title": "Два найдорожчі товари в категорії",
+    "statement": "Для кожної категорії виберіть два найдорожчі товари (за рівної ціни — з меншим `id`). Збережіть у `result` таблицю `category`, `name`, `price`, відсортовану за `category`, потім за ціною за спаданням, потім за `id`.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "s = products.sort_values([\"category\", \"price\", \"id\"], ascending=[True, False, True])\nresult = s.groupby(\"category\").head(2)[[\"category\", \"name\", \"price\"]].reset_index(drop=True)",
+    "hints": [
+      "Спочатку відсортуйте: категорія, ціна за спаданням, `id`.",
+      "`groupby(\"category\").head(2)` бере перші два рядки кожної групи.",
+      "Залиште потрібні стовпці і скиньте індекс."
+    ],
+    "explanation": "Прийом «сортування + head на групу» — аналог `row_number() OVER (PARTITION BY category ORDER BY price DESC) <= 2`.",
+    "ordered": true
+  },
+  {
+    "id": "pd-transform-first-order",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: transform",
+    "title": "Статус першого замовлення користувача",
+    "statement": "Для кожного користувача візьміть перше замовлення (за `ordered_at`, за рівності — за `id`) і порахуйте, скільки таких замовлень має кожен статус. Збережіть у `result` словник `{статус: кількість}`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "first = orders.sort_values([\"user_id\", \"ordered_at\", \"id\"]).groupby(\"user_id\").head(1)\nresult = first[\"status\"].value_counts().to_dict()",
+    "hints": [
+      "Сортування: користувач, дата, `id`.",
+      "`groupby(\"user_id\").head(1)` залишає перший рядок кожного користувача.",
+      "Статуси рахує `value_counts()`."
+    ],
+    "explanation": "Перший запис групи після сортування — основа розрахунків «перше замовлення», «перша сесія», «останній статус»."
+  },
+  {
+    "id": "pd-transform-filter-loyal",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: transform",
+    "title": "Постійні покупці",
+    "statement": "Знайдіть користувачів, у яких не менше 5 завершених замовлень. Збережіть у `result` кортеж: кількість таких користувачів і загальну кількість їхніх завершених замовлень.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "done = orders[orders[\"status\"] == \"completed\"]\ncnt = done.groupby(\"user_id\")[\"id\"].transform(\"size\")\nloyal = done[cnt >= 5]\nresult = (int(loyal[\"user_id\"].nunique()), len(loyal))",
+    "hints": [
+      "Кількість замовлень користувача в кожному рядку — `groupby(\"user_id\")[\"id\"].transform(\"size\")`.",
+      "Залиште рядки, де вона не менша за 5.",
+      "Користувачів — `nunique()`, замовлень — `len`."
+    ],
+    "explanation": "Аналог `GROUP BY user_id HAVING count(*) >= 5`, але зі збереженням вихідних рядків."
+  }
+]

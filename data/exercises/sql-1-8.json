@@ -1,0 +1,578 @@
+[
+  {
+    "id": "sql-active-dau-week",
+    "type": "sql",
+    "level": 1,
+    "topic": "DAU, WAU, MAU",
+    "title": "DAU першого тижня липня",
+    "statement": "Порахуйте DAU (кількість унікальних користувачів у `events`) для кожного дня з 1 по 7 липня 2025 включно. Виведіть `day` і `dau`, відсортуйте за `day`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT event_ts::date AS day,\n       count(DISTINCT user_id) AS dau\nFROM events\nWHERE event_ts >= '2025-07-01' AND event_ts < '2025-07-08'\nGROUP BY 1\nORDER BY 1;",
+    "hints": [
+      "День події — `event_ts::date`.",
+      "Унікальні користувачі — `count(DISTINCT user_id)`, а не `count(*)`.",
+      "Період обмежте умовою `event_ts >= '2025-07-01' AND event_ts < '2025-07-08'` і згрупуйте за днем."
+    ],
+    "explanation": "`count(DISTINCT user_id)` рахує людей, а не події. Напіввідкритий інтервал `< '2025-07-08'` включає всі події 7 липня, зокрема ті, що сталися ввечері.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-active-mau-by-month",
+    "type": "sql",
+    "level": 1,
+    "topic": "DAU, WAU, MAU",
+    "title": "MAU за місяцями",
+    "statement": "Для кожного місяця знайдіть MAU — кількість унікальних користувачів з подіями. Виведіть `month` (перше число місяця) і `mau`, відсортуйте за `month`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT date_trunc('month', event_ts)::date AS month,\n       count(DISTINCT user_id) AS mau\nFROM events\nGROUP BY 1\nORDER BY 1;",
+    "hints": [
+      "Місяць події — `date_trunc('month', event_ts)::date`.",
+      "MAU — `count(DISTINCT user_id)` за місяцем.",
+      "Згрупуйте за місяцем і відсортуйте."
+    ],
+    "explanation": "MAU рахується напряму за унікальними користувачами місяця. Сума DAU за днями дала б завищене число.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-active-stickiness-dec",
+    "type": "sql",
+    "level": 2,
+    "topic": "DAU, WAU, MAU",
+    "title": "Stickiness грудня",
+    "statement": "Порахуйте залученість за грудень 2025: `mau` (унікальні користувачі за місяць), `avg_dau` (середній DAU за днями грудня, округліть до цілого) і `stickiness_pct` (`avg_dau / mau * 100`, округліть до 1 знака; рахуйте за неокругленим середнім).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH daily AS (\n  SELECT event_ts::date AS day, count(DISTINCT user_id) AS dau\n  FROM events\n  WHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01'\n  GROUP BY 1\n),\nmonthly AS (\n  SELECT count(DISTINCT user_id) AS mau\n  FROM events\n  WHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01'\n)\nSELECT m.mau,\n       round(avg(d.dau)) AS avg_dau,\n       round(100.0 * avg(d.dau) / m.mau, 1) AS stickiness_pct\nFROM monthly m\nCROSS JOIN daily d\nGROUP BY m.mau;",
+    "hints": [
+      "Потрібні два розрахунки: DAU за днями (CTE `daily`) і MAU за місяць (CTE `monthly`).",
+      "MAU — `count(DISTINCT user_id)` за всім груднем; середній DAU — `avg(dau)` за днями.",
+      "З’єднайте CTE через `CROSS JOIN` (у `monthly` один рядок) і порахуйте `100.0 * avg(dau) / mau`."
+    ],
+    "explanation": "Середній DAU ділиться на MAU. Округлювати потрібно лише підсумок, інакше накопичиться похибка.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-active-rolling-wau",
+    "type": "sql",
+    "level": 3,
+    "topic": "DAU, WAU, MAU",
+    "title": "Ковзний WAU на кінець року",
+    "statement": "Для днів з **29 по 31 грудня 2025** порахуйте ковзний WAU — кількість унікальних користувачів за 7 днів, включно з поточним. Виведіть `day` і `wau_rolling`. Відсортуйте за `day`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH activity AS (\n  SELECT DISTINCT user_id, event_ts::date AS day\n  FROM events\n),\ndays AS (\n  SELECT generate_series(date '2025-12-29', date '2025-12-31', interval '1 day')::date AS day\n)\nSELECT d.day,\n       count(DISTINCT a.user_id) AS wau_rolling\nFROM days d\nJOIN activity a ON a.day BETWEEN d.day - 6 AND d.day\nGROUP BY d.day\nORDER BY d.day;",
+    "hints": [
+      "Стисніть події до пар `(user_id, день)` через `DISTINCT`.",
+      "Календар: `generate_series(date '2025-12-29', date '2025-12-31', interval '1 day')::date`.",
+      "З’єднайте за `a.day BETWEEN d.day - 6 AND d.day` і згрупуйте за днем календаря."
+    ],
+    "explanation": "Віконні функції не вміють рахувати `DISTINCT`, тому вікно «останні 7 днів» перетворюють на з’єднання за діапазоном дат.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-active-platform-share",
+    "type": "sql",
+    "level": 2,
+    "topic": "DAU, WAU, MAU",
+    "title": "Частки платформ у грудні",
+    "statement": "Для грудня 2025 виведіть за кожною платформою: `platform`, `users` (унікальні користувачі) і `share_pct` — частку платформи від загального MAU грудня у відсотках з одним знаком. Відсортуйте за `platform`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT platform,\n       count(DISTINCT user_id) AS users,\n       round(100.0 * count(DISTINCT user_id)\n             / (SELECT count(DISTINCT user_id)\n                FROM events\n                WHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01'), 1) AS share_pct\nFROM events\nWHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01'\nGROUP BY platform\nORDER BY platform;",
+    "hints": [
+      "Користувачі платформи — `count(DISTINCT user_id)` з групуванням за `platform`.",
+      "Загальний MAU — скалярний підзапит із тим самим періодом (не сума за платформами).",
+      "Частка: `100.0 * users / mau`, округліть `round(..., 1)`."
+    ],
+    "explanation": "Знаменник рахується окремо від групування, як загальний MAU. У наших даних платформи не перетинаються, але в загальному випадку сума за платформами може перевищувати MAU.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-cohort-size",
+    "type": "sql",
+    "level": 1,
+    "topic": "Когорти й retention",
+    "title": "Розмір когорт за місяцями реєстрації",
+    "statement": "Порахуйте, скільки користувачів зареєструвалися в кожному місяці 2024 року. Виведіть `cohort` (перше число місяця) і `users`, відсортуйте за `cohort`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT date_trunc('month', registered_at)::date AS cohort,\n       count(*) AS users\nFROM users\nWHERE registered_at >= '2024-01-01' AND registered_at < '2025-01-01'\nGROUP BY 1\nORDER BY 1;",
+    "hints": [
+      "Місяць реєстрації — `date_trunc('month', registered_at)::date`.",
+      "Обмежте 2024 роком умовою за `registered_at`.",
+      "`count(*)` з групуванням за місяцем."
+    ],
+    "explanation": "Розмір когорти — знаменник усіх наступних розрахунків утримання, тому його завжди рахують першим.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-cohort-conv30",
+    "type": "sql",
+    "level": 2,
+    "topic": "Когорти й retention",
+    "title": "Конверсія в покупку за 30 днів за когортами",
+    "statement": "Для когорт реєстрації **січень–березень 2024** порахуйте: `cohort` (місяць реєстрації), `users` (розмір), `buyers_30d` (скільки користувачів зробили хоча б одне завершене замовлення протягом 30 днів після **своєї** реєстрації) і `conv_pct` (частка у відсотках з одним знаком). Відсортуйте за `cohort`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT date_trunc('month', u.registered_at)::date AS cohort,\n       count(DISTINCT u.id) AS users,\n       count(DISTINCT o.user_id) AS buyers_30d,\n       round(100.0 * count(DISTINCT o.user_id) / count(DISTINCT u.id), 1) AS conv_pct\nFROM users u\nLEFT JOIN orders o\n       ON o.user_id = u.id\n      AND o.status = 'completed'\n      AND o.ordered_at >= u.registered_at\n      AND o.ordered_at <  u.registered_at + interval '30 days'\nWHERE u.registered_at >= '2024-01-01' AND u.registered_at < '2024-04-01'\nGROUP BY 1\nORDER BY 1;",
+    "hints": [
+      "Потрібен `LEFT JOIN` користувачів із замовленнями: користувачі без замовлень мають залишитися в знаменнику.",
+      "Умови на замовлення (статус, вікно 30 днів від реєстрації) покладіть у `ON`, а не в `WHERE`.",
+      "`buyers_30d` — `count(DISTINCT o.user_id)`, `users` — `count(DISTINCT u.id)`."
+    ],
+    "explanation": "Вікно рахується від дати реєстрації кожного користувача. Умови в `ON` зберігають тих, хто не купив, яких інакше відфільтрував би `WHERE`.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "altSolution": "SELECT date_trunc('month', u.registered_at)::date AS cohort,\n       count(*) AS users,\n       count(*) FILTER (WHERE b.user_id IS NOT NULL) AS buyers_30d,\n       round(100.0 * count(*) FILTER (WHERE b.user_id IS NOT NULL) / count(*), 1) AS conv_pct\nFROM users u\nLEFT JOIN (\n  SELECT DISTINCT o.user_id\n  FROM orders o\n  JOIN users u2 ON u2.id = o.user_id\n  WHERE o.status = 'completed'\n    AND o.ordered_at >= u2.registered_at\n    AND o.ordered_at <  u2.registered_at + interval '30 days'\n) b ON b.user_id = u.id\nWHERE u.registered_at >= '2024-01-01' AND u.registered_at < '2024-04-01'\nGROUP BY 1\nORDER BY 1;"
+  },
+  {
+    "id": "sql-cohort-march-retention",
+    "type": "sql",
+    "level": 3,
+    "topic": "Когорти й retention",
+    "title": "Утримання когорти перших замовлень березня 2024",
+    "statement": "Розгляньте користувачів, у яких **перше завершене замовлення** припало на березень 2024. Виведіть одним рядком: `users` (розмір когорти), `m1_pct`, `m2_pct`, `m3_pct` — частки (у відсотках з одним знаком) тих, хто купив у календарних місяцях +1, +2 і +3 після березня (квітень, травень, червень 2024).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH user_months AS (\n  SELECT DISTINCT user_id, date_trunc('month', ordered_at)::date AS month\n  FROM orders\n  WHERE status = 'completed'\n),\nwith_cohort AS (\n  SELECT user_id, month,\n         min(month) OVER (PARTITION BY user_id) AS cohort\n  FROM user_months\n)\nSELECT count(*) FILTER (WHERE month = cohort) AS users,\n       round(100.0 * count(*) FILTER (WHERE month = cohort + interval '1 month') / count(*) FILTER (WHERE month = cohort), 1) AS m1_pct,\n       round(100.0 * count(*) FILTER (WHERE month = cohort + interval '2 month') / count(*) FILTER (WHERE month = cohort), 1) AS m2_pct,\n       round(100.0 * count(*) FILTER (WHERE month = cohort + interval '3 month') / count(*) FILTER (WHERE month = cohort), 1) AS m3_pct\nFROM with_cohort\nWHERE cohort = '2024-03-01';",
+    "hints": [
+      "Спочатку отримайте унікальні пари «користувач — місяць покупки».",
+      "Когорта: `min(month) OVER (PARTITION BY user_id)`; залиште лише `cohort = '2024-03-01'` (фільтр ззовні вікна).",
+      "Для кожного `n`: `count(*) FILTER (WHERE month = cohort + interval 'n month')` поділити на розмір когорти `count(*) FILTER (WHERE month = cohort)`."
+    ],
+    "explanation": "Пари «користувач — місяць» унікальні, тому `count(*)` дорівнює кількості людей. Когорта визначається мінімумом місяця за всією історією користувача, тому фільтр за `cohort` потрібен після обчислення вікна.",
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-cohort-m1-total",
+    "type": "sql",
+    "level": 3,
+    "topic": "Когорти й retention",
+    "title": "Загальне утримання 1-го місяця для когорт 2024 року",
+    "statement": "Серед користувачів, чия перша завершена покупка припала на **2024 рік**, порахуйте `buyers` (скільки всього таких користувачів), `returned` (скільки з них купили в календарному місяці, наступному за місяцем першого замовлення) і `m1_pct` (частка у відсотках з одним знаком).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH user_months AS (\n  SELECT DISTINCT user_id, date_trunc('month', ordered_at)::date AS month\n  FROM orders\n  WHERE status = 'completed'\n),\nfirst_and_next AS (\n  SELECT user_id, month,\n         min(month) OVER (PARTITION BY user_id) AS first_month\n  FROM user_months\n),\nper_user AS (\n  SELECT user_id, first_month,\n         bool_or(month = (first_month + interval '1 month')::date) AS returned_next_month\n  FROM first_and_next\n  GROUP BY user_id, first_month\n)\nSELECT count(*) AS buyers,\n       count(*) FILTER (WHERE returned_next_month) AS returned,\n       round(100.0 * count(*) FILTER (WHERE returned_next_month) / count(*), 1) AS m1_pct\nFROM per_user\nWHERE first_month >= '2024-01-01' AND first_month < '2025-01-01';",
+    "hints": [
+      "Для кожного користувача потрібен місяць першої покупки: `min(month) OVER (PARTITION BY user_id)`.",
+      "Чи повернувся він наступного місяця: `bool_or(month = (first_month + interval '1 month')::date)` під час групування за користувачем.",
+      "Відфільтруйте за `first_month` у межах 2024 року і порахуйте частку через `count(*) FILTER (WHERE …)`."
+    ],
+    "explanation": "Місяці наступного місяця для 2024 року всі спостережувані (дані йдуть до кінця 2025), тому утримання не занижене.",
+    "checkColumnNames": true,
+    "altSolution": "WITH first AS (\n  SELECT user_id, date_trunc('month', min(ordered_at))::date AS first_month\n  FROM orders\n  WHERE status = 'completed'\n  GROUP BY user_id\n),\nnext_month AS (\n  SELECT DISTINCT f.user_id\n  FROM first f\n  JOIN orders o ON o.user_id = f.user_id\n  WHERE o.status = 'completed'\n    AND date_trunc('month', o.ordered_at)::date = (f.first_month + interval '1 month')::date\n)\nSELECT count(*) AS buyers,\n       count(n.user_id) AS returned,\n       round(100.0 * count(n.user_id) / count(*), 1) AS m1_pct\nFROM first f\nLEFT JOIN next_month n ON n.user_id = f.user_id\nWHERE f.first_month >= '2024-01-01' AND f.first_month < '2025-01-01';"
+  },
+  {
+    "id": "sql-cohort-m1-by-channel",
+    "type": "sql",
+    "level": 3,
+    "topic": "Когорти й retention",
+    "title": "Утримання 1-го місяця за каналами залучення",
+    "statement": "Для користувачів, чия перша завершена покупка припала на **2024 рік**, порахуйте утримання 1-го місяця (покупка в календарному місяці після місяця першого замовлення) за каналами залучення: `acquisition_channel`, `buyers`, `returned`, `m1_pct` (відсоток з одним знаком). Відсортуйте за `m1_pct` за спаданням, потім за `acquisition_channel`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH user_months AS (\n  SELECT DISTINCT user_id, date_trunc('month', ordered_at)::date AS month\n  FROM orders\n  WHERE status = 'completed'\n),\nfirst_and_next AS (\n  SELECT user_id, month,\n         min(month) OVER (PARTITION BY user_id) AS first_month\n  FROM user_months\n),\nper_user AS (\n  SELECT user_id, first_month,\n         bool_or(month = (first_month + interval '1 month')::date) AS returned_next_month\n  FROM first_and_next\n  GROUP BY user_id, first_month\n)\nSELECT u.acquisition_channel,\n       count(*) AS buyers,\n       count(*) FILTER (WHERE p.returned_next_month) AS returned,\n       round(100.0 * count(*) FILTER (WHERE p.returned_next_month) / count(*), 1) AS m1_pct\nFROM per_user p\nJOIN users u ON u.id = p.user_id\nWHERE p.first_month >= '2024-01-01' AND p.first_month < '2025-01-01'\nGROUP BY u.acquisition_channel\nORDER BY m1_pct DESC, u.acquisition_channel;",
+    "hints": [
+      "Спочатку отримайте на користувача: місяць першої покупки та ознаку «повернувся наступного місяця» (`bool_or`).",
+      "З’єднайте з `users` для каналу залучення.",
+      "`count(*) FILTER (WHERE returned_next_month)` / `count(*)` за каналами."
+    ],
+    "explanation": "Когорта задана ознакою каналу, а не часом: так порівнюють якість джерел трафіку. Неповних періодів немає, оскільки всі когорти 2024 року вже «дозріли».",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-funnel-sessions",
+    "type": "sql",
+    "level": 2,
+    "topic": "Воронки",
+    "title": "Воронка за сесіями в грудні",
+    "statement": "Побудуйте воронку за **сесіями** за грудень 2025 (події з `event_ts` у грудні; сесія належить до грудня, якщо в грудні є принаймні одна її подія). Виведіть одним рядком: `opened`, `viewed`, `carted`, `checked_out`, `purchased` — кількість сесій, у яких був принаймні один `app_open`, `view_item`, `add_to_cart`, `checkout`, `purchase`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH per_session AS (\n  SELECT session_id,\n         bool_or(event_type = 'app_open')    AS opened,\n         bool_or(event_type = 'view_item')   AS viewed,\n         bool_or(event_type = 'add_to_cart') AS carted,\n         bool_or(event_type = 'checkout')    AS checked_out,\n         bool_or(event_type = 'purchase')    AS purchased\n  FROM events\n  WHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01'\n  GROUP BY session_id\n)\nSELECT count(*) FILTER (WHERE opened)      AS opened,\n       count(*) FILTER (WHERE viewed)      AS viewed,\n       count(*) FILTER (WHERE carted)      AS carted,\n       count(*) FILTER (WHERE checked_out) AS checked_out,\n       count(*) FILTER (WHERE purchased)   AS purchased\nFROM per_session;",
+    "hints": [
+      "Спочатку згорніть події в один рядок на сесію: `GROUP BY session_id`.",
+      "Ознаки кроків: `bool_or(event_type = 'view_item')` тощо; період обмежте умовою за `event_ts`.",
+      "Потім `count(*) FILTER (WHERE ознака)` для кожного кроку."
+    ],
+    "explanation": "Згортання до сесій перетворює потік подій на таблицю ознак; далі воронка рахується простими `count(*) FILTER`.",
+    "checkColumnNames": true,
+    "altSolution": "SELECT count(DISTINCT session_id) FILTER (WHERE event_type = 'app_open')    AS opened,\n       count(DISTINCT session_id) FILTER (WHERE event_type = 'view_item')   AS viewed,\n       count(DISTINCT session_id) FILTER (WHERE event_type = 'add_to_cart') AS carted,\n       count(DISTINCT session_id) FILTER (WHERE event_type = 'checkout')    AS checked_out,\n       count(DISTINCT session_id) FILTER (WHERE event_type = 'purchase')    AS purchased\nFROM events\nWHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01';"
+  },
+  {
+    "id": "sql-funnel-step-conv",
+    "type": "sql",
+    "level": 3,
+    "topic": "Воронки",
+    "title": "Крокова й наскрізна конверсія в грудні",
+    "statement": "Побудуйте воронку за сесіями за грудень 2025 (за подіями грудня) у довгому форматі: для кроків 1–5 (`app_open`, `view_item`, `add_to_cart`, `checkout`, `purchase`) виведіть `n`, `step`, `sessions` (кількість унікальних сесій), `step_conv_pct` (від попереднього кроку, 1 знак; для першого кроку NULL) і `total_conv_pct` (від першого кроку, 1 знак). Відсортуйте за `n`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH steps (n, step) AS (\n  VALUES (1, 'app_open'), (2, 'view_item'), (3, 'add_to_cart'), (4, 'checkout'), (5, 'purchase')\n),\ncounts AS (\n  SELECT s.n, s.step, count(DISTINCT e.session_id) AS sessions\n  FROM steps s\n  JOIN events e ON e.event_type = s.step\n  WHERE e.event_ts >= '2025-12-01' AND e.event_ts < '2026-01-01'\n  GROUP BY s.n, s.step\n)\nSELECT n, step, sessions,\n       round(100.0 * sessions / lag(sessions) OVER (ORDER BY n), 1)         AS step_conv_pct,\n       round(100.0 * sessions / first_value(sessions) OVER (ORDER BY n), 1) AS total_conv_pct\nFROM counts\nORDER BY n;",
+    "hints": [
+      "Задайте довідник кроків через `WITH steps (n, step) AS (VALUES (1, 'app_open'), …)` і з’єднайте з `events` за типом.",
+      "Кількість сесій на кроці — `count(DISTINCT session_id)` з групуванням за `n` і `step`.",
+      "`lag(sessions) OVER (ORDER BY n)` для крокової конверсії, `first_value(sessions) OVER (ORDER BY n)` для наскрізної."
+    ],
+    "explanation": "Віконні функції працюють над уже згрупованою таблицею кроків: `lag` дивиться на попередній крок, `first_value` — на вхід у воронку.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-funnel-strict-users",
+    "type": "sql",
+    "level": 3,
+    "topic": "Воронки",
+    "title": "Сувора воронка за користувачами iOS",
+    "statement": "Побудуйте **сувору** воронку за користувачами платформи `ios` (враховуйте лише події з `platform = 'ios'`). Для кожного користувача візьміть час першої події кожного кроку: `view_item`, `add_to_cart`, `checkout`, `purchase`. Виведіть одним рядком: `viewed` (були перегляди), `carted_after_view` (перша корзина пізніше за перший перегляд), `checkout_after_cart` (перше оформлення пізніше за корзину, а корзина пізніше за перегляд) і `purchased_in_order` (покупка пізніше за оформлення в тому самому ланцюжку).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH first_times AS (\n  SELECT user_id,\n         min(event_ts) FILTER (WHERE event_type = 'view_item')   AS viewed_at,\n         min(event_ts) FILTER (WHERE event_type = 'add_to_cart') AS carted_at,\n         min(event_ts) FILTER (WHERE event_type = 'checkout')    AS checkout_at,\n         min(event_ts) FILTER (WHERE event_type = 'purchase')    AS purchased_at\n  FROM events\n  WHERE platform = 'ios'\n  GROUP BY user_id\n)\nSELECT count(*) FILTER (WHERE viewed_at IS NOT NULL) AS viewed,\n       count(*) FILTER (WHERE carted_at > viewed_at) AS carted_after_view,\n       count(*) FILTER (WHERE checkout_at > carted_at AND carted_at > viewed_at) AS checkout_after_cart,\n       count(*) FILTER (WHERE purchased_at > checkout_at\n                          AND checkout_at > carted_at\n                          AND carted_at > viewed_at) AS purchased_in_order\nFROM first_times;",
+    "hints": [
+      "Для кожного користувача: `min(event_ts) FILTER (WHERE event_type = '…')` за кожним кроком; не забудьте `WHERE platform = 'ios'`.",
+      "Крок вважається пройденим, якщо його час більший за час попереднього: `carted_at > viewed_at`. Порівняння з NULL дає невідомо, і користувач випадає.",
+      "Ланцюжок умов: `purchased_at > checkout_at AND checkout_at > carted_at AND carted_at > viewed_at`."
+    ],
+    "explanation": "Кожна умова в ланцюжку включає попередні, тому числа монотонно спадають. NULL у порівнянні автоматично виключає користувачів без кроку.",
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-funnel-median-time",
+    "type": "sql",
+    "level": 3,
+    "topic": "Воронки",
+    "title": "Медіана часу від кошика до покупки",
+    "statement": "Для сесій, у яких були і `add_to_cart`, і `purchase`, порахуйте: `sessions` — їхню кількість і `median_minutes` — медіану часу від **першого** додавання в кошик до **першої** покупки у хвилинах (округліть до 1 знака).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH per_session AS (\n  SELECT session_id,\n         min(event_ts) FILTER (WHERE event_type = 'add_to_cart') AS carted_at,\n         min(event_ts) FILTER (WHERE event_type = 'purchase')    AS purchased_at\n  FROM events\n  GROUP BY session_id\n)\nSELECT count(*) AS sessions,\n       round(percentile_cont(0.5) WITHIN GROUP\n             (ORDER BY extract(epoch FROM purchased_at - carted_at) / 60)::numeric, 1) AS median_minutes\nFROM per_session\nWHERE carted_at IS NOT NULL AND purchased_at IS NOT NULL;",
+    "hints": [
+      "Час першого кроку кожної сесії: `min(event_ts) FILTER (WHERE event_type = '…')`.",
+      "Інтервал у хвилинах: `extract(epoch FROM purchased_at - carted_at) / 60`.",
+      "Медіана — `percentile_cont(0.5) WITHIN GROUP (ORDER BY …)`; результат приведіть до `numeric` перед `round`."
+    ],
+    "explanation": "`percentile_cont` обчислює медіану з інтерполяцією. Сесії без обох кроків виключаються умовою на NULL.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-rev-arpu-q4",
+    "type": "sql",
+    "level": 2,
+    "topic": "Метрики виручки",
+    "title": "ARPPU за платформами замовлення в грудні",
+    "statement": "Для завершених замовлень грудня 2025 порахуйте за платформою замовлення (`orders.platform`): `platform`, `buyers` (унікальні покупці), `revenue` (виручка `quantity * unit_price - discount`, округліть до цілих) і `arppu` (виручка / покупці, округліть до цілих). Відсортуйте за `platform`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT o.platform,\n       count(DISTINCT o.user_id) AS buyers,\n       round(sum(i.quantity * i.unit_price - i.discount)) AS revenue,\n       round(sum(i.quantity * i.unit_price - i.discount) / count(DISTINCT o.user_id)) AS arppu\nFROM orders o\nJOIN order_items i ON i.order_id = o.id\nWHERE o.status = 'completed'\n  AND o.ordered_at >= '2025-12-01' AND o.ordered_at < '2026-01-01'\nGROUP BY o.platform\nORDER BY o.platform;",
+    "hints": [
+      "З’єднайте `orders` і `order_items`; залиште завершені замовлення грудня 2025.",
+      "Виручка — `sum(quantity * unit_price - discount)`; покупці — `count(DISTINCT o.user_id)`.",
+      "ARPPU — виручка, поділена на кількість унікальних покупців, з групуванням за `o.platform`."
+    ],
+    "explanation": "ARPPU ділить виручку на платників. Унікальність покупців важлива: людина з трьома замовленнями — один платник.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-rev-ltv-cohort",
+    "type": "sql",
+    "level": 3,
+    "topic": "Метрики виручки",
+    "title": "LTV за 30 днів за когортами реєстрації",
+    "statement": "Для когорт реєстрації **квітень–червень 2024** порахуйте LTV за 30 днів: `cohort` (місяць реєстрації), `users` (усі користувачі когорти), `revenue_30d` (виручка завершених замовлень за 30 днів **з моменту реєстрації кожного користувача**, округліть до цілих) і `ltv_30d` (виручка / усі користувачі когорти, округліть до цілих). Відсортуйте за `cohort`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH cohort AS (\n  SELECT id AS user_id, registered_at,\n         date_trunc('month', registered_at)::date AS cohort\n  FROM users\n  WHERE registered_at >= '2024-04-01' AND registered_at < '2024-07-01'\n),\nrevenue_30 AS (\n  SELECT c.cohort,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM cohort c\n  JOIN orders o\n    ON o.user_id = c.user_id\n   AND o.status = 'completed'\n   AND o.ordered_at >= c.registered_at\n   AND o.ordered_at <  c.registered_at + interval '30 days'\n  JOIN order_items i ON i.order_id = o.id\n  GROUP BY c.cohort\n)\nSELECT c.cohort,\n       count(*) AS users,\n       round(r.revenue) AS revenue_30d,\n       round(r.revenue / count(*)) AS ltv_30d\nFROM cohort c\nJOIN revenue_30 r USING (cohort)\nGROUP BY c.cohort, r.revenue\nORDER BY c.cohort;",
+    "hints": [
+      "Когорта: користувачі, зареєстровані в квітні–червні 2024; місяць — `date_trunc('month', registered_at)::date`.",
+      "Виручку рахуйте окремим CTE: замовлення користувача у вікні `[registered_at, registered_at + 30 днів)` і сума за позиціями.",
+      "LTV — виручка когорти, поділена на розмір когорти (усі користувачі, не лише купивші)."
+    ],
+    "explanation": "Вікно прив’язане до дати реєстрації кожного користувача, тому когорти порівнювані. Виручку рахуємо окремим кроком, щоб не розмножити рядки користувачів під час з’єднання з позиціями.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-rev-sub-churn",
+    "type": "sql",
+    "level": 3,
+    "topic": "Метрики виручки",
+    "title": "Місячний churn підписок у IV кварталі",
+    "statement": "Для місяців **жовтень, листопад, грудень 2025** порахуйте за таблицею `subscriptions`: `month`, `active_at_start` (підписок, активних на перше число місяця: почалася раніше, і завершення немає або воно не раніше першого числа), `churned` (підписок, що завершилися в цьому місяці) і `churn_pct` (churned / active_at_start у відсотках з одним знаком). Відсортуйте за `month`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH months AS (\n  SELECT generate_series(date '2025-10-01', date '2025-12-01', interval '1 month')::date AS month\n)\nSELECT m.month,\n       count(*) FILTER (WHERE s.started_at < m.month\n                          AND (s.ended_at IS NULL OR s.ended_at >= m.month)) AS active_at_start,\n       count(*) FILTER (WHERE s.ended_at >= m.month\n                          AND s.ended_at < m.month + interval '1 month') AS churned,\n       round(100.0 * count(*) FILTER (WHERE s.ended_at >= m.month\n                                        AND s.ended_at < m.month + interval '1 month')\n             / count(*) FILTER (WHERE s.started_at < m.month\n                                  AND (s.ended_at IS NULL OR s.ended_at >= m.month)), 1) AS churn_pct\nFROM months m\nCROSS JOIN subscriptions s\nGROUP BY m.month\nORDER BY m.month;",
+    "hints": [
+      "Календар: `generate_series(date '2025-10-01', date '2025-12-01', interval '1 month')::date`, далі `CROSS JOIN subscriptions`.",
+      "Активні на початок місяця: `started_at < month AND (ended_at IS NULL OR ended_at >= month)`; відтоки — `ended_at` усередині місяця.",
+      "Churn — `100.0 * churned / active_at_start`; обидва числа зручно рахувати через `count(*) FILTER (WHERE …)`."
+    ],
+    "explanation": "База «на початок місяця» — це ті, хто міг піти. Ті, хто прийшов і пішов в одному місяці, у знаменник не потрапляють, але потрапляють у чисельник, якщо завершення в цьому місяці: домовтеся, як їх враховувати.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-rev-mrr-by-plan",
+    "type": "sql",
+    "level": 2,
+    "topic": "Метрики виручки",
+    "title": "MRR на кінець року за тарифами",
+    "statement": "Для підписок, активних на **1 січня 2026** (почалися раніше за цю дату, і `ended_at` порожній або не раніше 1 січня 2026), порахуйте за тарифами `plan`: `plan`, `subs` (кількість підписок) і `mrr` (сума `mrr`, округліть до цілих). Відсортуйте за `mrr` за спаданням.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT plan,\n       count(*) AS subs,\n       round(sum(mrr)) AS mrr\nFROM subscriptions\nWHERE started_at < '2026-01-01'\n  AND (ended_at IS NULL OR ended_at >= '2026-01-01')\nGROUP BY plan\nORDER BY mrr DESC;",
+    "hints": [
+      "Умова активності на дату: `started_at < '2026-01-01' AND (ended_at IS NULL OR ended_at >= '2026-01-01')`.",
+      "Групуйте за `plan`.",
+      "`count(*)` і `round(sum(mrr))`, сортування за `mrr` за спаданням."
+    ],
+    "explanation": "Активність «на дату» — стандартний патерн: підписка почалася раніше й ще не завершилася. Дужки навколо `OR` обов’язкові.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-rev-yoy",
+    "type": "sql",
+    "level": 3,
+    "topic": "Метрики виручки",
+    "title": "Виручка за кварталами та зростання до минулого року",
+    "statement": "Порахуйте виручку завершених замовлень за кварталами (`date_trunc('quarter', ordered_at)::date`) і зростання до того самого кварталу минулого року. Виведіть квартали 2025 року: `quarter`, `revenue` (округліть до цілих), `prev_year_revenue` (виручка того самого кварталу рік тому, округліть) і `yoy_pct` (зростання у відсотках, 1 знак). Відсортуйте за `quarter`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH quarterly AS (\n  SELECT date_trunc('quarter', o.ordered_at)::date AS quarter,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY 1\n),\nwith_prev AS (\n  SELECT quarter, revenue,\n         lag(revenue, 4) OVER (ORDER BY quarter) AS prev_year_revenue\n  FROM quarterly\n)\nSELECT quarter,\n       round(revenue) AS revenue,\n       round(prev_year_revenue) AS prev_year_revenue,\n       round(100.0 * (revenue / prev_year_revenue - 1), 1) AS yoy_pct\nFROM with_prev\nWHERE quarter >= '2025-01-01' AND quarter < '2026-01-01'\nORDER BY quarter;",
+    "hints": [
+      "Спочатку в CTE виручка за кварталами: `date_trunc('quarter', ordered_at)::date`.",
+      "Квартал рік тому — на чотири рядки раніше: `lag(revenue, 4) OVER (ORDER BY quarter)`.",
+      "Фільтр за 2025 роком — ззовні вікна, інакше у першого кварталу зникне «минулий рік»."
+    ],
+    "explanation": "У ряді кварталів немає пропусків, тому зміщення на 4 рядки дорівнює року. Фільтр ззовні зберігає доступ до даних 2024 року.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "altSolution": "WITH quarterly AS (\n  SELECT date_trunc('quarter', o.ordered_at)::date AS quarter,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY 1\n)\nSELECT a.quarter,\n       round(a.revenue) AS revenue,\n       round(b.revenue) AS prev_year_revenue,\n       round(100.0 * (a.revenue / b.revenue - 1), 1) AS yoy_pct\nFROM quarterly a\nLEFT JOIN quarterly b ON b.quarter = a.quarter - interval '1 year'\nWHERE a.quarter >= '2025-01-01' AND a.quarter < '2026-01-01'\nORDER BY a.quarter;"
+  },
+  {
+    "id": "sql-seg-abc-electronics",
+    "type": "sql",
+    "level": 3,
+    "topic": "Сегментація",
+    "title": "ABC-аналіз товарів категорії «Електроніка»",
+    "statement": "Проведіть ABC-аналіз товарів **лише категорії «Електроніка»** за виручкою завершених замовлень (`quantity * unit_price - discount`). Накопичена частка: віконна сума виручки за спаданням (тай-брейкер `id`), поділена на загальну виручку категорії. Група A — накопичена частка ≤ 0,8, B — ≤ 0,95, C — решта. Виведіть `abc_group`, `products` (кількість товарів) і `revenue_pct` (частка виручки групи у відсотках, 1 знак). Відсортуйте за `abc_group`. Враховуйте лише товари, які продавалися.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH revenue AS (\n  SELECT p.id,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM products p\n  JOIN order_items i ON i.product_id = p.id\n  JOIN orders o      ON o.id = i.order_id\n  WHERE o.status = 'completed' AND p.category = 'Електроніка'\n  GROUP BY p.id\n),\ncumulative AS (\n  SELECT id, revenue,\n         sum(revenue) OVER (ORDER BY revenue DESC, id) / sum(revenue) OVER () AS cum_share\n  FROM revenue\n)\nSELECT CASE WHEN cum_share <= 0.80 THEN 'A'\n            WHEN cum_share <= 0.95 THEN 'B'\n            ELSE 'C' END AS abc_group,\n       count(*) AS products,\n       round(100.0 * sum(revenue) / (SELECT sum(revenue) FROM revenue), 1) AS revenue_pct\nFROM cumulative\nGROUP BY 1\nORDER BY 1;",
+    "hints": [
+      "Спочатку виручка за товарами категорії: з’єднання `products`, `order_items`, `orders`, фільтри за статусом і категорією.",
+      "Накопичена частка: `sum(revenue) OVER (ORDER BY revenue DESC, id) / sum(revenue) OVER ()`.",
+      "`CASE` за порогами 0,8 і 0,95, далі `GROUP BY` групи та частка виручки через `sum(revenue)` / загальна сума."
+    ],
+    "explanation": "Загальний підсумок береться віконною функцією без `ORDER BY`, а накопичення — з `ORDER BY`. Тай-брейкер `id` робить межі груп стабільними.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-seg-order-stats",
+    "type": "sql",
+    "level": 2,
+    "topic": "Сегментація",
+    "title": "Середній чек, медіана і 90-й перцентиль",
+    "statement": "Порахуйте чек завершеного замовлення як суму `quantity * unit_price - discount` за його позиціями. Виведіть одним рядком: `mean` (середній чек), `median` і `p90` (90-й перцентиль), усі округліть до цілих.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH order_totals AS (\n  SELECT o.id,\n         sum(i.quantity * i.unit_price - i.discount) AS total\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id\n)\nSELECT round(avg(total)) AS mean,\n       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY total)) AS median,\n       round(percentile_cont(0.9) WITHIN GROUP (ORDER BY total)) AS p90\nFROM order_totals;",
+    "hints": [
+      "Спочатку CTE з чеком за кожним замовленням: `GROUP BY o.id`.",
+      "Медіана — `percentile_cont(0.5) WITHIN GROUP (ORDER BY total)`.",
+      "90-й перцентиль — те саме з аргументом 0.9; усі три значення загорніть у `round`."
+    ],
+    "explanation": "Середній чек удвічі вищий за медіану: розподіл скошений вправо. Тому звіти показують обидва числа.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-seg-median-vs-mean",
+    "type": "sql",
+    "level": 2,
+    "topic": "Сегментація",
+    "title": "Середня та медіанна ціна за категоріями",
+    "statement": "Для кожної категорії товарів виведіть `category`, `mean_price` (середня ціна) і `median_price` (медіанна ціна), обидва значення округліть до цілих. Відсортуйте за `category`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT category,\n       round(avg(price)) AS mean_price,\n       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY price)) AS median_price\nFROM products\nGROUP BY category\nORDER BY category;",
+    "hints": [
+      "Групуйте за `category`.",
+      "Середнє — `avg(price)`.",
+      "Медіана — `percentile_cont(0.5) WITHIN GROUP (ORDER BY price)`."
+    ],
+    "explanation": "У категорії «Електроніка» середнє майже втричі вище за медіану: кілька дорогих моделей. У категорії «Книги» розбіжність помітно менша.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-seg-rfm-segments",
+    "type": "sql",
+    "level": 3,
+    "topic": "Сегментація",
+    "title": "RFM-сегменти покупців",
+    "statement": "Сегментуйте покупців із завершеними замовленнями за давністю та частотою. Давність: днів від останнього замовлення до `2026-01-01`. Бали `r` і `f` — `NTILE(3)`: для `r` сортування `recency_days DESC, user_id` (3 — найсвіжіші), для `f` — `frequency, user_id`, де `frequency` — кількість замовлень. Сегменти: `r = 3 AND f = 3` — «Лояльні»; `r = 3 AND f = 1` — «Нові»; `r = 1 AND f >= 2` — «Під загрозою відтоку»; `r = 1` — «Відтік»; решта — «Середина». Виведіть `segment`, `customers` і `avg_orders` (середня кількість замовлень, 1 знак). Відсортуйте за `customers` за спаданням, потім за `segment`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH customers AS (\n  SELECT o.user_id,\n         date '2026-01-01' - max(o.ordered_at)::date AS recency_days,\n         count(DISTINCT o.id) AS frequency\n  FROM orders o\n  WHERE o.status = 'completed'\n  GROUP BY o.user_id\n),\nscored AS (\n  SELECT *,\n         ntile(3) OVER (ORDER BY recency_days DESC, user_id) AS r,\n         ntile(3) OVER (ORDER BY frequency, user_id) AS f\n  FROM customers\n)\nSELECT CASE WHEN r = 3 AND f = 3 THEN 'Лояльні'\n            WHEN r = 3 AND f = 1 THEN 'Нові'\n            WHEN r = 1 AND f >= 2 THEN 'Під загрозою відтоку'\n            WHEN r = 1 THEN 'Відтік'\n            ELSE 'Середина' END AS segment,\n       count(*) AS customers,\n       round(avg(frequency), 1) AS avg_orders\nFROM scored\nGROUP BY 1\nORDER BY customers DESC, segment;",
+    "hints": [
+      "Спочатку CTE на покупця: `date '2026-01-01' - max(ordered_at)::date` і `count(DISTINCT o.id)` за завершеними замовленнями.",
+      "Бали: `ntile(3) OVER (ORDER BY recency_days DESC, user_id)` і `ntile(3) OVER (ORDER BY frequency, user_id)`.",
+      "Сегмент задайте `CASE` у порядку переліку умов і згрупуйте за ним."
+    ],
+    "explanation": "Порядок умов у `CASE` важливий: спрацьовує перша підхожа. Тай-брейкер `user_id` робить кошики `NTILE` відтворюваними.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-seg-top-decile",
+    "type": "sql",
+    "level": 3,
+    "topic": "Сегментація",
+    "title": "Частка виручки топ-10% покупців",
+    "statement": "Порахуйте виручку (`quantity * unit_price - discount`) завершених замовлень за кожним покупцем. Розбийте покупців на 10 децилів за спаданням виручки (`ntile(10) OVER (ORDER BY revenue DESC, user_id)`) і виведіть одним рядком `top_decile_pct` — частку виручки першого дециля від загальної у відсотках з одним знаком.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH per_user AS (\n  SELECT o.user_id,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.user_id\n),\ndeciles AS (\n  SELECT revenue,\n         ntile(10) OVER (ORDER BY revenue DESC, user_id) AS decile\n  FROM per_user\n)\nSELECT round(100.0 * sum(revenue) FILTER (WHERE decile = 1) / sum(revenue), 1) AS top_decile_pct\nFROM deciles;",
+    "hints": [
+      "Спочатку виручка за кожним покупцем (`GROUP BY o.user_id`).",
+      "`ntile(10) OVER (ORDER BY revenue DESC, user_id)` присвоїть першому децилю номер 1.",
+      "Частка: `sum(revenue) FILTER (WHERE decile = 1) / sum(revenue)` і помножте на 100."
+    ],
+    "explanation": "Фільтр в агрегаті дає змогу отримати чисельник і знаменник за один прохід. Результат показує концентрацію виручки у найкращих клієнтів.",
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-ab-summary",
+    "type": "sql",
+    "level": 1,
+    "topic": "A/B-тести",
+    "title": "Зведення за групами експерименту",
+    "statement": "Для експерименту `checkout_redesign` виведіть за кожною групою: `group_name`, `users` (кількість користувачів), `conversions` (кількість конверсій), `conversion_pct` (частка конверсій у відсотках, 2 знаки) і `revenue_per_user` (середня виручка на користувача, 1 знак). Відсортуйте за `group_name`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT group_name,\n       count(*) AS users,\n       count(*) FILTER (WHERE converted) AS conversions,\n       round(100.0 * avg(converted::int), 2) AS conversion_pct,\n       round(avg(revenue), 1) AS revenue_per_user\nFROM ab_test_results\nWHERE experiment = 'checkout_redesign'\nGROUP BY group_name\nORDER BY group_name;",
+    "hints": [
+      "Обмежте рядки `experiment = 'checkout_redesign'` і згрупуйте за `group_name`.",
+      "Кількість конверсій — `count(*) FILTER (WHERE converted)`; частка — `avg(converted::int)`.",
+      "Виручка на користувача — `avg(revenue)`: у тих, хто не конвертувався, вона дорівнює нулю."
+    ],
+    "explanation": "`converted::int` перетворює булеве значення на 0 або 1, тому середнє дорівнює частці конверсій.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-ab-lift",
+    "type": "sql",
+    "level": 2,
+    "topic": "A/B-тести",
+    "title": "Приріст конверсії в обох експериментах",
+    "statement": "Для кожного експерименту виведіть в одному рядку: `experiment`, `cr_a_pct` і `cr_b_pct` (конверсія груп A і B у відсотках, 2 знаки) і `lift_pp` (різниця B − A у відсоткових пунктах, 2 знаки). Відсортуйте за `experiment`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT experiment,\n       round(100.0 * avg(converted::int) FILTER (WHERE group_name = 'A'), 2) AS cr_a_pct,\n       round(100.0 * avg(converted::int) FILTER (WHERE group_name = 'B'), 2) AS cr_b_pct,\n       round(100.0 * (avg(converted::int) FILTER (WHERE group_name = 'B')\n                    - avg(converted::int) FILTER (WHERE group_name = 'A')), 2) AS lift_pp\nFROM ab_test_results\nGROUP BY experiment\nORDER BY experiment;",
+    "hints": [
+      "Потрібен один рядок на експеримент: групуйте за `experiment`.",
+      "Конверсію кожної групи отримайте умовним агрегатом: `avg(converted::int) FILTER (WHERE group_name = 'A')`.",
+      "`lift_pp` — різниця двох таких середніх, помножена на 100."
+    ],
+    "explanation": "Умовна агрегація розгортає дві групи в стовпці одного рядка без самоз’єднання.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-ab-ztest",
+    "type": "sql",
+    "level": 3,
+    "topic": "A/B-тести",
+    "title": "Z-тест для кожного експерименту",
+    "statement": "Для кожного експерименту виконайте z-тест двох часток (A проти B) з об’єднаною конверсією `p = (x_a + x_b) / (n_a + n_b)`: `z = (p_b − p_a) / sqrt(p(1−p)(1/n_a + 1/n_b))`. Виведіть `experiment`, `z` (2 знаки) і `significant` — чи справджується `|z| > 1,96`. Відсортуйте за `experiment`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH g AS (\n  SELECT experiment, group_name,\n         count(*) AS n,\n         sum(converted::int) AS x\n  FROM ab_test_results\n  GROUP BY experiment, group_name\n),\npairs AS (\n  SELECT a.experiment,\n         a.n AS n_a, a.x AS x_a,\n         b.n AS n_b, b.x AS x_b\n  FROM g a\n  JOIN g b ON a.experiment = b.experiment\n          AND a.group_name = 'A' AND b.group_name = 'B'\n),\nstats AS (\n  SELECT *,\n         x_a::numeric / n_a AS p_a,\n         x_b::numeric / n_b AS p_b,\n         (x_a + x_b)::numeric / (n_a + n_b) AS p\n  FROM pairs\n)\nSELECT experiment,\n       round(((p_b - p_a) / sqrt(p * (1 - p) * (1.0 / n_a + 1.0 / n_b)))::numeric, 2) AS z,\n       abs((p_b - p_a) / sqrt(p * (1 - p) * (1.0 / n_a + 1.0 / n_b))) > 1.96 AS significant\nFROM stats\nORDER BY experiment;",
+    "hints": [
+      "Порахуйте розміри й кількість конверсій груп (`count(*)`, `sum(converted::int)`), потім розгорніть A і B в один рядок самоз’єднанням.",
+      "Об’єднана конверсія `p = (x_a + x_b) / (n_a + n_b)`; не забудьте привести до `numeric`, щоб ділення було дробовим.",
+      "`z = (p_b − p_a) / sqrt(p * (1 − p) * (1.0/n_a + 1.0/n_b))`, значущість — `abs(z) > 1.96`."
+    ],
+    "explanation": "Об’єднана конверсія використовується в знаменнику, бо за нульової гіпотези групи мають однакову ймовірність.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-ab-srm",
+    "type": "sql",
+    "level": 2,
+    "topic": "A/B-тести",
+    "title": "Перевірка SRM за експериментами",
+    "statement": "Для кожного експерименту порівняйте розміри груп з очікуваним поділом 50/50. Виведіть `experiment`, `a`, `b` (розміри груп), `chi2` (критерій хі-квадрат: сума `(факт − очікування)² / очікування` за двома групами, 2 знаки) і `srm_suspected` — чи справджується `chi2 > 3,84`. Відсортуйте за `experiment`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH g AS (\n  SELECT experiment,\n         count(*) FILTER (WHERE group_name = 'A') AS a,\n         count(*) FILTER (WHERE group_name = 'B') AS b\n  FROM ab_test_results\n  GROUP BY experiment\n)\nSELECT experiment, a, b,\n       round((power(a - (a + b) / 2.0, 2) / ((a + b) / 2.0)\n            + power(b - (a + b) / 2.0, 2) / ((a + b) / 2.0))::numeric, 2) AS chi2,\n       (power(a - (a + b) / 2.0, 2) / ((a + b) / 2.0)\n      + power(b - (a + b) / 2.0, 2) / ((a + b) / 2.0)) > 3.84 AS srm_suspected\nFROM g\nORDER BY experiment;",
+    "hints": [
+      "Розміри груп: `count(*) FILTER (WHERE group_name = 'A')` і те саме для `B`, з групуванням за експериментом.",
+      "Очікування для кожної групи — `(a + b) / 2.0`.",
+      "`chi2 = (a − E)² / E + (b − E)² / E`; порівняйте з 3.84."
+    ],
+    "explanation": "У `free_shipping_banner` групи 1386 і 1214: хі-квадрат близько 11,4, що значно вище за поріг. Такий перекіс не можна пояснити випадковістю.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-ab-ci",
+    "type": "sql",
+    "level": 3,
+    "topic": "A/B-тести",
+    "title": "Довірчий інтервал різниці конверсій",
+    "statement": "Для експерименту `checkout_redesign` побудуйте 95%-й довірчий інтервал різниці конверсій `p_b − p_a`: `(p_b − p_a) ± 1,96 · sqrt(p_a(1−p_a)/n_a + p_b(1−p_b)/n_b)`. Виведіть одним рядком `diff_pp`, `ci_low_pp`, `ci_high_pp` — у відсоткових пунктах з двома знаками.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH g AS (\n  SELECT group_name,\n         count(*)::numeric AS n,\n         sum(converted::int)::numeric AS x\n  FROM ab_test_results\n  WHERE experiment = 'checkout_redesign'\n  GROUP BY group_name\n),\np AS (\n  SELECT max(x / n) FILTER (WHERE group_name = 'A') AS p_a,\n         max(n)     FILTER (WHERE group_name = 'A') AS n_a,\n         max(x / n) FILTER (WHERE group_name = 'B') AS p_b,\n         max(n)     FILTER (WHERE group_name = 'B') AS n_b\n  FROM g\n)\nSELECT round(100 * (p_b - p_a), 2) AS diff_pp,\n       round(100 * ((p_b - p_a) - 1.96 * sqrt(p_a * (1 - p_a) / n_a + p_b * (1 - p_b) / n_b)), 2) AS ci_low_pp,\n       round(100 * ((p_b - p_a) + 1.96 * sqrt(p_a * (1 - p_a) / n_a + p_b * (1 - p_b) / n_b)), 2) AS ci_high_pp\nFROM p;",
+    "hints": [
+      "Отримайте `n` і `x` за групами та розгорніть в один рядок через `max(…) FILTER (WHERE group_name = …)`.",
+      "Стандартна похибка різниці: `sqrt(p_a*(1-p_a)/n_a + p_b*(1-p_b)/n_b)`.",
+      "Інтервал: `(p_b − p_a) ± 1.96 * se`; помножте на 100 для відсоткових пунктів."
+    ],
+    "explanation": "Інтервал не містить нуля, отже, різниця значуща; ширина інтервалу показує невизначеність розміру ефекту.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-funnel-by-platform",
+    "type": "sql",
+    "level": 3,
+    "topic": "Воронки",
+    "title": "Конверсія сесій за платформами",
+    "statement": "Для кожної платформи події (`events.platform`) виведіть: `platform`, `sessions` (кількість сесій), `purchases` (у скількох сесіях була покупка) і `conv_pct` (частка з двома знаками). Платформу сесії беріть як `max(platform)` за її подіями. Відсортуйте за `platform`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH per_session AS (\n  SELECT session_id,\n         max(platform)                    AS platform,\n         bool_or(event_type = 'purchase') AS purchased\n  FROM events\n  GROUP BY session_id\n)\nSELECT platform,\n       count(*)                                                       AS sessions,\n       count(*) FILTER (WHERE purchased)                              AS purchases,\n       round(100.0 * count(*) FILTER (WHERE purchased) / count(*), 2) AS conv_pct\nFROM per_session\nGROUP BY platform\nORDER BY platform;",
+    "hints": [
+      "Спочатку згорніть події до сесій: `GROUP BY session_id`, платформа — `max(platform)`.",
+      "Ознака покупки в сесії — `bool_or(event_type = 'purchase')`.",
+      "Далі згрупуйте сесії за платформою і порахуйте `count(*) FILTER (WHERE purchased)`."
+    ],
+    "explanation": "Спочатку події згортаються до сесій (зерно «сесія»), потім сесії групуються за платформою. Так воронки порівнюють за будь-якою ознакою сесії.",
+    "ordered": true,
+    "checkColumnNames": true
+  }
+]

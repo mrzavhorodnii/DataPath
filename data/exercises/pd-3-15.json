@@ -1,0 +1,888 @@
+[
+  {
+    "id": "pd-basics-revenue-share",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: основи",
+    "title": "Таблиця зі словників і частка виручки",
+    "statement": "Зі списку словників `rows` зберіть таблицю, порахуйте стовпець `revenue` (`price × qty`) і стовпець `share` — частку рядка в загальній виручці, округлену до 3 знаків. Збережіть у `result` усю таблицю.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\nrows = [{\"item\": \"чай\", \"price\": 120, \"qty\": 5}, {\"item\": \"кава\", \"price\": 450, \"qty\": 2}, {\"item\": \"сік\", \"price\": 90, \"qty\": 4}]\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nrows = [{\"item\": \"чай\", \"price\": 120, \"qty\": 5}, {\"item\": \"кава\", \"price\": 450, \"qty\": 2}, {\"item\": \"сік\", \"price\": 90, \"qty\": 4}]\ndf = pd.DataFrame(rows)\ndf[\"revenue\"] = df[\"price\"] * df[\"qty\"]\ndf[\"share\"] = (df[\"revenue\"] / df[\"revenue\"].sum()).round(3)\nresult = df",
+    "hints": [
+      "Список словників перетворює на таблицю `pd.DataFrame(rows)`.",
+      "Стовпці перемножаються поелементно.",
+      "Частка — виручка рядка, поділена на `df[\"revenue\"].sum()`."
+    ],
+    "explanation": "Ділення стовпця на одне число — той самий broadcasting, що в NumPy: результат застосовується до всіх рядків. Цикл тут не потрібен."
+  },
+  {
+    "id": "pd-read-csv-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: читання",
+    "title": "Прочитати CSV із тексту",
+    "statement": "У `text` лежить вміст CSV. Прочитайте його в таблицю і збережіть у `result`.",
+    "datasets": [],
+    "starter": "import io\nimport pandas as pd\n\ntext = \"\"\"order_id,channel,amount\n1,email,450\n2,organic,1200\n3,email,90\n\"\"\"\n\n# Ваш код\nresult = ...\n",
+    "solution": "import io\nimport pandas as pd\n\ntext = \"\"\"order_id,channel,amount\n1,email,450\n2,organic,1200\n3,email,90\n\"\"\"\nresult = pd.read_csv(io.StringIO(text))",
+    "hints": [
+      "Для читання потрібен об’єкт, схожий на файл.",
+      "Текст загортає `io.StringIO(text)`.",
+      "`pd.read_csv(io.StringIO(text))`."
+    ],
+    "explanation": "`read_csv` сам визначає заголовки і типи стовпців: `amount` стане числом. Із справжнім файлом замість `io.StringIO` передають шлях."
+  },
+  {
+    "id": "pd-read-usecols",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: читання",
+    "title": "Лише потрібні стовпці",
+    "statement": "Прочитайте з `text` лише стовпці `channel` і `amount` і збережіть таблицю в `result`.",
+    "datasets": [],
+    "starter": "import io\nimport pandas as pd\n\ntext = \"\"\"order_id,channel,amount\n1,email,450\n2,organic,1200\n3,email,90\n\"\"\"\n\n# Ваш код\nresult = ...\n",
+    "solution": "import io\nimport pandas as pd\n\ntext = \"\"\"order_id,channel,amount\n1,email,450\n2,organic,1200\n3,email,90\n\"\"\"\nresult = pd.read_csv(io.StringIO(text), usecols=[\"channel\", \"amount\"])",
+    "hints": [
+      "Стовпці вибирає параметр `usecols`.",
+      "Йому передають список назв.",
+      "`pd.read_csv(io.StringIO(text), usecols=[\"channel\", \"amount\"])`."
+    ],
+    "explanation": "`usecols` заощаджує пам’ять і час: непотрібні стовпці навіть не завантажуються. На великих файлах це помітно."
+  },
+  {
+    "id": "pd-look-head",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: огляд",
+    "title": "Перші рядки",
+    "statement": "Збережіть у `result` перші три рядки таблиці `orders`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = orders.head(3)",
+    "hints": [
+      "Перші рядки повертає метод `head`.",
+      "Кількість рядків передають аргументом.",
+      "`orders.head(3)`."
+    ],
+    "explanation": "`head` — перша команда при знайомстві з таблицею: видно стовпці та формат значень. Є й `tail` для останніх рядків."
+  },
+  {
+    "id": "pd-look-nunique",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: огляд",
+    "title": "Скільки країн",
+    "statement": "Скільки різних країн у стовпці `country` таблиці `users`? Збережіть число в `result`.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = int(users[\"country\"].nunique())",
+    "hints": [
+      "Стовпець вибирається як `users[\"country\"]`.",
+      "Кількість різних значень дає `nunique()`.",
+      "Приведіть відповідь до звичайного числа через `int()`."
+    ],
+    "explanation": "`nunique` — аналог `COUNT(DISTINCT country)`; пропуски за замовчуванням не рахуються."
+  },
+  {
+    "id": "pd-look-report",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: огляд",
+    "title": "Паспорт таблиці",
+    "statement": "Зберіть для `users` словник `result`: `\"rows\"` — кількість рядків; `\"cols_with_missing\"` — скільки стовпців містять пропуски; `\"top_device\"` — найпоширеніше значення `device`; `\"median_age\"` — медіана віку.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = {\n    \"rows\": users.shape[0],\n    \"cols_with_missing\": int((users.isna().sum() > 0).sum()),\n    \"top_device\": users[\"device\"].value_counts().index[0],\n    \"median_age\": float(users[\"age\"].median()),\n}",
+    "hints": [
+      "Кількість рядків — `users.shape[0]`.",
+      "`users.isna().sum() > 0` дає `True` для стовпців з пропусками, а `.sum()` їх рахує.",
+      "`value_counts()` сортує за спаданням: лідер лежить у `.index[0]`."
+    ],
+    "explanation": "Це чек-лист огляду у вигляді коду: такий паспорт варто складати для будь-якої нової таблиці."
+  },
+  {
+    "id": "pd-select-index-lookup",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: вибірка",
+    "title": "Пошук за індексом",
+    "statement": "Зробіть `id` індексом таблиці `products`. Через `loc` візьміть ціни товарів з `id` 5, 6 і 7 і збережіть у `result` кортеж: їхню суму (звичайне число) і назву найдорожчого товару всієї таблиці.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "p = products.set_index(\"id\")\ntotal = float(p.loc[[5, 6, 7], \"price\"].sum())\nresult = (total, p.nlargest(1, \"price\")[\"name\"].iloc[0])",
+    "hints": [
+      "Індекс задає `set_index(\"id\")`.",
+      "Кілька міток: `p.loc[[5, 6, 7], \"price\"]`.",
+      "Найдорожчий: `p.nlargest(1, \"price\")[\"name\"].iloc[0]`."
+    ],
+    "explanation": "`loc` шукає за мітками, а `iloc` — за позиціями: після `set_index` мітка 5 не означає п’ятий рядок."
+  },
+  {
+    "id": "pd-filter-simple-count",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: фільтрація",
+    "title": "Скільки дорогих товарів",
+    "statement": "Скільки товарів у `products` коштують дорожче за 5000? Збережіть число в `result`.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = int((products[\"price\"] > 5000).sum())",
+    "hints": [
+      "Порівняння стовпця з числом дає маску.",
+      "`True` при додаванні рахується як одиниця.",
+      "`int((products[\"price\"] > 5000).sum())`."
+    ],
+    "explanation": "Підрахунок через суму маски не створює зайвої таблиці, тому працює швидше, ніж фільтр із подальшим `len`."
+  },
+  {
+    "id": "pd-filter-simple-rows",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: фільтрація",
+    "title": "Рядки за умовою",
+    "statement": "Виберіть користувачів з пристроєм `ios` і збережіть у `result` стовпці `id` і `city` перших трьох таких рядків.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = users[users[\"device\"] == \"ios\"][[\"id\", \"city\"]].head(3)",
+    "hints": [
+      "Маска: `users[\"device\"] == \"ios\"`.",
+      "Маска у квадратних дужках залишає відповідні рядки.",
+      "Потім виберіть стовпці і `head(3)`."
+    ],
+    "explanation": "Читається як конвеєр: відфільтрувати рядки, вибрати стовпці, взяти перші. Порядок кроків збігається з логікою завдання."
+  },
+  {
+    "id": "pd-missing-count",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: пропуски",
+    "title": "Скільки пропусків",
+    "statement": "Скільки пропусків у стовпці `age` таблиці `users`? Збережіть число в `result`.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = int(users[\"age\"].isna().sum())",
+    "hints": [
+      "Пропуски позначає `isna()`.",
+      "Сума маски — їх кількість.",
+      "`int(users[\"age\"].isna().sum())`."
+    ],
+    "explanation": "Порівняння `users[\"age\"] == None` тут не працює: пропуск не дорівнює нічому, навіть самому собі. Тому потрібен `isna`."
+  },
+  {
+    "id": "pd-missing-fill-label",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: пропуски",
+    "title": "Заповнити текстом",
+    "statement": "Заповніть пропуски `promo_code` в `orders` рядком `\"немає\"` і збережіть у `result` число замовлень із таким значенням.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "filled = orders[\"promo_code\"].fillna(\"немає\")\nresult = int((filled == \"немає\").sum())",
+    "hints": [
+      "Пропуски заповнює `fillna(\"немає\")`.",
+      "`fillna` повертає новий стовпець.",
+      "Порахуйте збіги сумою маски."
+    ],
+    "explanation": "Тут відсутність промокоду — осмислене значення, тому заповнювати його можна. Числові пропуски так заповнювати небезпечніше: вони спотворять середнє."
+  },
+  {
+    "id": "pd-missing-cost-report",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: пропуски",
+    "title": "Звіт про заповнення",
+    "statement": "У `products` є пропуски `cost`. Збережіть у `result` кортеж: кількість пропусків; середня собівартість до заповнення; середня собівартість після заповнення пропусків медіаною (середні округліть до 2 знаків).",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "cost = products[\"cost\"]\nfilled = cost.fillna(cost.median())\nresult = (int(cost.isna().sum()), round(float(cost.mean()), 2), round(float(filled.mean()), 2))",
+    "hints": [
+      "Кількість пропусків — `cost.isna().sum()`.",
+      "Медіану рахуйте за початковим стовпцем: `cost.fillna(cost.median())`.",
+      "`mean()` пропускає `NaN`, тому середнє до заповнення порахується коректно."
+    ],
+    "explanation": "Порівняння до і після показує ціну рішення: заповнення медіаною тягне середнє до центру. Такі числа варто наводити у звіті."
+  },
+  {
+    "id": "pd-dedup-unique-users",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: очищення",
+    "title": "Унікальні покупці",
+    "statement": "Скільки різних `user_id` у таблиці `orders`? Розв’яжіть через `drop_duplicates` і збережіть число в `result`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = len(orders[\"user_id\"].drop_duplicates())",
+    "hints": [
+      "Візьміть стовпець `orders[\"user_id\"]`.",
+      "`drop_duplicates()` залишає перші входження.",
+      "Кількість рядків — `len(...)`."
+    ],
+    "explanation": "Ту саму відповідь дасть `nunique()`. Але `drop_duplicates` залишає самі значення, і з ними можна працювати далі."
+  },
+  {
+    "id": "pd-types-astype",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: очищення",
+    "title": "Ціна як ціле число",
+    "statement": "Перетворіть стовпець `price` таблиці `products` на цілі числа і збережіть у `result` перші три значення списком.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = products[\"price\"].astype(int).head(3).tolist()",
+    "hints": [
+      "Тип змінює `astype(int)`.",
+      "Перші значення — `head(3)`.",
+      "Список — `.tolist()`."
+    ],
+    "explanation": "`astype(int)` відкидає дробову частину, а не округляє: так само, як `int()` у Python. Якщо потрібне округлення, спершу викликають `.round()`."
+  },
+  {
+    "id": "pd-str-upper",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: рядки",
+    "title": "Верхній регістр",
+    "statement": "Переведіть назви товарів `name` у верхній регістр і збережіть у `result` перші три значення списком.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = products[\"name\"].str.upper().head(3).tolist()",
+    "hints": [
+      "Строкові методи викликаються через `.str`.",
+      "Верхній регістр: `.str.upper()`.",
+      "Потім `head(3)` і `tolist()`."
+    ],
+    "explanation": "`.str` застосовує метод до всіх рядків стовпця і не падає на пропусках: вони просто залишаться `NaN`."
+  },
+  {
+    "id": "pd-str-len",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: рядки",
+    "title": "Найдовша назва",
+    "statement": "Яка довжина найдовшої назви товару в `products`? Збережіть число в `result`.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = int(products[\"name\"].str.len().max())",
+    "hints": [
+      "Довжини рядків дає `.str.len()`.",
+      "Найбільше значення — `.max()`.",
+      "Приведіть відповідь через `int()`."
+    ],
+    "explanation": "Перевірка довжин допомагає знаходити сміття: надто короткі або довгі значення часто виявляються помилками."
+  },
+  {
+    "id": "pd-outliers-quantile",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: викиди",
+    "title": "Третій квартиль ціни",
+    "statement": "Порахуйте третій квартиль ціни товарів, округліть до цілих і збережіть у `result`.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = round(float(products[\"price\"].quantile(0.75)))",
+    "hints": [
+      "Квантиль рахує `quantile(частка)`.",
+      "Третій квартиль — це частка 0.75.",
+      "Округліть через `round(float(...))`."
+    ],
+    "explanation": "75% товарів коштують не дорожче за це значення. Квартилі не залежать від крайніх значень, тому їм можна довіряти навіть за наявності викидів."
+  },
+  {
+    "id": "pd-outliers-mean-median",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: викиди",
+    "title": "Середнє і медіана",
+    "statement": "Збережіть у `result` кортеж: середня і медіанна ціна товару, обидві округлені до цілих.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "p = products[\"price\"]\nresult = (round(float(p.mean())), round(float(p.median())))",
+    "hints": [
+      "Середнє — `mean()`, медіана — `median()`.",
+      "Значення перетворюйте через `float`, потім `round`.",
+      "Зберіть кортеж із двох значень."
+    ],
+    "explanation": "Середнє помітно більше за медіану: це ознака дорогих товарів у хвості розподілу. Для такого стовпця медіана краще описує типове значення."
+  },
+  {
+    "id": "pd-dt-year-count",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: дати",
+    "title": "Замовлення за рік",
+    "statement": "Скільки замовлень зроблено у 2025 році? Збережіть число в `result`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = int((orders[\"ordered_at\"].dt.year == 2025).sum())",
+    "hints": [
+      "Рік дати — `.dt.year`.",
+      "Порівняння з числом дає маску.",
+      "Сума маски — кількість замовлень."
+    ],
+    "explanation": "Аксесор `.dt` працює лише зі стовпцями типу дата. Якщо дати лежать рядками, спершу потрібен `pd.to_datetime`."
+  },
+  {
+    "id": "pd-dt-last-date",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: дати",
+    "title": "Дата останнього замовлення",
+    "statement": "Знайдіть дату останнього замовлення і збережіть її в `result` рядком формату `РРРР-ММ-ДД`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = orders[\"ordered_at\"].max().strftime(\"%Y-%m-%d\")",
+    "hints": [
+      "Найпізніша дата — `.max()`.",
+      "Результат — одна дата, у неї є метод `strftime`.",
+      "Шаблон: `\"%Y-%m-%d\"`."
+    ],
+    "explanation": "У окремої дати `strftime` викликається напряму, а у стовпця — через аксесор: `.dt.strftime`."
+  },
+  {
+    "id": "pd-ts-max-month",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: часові ряди",
+    "title": "Найкращий місяць за замовленнями",
+    "statement": "Порахуйте всі замовлення за місяцями через `resample(\"MS\")` і збережіть у `result` найбільшу місячну кількість замовлень.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = int(orders.set_index(\"ordered_at\").resample(\"MS\").size().max())",
+    "hints": [
+      "`resample` потребує індексу-дати: `set_index(\"ordered_at\")`.",
+      "`.resample(\"MS\").size()` — замовлень у місяці.",
+      "Максимум — `.max()`."
+    ],
+    "explanation": "`resample` сам створює всі місяці підряд, включно з порожніми, тому ряд виходить безперервним."
+  },
+  {
+    "id": "pd-ts-diff-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: часові ряди",
+    "title": "Різниця з попереднім періодом",
+    "statement": "Дано ряд виручки `s`. Збережіть у `result` різницю останнього значення з попереднім звичайним числом.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\ns = pd.Series([100, 120, 90])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ns = pd.Series([100, 120, 90])\nresult = int(s.diff().iloc[-1])",
+    "hints": [
+      "Різницю з попереднім рахує `diff()`.",
+      "Останнє значення — `.iloc[-1]`.",
+      "Приведіть через `int()`."
+    ],
+    "explanation": "Перше значення `diff` завжди `NaN`: порівнювати його не з чим. Це аналог `x - LAG(x)` у SQL."
+  },
+  {
+    "id": "pd-ts-spend-monthly",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: часові ряди",
+    "title": "Витрати за місяцями",
+    "statement": "Порахуйте витрати `spend` таблиці `marketing_spend` за місяцями і збережіть у `result` найбільшу місячну суму, округлену до цілих.",
+    "datasets": [
+      "marketing_spend"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "monthly = marketing_spend.set_index(\"date\")[\"spend\"].resample(\"MS\").sum()\nresult = round(float(monthly.max()))",
+    "hints": [
+      "Індекс — стовпець `date`.",
+      "Після індексу виберіть стовпець `spend` і `resample(\"MS\").sum()`.",
+      "Максимум округліть."
+    ],
+    "explanation": "`size()` рахує рядки, а `sum()` складає значення вибраного стовпця. Вибір залежить від того, що запитують."
+  },
+  {
+    "id": "pd-feat-markup",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: ознаки",
+    "title": "Ціна з націнкою",
+    "statement": "Додайте до `products` через `assign` стовпець `markup` — ціну, помножену на 1,1. Збережіть у `result` перші три значення `markup` списком, округливши до 2 знаків.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "p = products.assign(markup=products[\"price\"] * 1.1)\nresult = p[\"markup\"].head(3).round(2).tolist()",
+    "hints": [
+      "`assign(ім’я=вираз)` повертає нову таблицю.",
+      "Вираз: `products[\"price\"] * 1.1`.",
+      "Потім `head(3).round(2).tolist()`."
+    ],
+    "explanation": "`assign` не змінює вихідну таблицю, тому його зручно вставляти в ланцюжки викликів."
+  },
+  {
+    "id": "pd-feat-where-label",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: ознаки",
+    "title": "Мітка через np.where",
+    "statement": "Розділіть товари на `\"дорогий\"` (ціна від 5000) і `\"звичайний\"` через `np.where`. Збережіть у `result` словник `{мітка: кількість товарів}`.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "import numpy as np\nimport pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nimport pandas as pd\nlabel = np.where(products[\"price\"] >= 5000, \"дорогий\", \"звичайний\")\nresult = pd.Series(label).value_counts().to_dict()",
+    "hints": [
+      "`np.where(умова, a, b)` вибирає значення для кожного рядка.",
+      "Результат — масив; обгорніть його в `pd.Series(...)`.",
+      "`value_counts().to_dict()`."
+    ],
+    "explanation": "`np.where` — векторний `CASE WHEN` з двома гілками. Для трьох гілок і більше зручніше `np.select`."
+  },
+  {
+    "id": "pd-map-gender",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: ознаки",
+    "title": "Переклад значень через map",
+    "statement": "Замініть значення `gender` через `map` за словником `{\"male\": \"М\", \"female\": \"Ж\"}` і збережіть у `result` словник `{значення: кількість}`.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = users[\"gender\"].map({\"male\": \"М\", \"female\": \"Ж\"}).value_counts().to_dict()",
+    "hints": [
+      "`map` приймає словник відповідностей.",
+      "Значення поза словником стануть пропусками.",
+      "`value_counts().to_dict()`."
+    ],
+    "explanation": "На відміну від `replace`, `map` перетворює на `NaN` усе, чого немає в словнику. Це зручно, коли список значень закритий."
+  },
+  {
+    "id": "pd-cut-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: ознаки",
+    "title": "Дві цінові групи",
+    "statement": "Розбийте ціни товарів через `pd.cut` за межами `[0, 1000, 100000]` з мітками `\"до 1000\"` і `\"вище\"`. Збережіть у `result` словник `{мітка: кількість товарів}`.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\ngroups = pd.cut(products[\"price\"], [0, 1000, 100000], labels=[\"до 1000\", \"вище\"])\nresult = {k: int(v) for k, v in groups.value_counts().items()}",
+    "hints": [
+      "`pd.cut(стовпець, межі, labels=[...])`.",
+      "Права межа входить в інтервал.",
+      "Частоти — `value_counts()`, словник зберіть генератором."
+    ],
+    "explanation": "Міток завжди на одну менше, ніж меж: дві групи задаються трьома числами."
+  },
+  {
+    "id": "pd-group-mean-price",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: групування",
+    "title": "Середня ціна за категоріями",
+    "statement": "Порахуйте середню ціну в кожній категорії товарів, округліть до цілих і збережіть у `result` словник `{категорія: ціна}`.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = products.groupby(\"category\")[\"price\"].mean().round(0).to_dict()",
+    "hints": [
+      "Ключ, стовпець, агрегат: `groupby(\"category\")[\"price\"].mean()`.",
+      "Округлення — `.round(0)`.",
+      "Словник — `.to_dict()`."
+    ],
+    "explanation": "Це базова форма будь-якого групування. У SQL їй відповідає `SELECT category, AVG(price) ... GROUP BY category`."
+  },
+  {
+    "id": "pd-transform-max-orders",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: групування",
+    "title": "Розмір групи в кожному рядку",
+    "statement": "За допомогою `transform(\"size\")` запишіть у кожен рядок `orders` кількість замовлень цього користувача. Збережіть у `result` найбільше значення.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = int(orders.groupby(\"user_id\")[\"id\"].transform(\"size\").max())",
+    "hints": [
+      "`groupby(\"user_id\")[\"id\"]` вибирає групи.",
+      "`transform(\"size\")` поверне стовпець тієї самої довжини, що й таблиця.",
+      "Максимум — `.max()`."
+    ],
+    "explanation": "`transform` не згортає рядки, а розмножує підсумок групи на всі її рядки. Це аналог `COUNT(*) OVER (PARTITION BY user_id)`."
+  },
+  {
+    "id": "pd-transform-above-mean",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: групування",
+    "title": "Дорожче за середнє в категорії",
+    "statement": "Скільки товарів коштують дорожче за середню ціну **своєї** категорії? Збережіть число в `result`.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "avg = products.groupby(\"category\")[\"price\"].transform(\"mean\")\nresult = int((products[\"price\"] > avg).sum())",
+    "hints": [
+      "Середня ціна категорії в кожному рядку — `transform(\"mean\")`.",
+      "Результат тієї самої довжини, тому його можна порівняти з `price`.",
+      "Сума маски — кількість товарів."
+    ],
+    "explanation": "Звичайний `.mean()` дав би одне значення на категорію, і порівняти його зі стовпцем напряму було б не можна."
+  },
+  {
+    "id": "pd-merge-inner-toy",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: з’єднання",
+    "title": "Просте з’єднання",
+    "statement": "З’єднайте таблиці `a` і `b` за стовпцем `user_id` внутрішнім з’єднанням і збережіть результат у `result`.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\na = pd.DataFrame({\"user_id\": [1, 2, 3], \"city\": [\"Київ\", \"Харків\", \"Берлін\"]})\nb = pd.DataFrame({\"user_id\": [1, 2, 4], \"orders\": [5, 2, 7]})\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\na = pd.DataFrame({\"user_id\": [1, 2, 3], \"city\": [\"Київ\", \"Харків\", \"Берлін\"]})\nb = pd.DataFrame({\"user_id\": [1, 2, 4], \"orders\": [5, 2, 7]})\nresult = a.merge(b, on=\"user_id\")",
+    "hints": [
+      "Метод викликається у лівої таблиці: `a.merge(b, ...)`.",
+      "Ключ задає `on=\"user_id\"`.",
+      "За замовчуванням `how=\"inner\"`."
+    ],
+    "explanation": "Залишаються лише користувачі з обох таблиць: 1 і 2. Користувачів 3 і 4 у результаті немає."
+  },
+  {
+    "id": "pd-merge-left-toy",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: з’єднання",
+    "title": "Ліве з’єднання",
+    "statement": "З’єднайте `a` і `b` лівим з’єднанням за `user_id`. Збережіть у `result` число рядків, де в `orders` опинився пропуск.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\na = pd.DataFrame({\"user_id\": [1, 2, 3], \"city\": [\"Київ\", \"Харків\", \"Берлін\"]})\nb = pd.DataFrame({\"user_id\": [1, 2, 4], \"orders\": [5, 2, 7]})\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\na = pd.DataFrame({\"user_id\": [1, 2, 3], \"city\": [\"Київ\", \"Харків\", \"Берлін\"]})\nb = pd.DataFrame({\"user_id\": [1, 2, 4], \"orders\": [5, 2, 7]})\nm = a.merge(b, on=\"user_id\", how=\"left\")\nresult = int(m[\"orders\"].isna().sum())",
+    "hints": [
+      "Ліве з’єднання: `how=\"left\"`.",
+      "Рядки `a` без пари отримають `NaN`.",
+      "Порахуйте пропуски: `isna().sum()`."
+    ],
+    "explanation": "`how=\"left\"` зберігає всі рядки лівої таблиці. Пропуски показують, у кого немає пари: це основа пошуку користувачів без замовлень."
+  },
+  {
+    "id": "pd-concat-rows-toy",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: з’єднання",
+    "title": "Склейка рядків",
+    "statement": "Склейте таблиці `jan` і `feb` одну під одною з новою нумерацією рядків і збережіть у `result`.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\njan = pd.DataFrame({\"day\": [1, 2], \"orders\": [10, 12]})\nfeb = pd.DataFrame({\"day\": [1, 2], \"orders\": [15, 9]})\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\njan = pd.DataFrame({\"day\": [1, 2], \"orders\": [10, 12]})\nfeb = pd.DataFrame({\"day\": [1, 2], \"orders\": [15, 9]})\nresult = pd.concat([jan, feb], ignore_index=True)",
+    "hints": [
+      "Таблиці передають списком: `pd.concat([jan, feb])`.",
+      "Нову нумерацію дає `ignore_index=True`.",
+      "Стовпці збігаються за назвами."
+    ],
+    "explanation": "Без `ignore_index` індекси залишаться старими і повторюватимуться, а це ламає подальший пошук через `loc`."
+  },
+  {
+    "id": "pd-concat-cols-toy",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: з’єднання",
+    "title": "Склейка стовпців",
+    "statement": "Склейте Series `a` і `b` у таблицю з двох стовпців через `pd.concat` з `axis=1` і збережіть у `result`.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\na = pd.Series([1, 2], name=\"a\")\nb = pd.Series([3, 4], name=\"b\")\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\na = pd.Series([1, 2], name=\"a\")\nb = pd.Series([3, 4], name=\"b\")\nresult = pd.concat([a, b], axis=1)",
+    "hints": [
+      "`axis=1` означає «поруч, а не одна під одною».",
+      "Рядки вирівнюються за індексом.",
+      "Назви стовпців беруться з назв Series."
+    ],
+    "explanation": "`concat` за стовпцями зіставляє рядки за індексом, а не за порядком. Мітка без пари дасть `NaN`."
+  },
+  {
+    "id": "pd-pivot-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: форма таблиць",
+    "title": "Проста зведена",
+    "statement": "Побудуйте зведену таблицю кількості замовлень за платформами (`index=\"platform\"`, `values=\"id\"`, `aggfunc=\"count\"`) і збережіть у `result` словник `{платформа: замовлення}`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "pt = orders.pivot_table(index=\"platform\", values=\"id\", aggfunc=\"count\")\nresult = pt[\"id\"].to_dict()",
+    "hints": [
+      "`pivot_table(index=..., values=..., aggfunc=...)`.",
+      "Результат — таблиця зі стовпцем `id`.",
+      "`pt[\"id\"].to_dict()`."
+    ],
+    "explanation": "Без `columns` зведена таблиця робить те саме, що `groupby`. Її сила проявляється, коли з’являється друге вимірювання."
+  },
+  {
+    "id": "pd-melt-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: форма таблиць",
+    "title": "Простий melt",
+    "statement": "Перетворіть широку таблицю `wide` на довгу зі стовпцями `channel`, `month`, `orders` і збережіть у `result`.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\nwide = pd.DataFrame({\"channel\": [\"email\", \"organic\"], \"2025-11\": [150, 510], \"2025-12\": [170, 540]})\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nwide = pd.DataFrame({\"channel\": [\"email\", \"organic\"], \"2025-11\": [150, 510], \"2025-12\": [170, 540]})\nresult = wide.melt(id_vars=\"channel\", var_name=\"month\", value_name=\"orders\")",
+    "hints": [
+      "Стовпець, що залишається на місці, вказують у `id_vars`.",
+      "Назву колишніх стовпців задає `var_name`.",
+      "Назву значень задає `value_name`."
+    ],
+    "explanation": "З таблиці 2×3 виходить 4 рядки: на кожну пару «канал, місяць». Довга форма зручна для групувань і графіків."
+  },
+  {
+    "id": "pd-rolling-toy",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: вікна",
+    "title": "Ковзне середнє",
+    "statement": "Дано ряд `s`. Порахуйте ковзне середнє за 3 значення і збережіть у `result` останнє значення.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\ns = pd.Series([10, 20, 30, 40, 50])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ns = pd.Series([10, 20, 30, 40, 50])\nresult = float(s.rolling(3).mean().iloc[-1])",
+    "hints": [
+      "Вікно задає `rolling(3)`.",
+      "Середнє за вікном — `.mean()`.",
+      "Останнє значення — `.iloc[-1]`."
+    ],
+    "explanation": "Останнє вікно — значення 30, 40 і 50, їх середнє 40. Перші два значення результату дорівнюють `NaN`: вікно ще не заповнене."
+  },
+  {
+    "id": "pd-expanding-toy",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: вікна",
+    "title": "Максимум від початку ряду",
+    "statement": "Для ряду `s` порахуйте максимум від початку ряду через `expanding` і збережіть у `result` список значень.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\ns = pd.Series([3, 5, 4, 8, 6])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ns = pd.Series([3, 5, 4, 8, 6])\nresult = s.expanding().max().tolist()",
+    "hints": [
+      "Вікно від початку ряду — `expanding()`.",
+      "Агрегат — `.max()`.",
+      "Список — `.tolist()`."
+    ],
+    "explanation": "`expanding` — вікно, яке тільки зростає. Так рахують рекорд «на поточний момент»."
+  },
+  {
+    "id": "pd-rank-toy",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: вікна",
+    "title": "Місця в рейтингу",
+    "statement": "Для ряду `s` порахуйте місця за спаданням значень (найбільше — перше місце) і збережіть у `result` список.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\ns = pd.Series([10, 30, 20])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ns = pd.Series([10, 30, 20])\nresult = s.rank(ascending=False).tolist()",
+    "hints": [
+      "Ранг рахує `rank()`.",
+      "За спаданням: `ascending=False`.",
+      "Список — `.tolist()`."
+    ],
+    "explanation": "За замовчуванням рівні значення отримують середнє місце, тому ранги дробові. Параметр `method` змінює це правило."
+  },
+  {
+    "id": "pd-cumsum-toy",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: вікна",
+    "title": "Накопичена сума",
+    "statement": "Для ряду `s` порахуйте накопичену суму і збережіть у `result` список.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\ns = pd.Series([5, 10, 15])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ns = pd.Series([5, 10, 15])\nresult = s.cumsum().tolist()",
+    "hints": [
+      "Накопичення робить `cumsum()`.",
+      "Кожне значення — сума всіх попередніх і поточного.",
+      "Список — `.tolist()`."
+    ],
+    "explanation": "Це аналог `SUM(x) OVER (ORDER BY ...)` у SQL."
+  },
+  {
+    "id": "pd-plot-top-categories",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: графіки",
+    "title": "Дані для топу категорій",
+    "statement": "Для стовпчастого графіка підготуйте дані: збережіть у `result` словник `{категорія: кількість товарів}` для трьох найбільших категорій `products`.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = products[\"category\"].value_counts().head(3).to_dict()",
+    "hints": [
+      "Частоти рахує `value_counts()`.",
+      "Вони вже відсортовані за спаданням: `head(3)`.",
+      "Словник — `.to_dict()`."
+    ],
+    "explanation": "Графік будується з готового агрегату: спершу дані, потім `.plot(kind=\"bar\")`."
+  },
+  {
+    "id": "pd-plot-line-data",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: графіки",
+    "title": "Дані для лінійного графіка",
+    "statement": "Для лінійного графіка порахуйте завершені замовлення за місяцями і збережіть у `result` список значень за останні три місяці даних.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "done = orders[orders[\"status\"] == \"completed\"]\nresult = done.set_index(\"ordered_at\").resample(\"MS\").size().tail(3).tolist()",
+    "hints": [
+      "Спочатку відфільтруйте завершені замовлення.",
+      "Місячний ряд: `set_index(...).resample(\"MS\").size()`.",
+      "`tail(3).tolist()`."
+    ],
+    "explanation": "Лінійному графіку потрібен безперервний ряд, тому `resample` тут краще за звичайне групування: він зберігає порожні місяці."
+  },
+  {
+    "id": "pd-case-buyers",
+    "type": "python",
+    "level": 1,
+    "topic": "Кейс: когорти",
+    "title": "Скільки покупців",
+    "statement": "Скільки користувачів зробили хоча б одне завершене замовлення? Збережіть число в `result`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "done = orders[orders[\"status\"] == \"completed\"]\nresult = int(done[\"user_id\"].nunique())",
+    "hints": [
+      "Відфільтруйте завершені замовлення.",
+      "Покупців — різних `user_id`.",
+      "`nunique()`."
+    ],
+    "explanation": "Це загальний розмір усіх когорт разом: з цим числом можна звірити підсумок розрахунку."
+  },
+  {
+    "id": "pd-case-user-month-pairs",
+    "type": "python",
+    "level": 1,
+    "topic": "Кейс: когорти",
+    "title": "Пари «користувач — місяць»",
+    "statement": "Скільки унікальних пар «користувач — місяць» у завершених замовленнях? Місяць отримайте через `dt.to_period(\"M\")`. Збережіть число в `result`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "done = orders[orders[\"status\"] == \"completed\"]\npairs = done.assign(month=done[\"ordered_at\"].dt.to_period(\"M\"))[[\"user_id\", \"month\"]].drop_duplicates()\nresult = len(pairs)",
+    "hints": [
+      "Місяць: `done[\"ordered_at\"].dt.to_period(\"M\")`, додайте його через `assign`.",
+      "Залиште два стовпці.",
+      "`drop_duplicates()` і `len`."
+    ],
+    "explanation": "Це перший крок когортного аналізу. Без видалення дублів користувач із трьома замовленнями за місяць порахувався б тричі."
+  },
+  {
+    "id": "pd-case-sessions-total",
+    "type": "python",
+    "level": 1,
+    "topic": "Кейс: воронка",
+    "title": "Усього сесій",
+    "statement": "Скільки різних сесій (`session_id`) у таблиці `events`? Збережіть число в `result`.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = int(events[\"session_id\"].nunique())",
+    "hints": [
+      "Стовпець `events[\"session_id\"]`.",
+      "Різні значення — `nunique()`.",
+      "Приведіть через `int()`."
+    ],
+    "explanation": "Воронку рахують за сесіями, а не за подіями: одна сесія може містити багато подій одного типу."
+  },
+  {
+    "id": "pd-case-sessions-purchase",
+    "type": "python",
+    "level": 1,
+    "topic": "Кейс: воронка",
+    "title": "Сесії з покупкою",
+    "statement": "Скільки різних сесій містять подію `purchase`? Збережіть число в `result`.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "p = events[events[\"event_type\"] == \"purchase\"]\nresult = int(p[\"session_id\"].nunique())",
+    "hints": [
+      "Відфільтруйте події `purchase`.",
+      "Порахуйте різні `session_id`.",
+      "`nunique()`."
+    ],
+    "explanation": "Цей крок — нижня точка воронки. Поділивши його на всі сесії, отримаємо конверсію."
+  },
+  {
+    "id": "pd-case-item-revenue",
+    "type": "python",
+    "level": 1,
+    "topic": "Кейс: RFM і ABC",
+    "title": "Виручка всіх позицій",
+    "statement": "Порахуйте виручку за всіма позиціями `order_items` (`quantity × unit_price − discount`), округліть до цілих і збережіть у `result`.",
+    "datasets": [
+      "order_items"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "rev = order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"]\nresult = round(float(rev.sum()))",
+    "hints": [
+      "Стовпці перемножаються поелементно.",
+      "Відніміть `discount`.",
+      "Сума і округлення."
+    ],
+    "explanation": "Ця формула лежить в основі ABC і RFM. Тут рахуються позиції всіх статусів; у кейсах залишають лише завершені замовлення."
+  },
+  {
+    "id": "pd-case-max-frequency",
+    "type": "python",
+    "level": 1,
+    "topic": "Кейс: RFM і ABC",
+    "title": "Найактивніший покупець",
+    "statement": "Скільки завершених замовлень у найактивнішого користувача? Збережіть число в `result`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "done = orders[orders[\"status\"] == \"completed\"]\nresult = int(done.groupby(\"user_id\").size().max())",
+    "hints": [
+      "Відфільтруйте завершені замовлення.",
+      "Замовлення на користувача: `groupby(\"user_id\").size()`.",
+      "Максимум — `.max()`."
+    ],
+    "explanation": "Це частота, літера F у RFM."
+  }
+]

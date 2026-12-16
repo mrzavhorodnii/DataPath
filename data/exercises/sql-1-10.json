@@ -1,0 +1,104 @@
+[
+  {
+    "id": "sql-index-create-basic",
+    "type": "sql",
+    "level": 1,
+    "topic": "Індекси",
+    "title": "Індекс за користувачем",
+    "statement": "Створіть індекс `idx_events_user` за стовпцем `user_id` таблиці `events`. Потім виведіть `indexname` і `indexdef` цього індексу з системного подання `pg_indexes`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "CREATE INDEX idx_events_user ON events (user_id);\n\nSELECT indexname, indexdef FROM pg_indexes WHERE indexname = 'idx_events_user';",
+    "hints": [
+      "`CREATE INDEX ім’я ON таблиця (стовпець)`.",
+      "Назва індексу: `idx_events_user`, таблиця `events`, стовпець `user_id`.",
+      "Перевірка: `SELECT indexname, indexdef FROM pg_indexes WHERE indexname = 'idx_events_user'`."
+    ],
+    "explanation": "Без вказання типу створюється B-tree. Запит до `pg_indexes` показує визначення індексу в нормалізованому вигляді.",
+    "writable": true,
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-index-composite",
+    "type": "sql",
+    "level": 2,
+    "topic": "Індекси",
+    "title": "Складений індекс для звітів за замовленнями користувача",
+    "statement": "Часто потрібні останні замовлення конкретного користувача. Створіть індекс `idx_orders_user_date` за стовпцями `user_id` і `ordered_at` (за спаданням дати) таблиці `orders`. Потім виведіть `indexname` і `indexdef` цього індексу з `pg_indexes`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "CREATE INDEX idx_orders_user_date ON orders (user_id, ordered_at DESC);\n\nSELECT indexname, indexdef FROM pg_indexes WHERE indexname = 'idx_orders_user_date';",
+    "hints": [
+      "Складений індекс перелічує стовпці через кому: `(user_id, ordered_at DESC)`.",
+      "Першим ставте стовпець з умовою рівності (`user_id`), другим — зі сортуванням за датою.",
+      "Перевірте `pg_indexes` за назвою індексу."
+    ],
+    "explanation": "Індекс `(user_id, ordered_at DESC)` віддає замовлення користувача вже відсортованими за спаданням дати — окреме сортування не потрібне.",
+    "writable": true,
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-index-partial",
+    "type": "sql",
+    "level": 3,
+    "topic": "Індекси",
+    "title": "Частковий індекс за завершеними замовленнями",
+    "statement": "Створіть частковий індекс `idx_orders_completed` за `ordered_at` таблиці `orders`, який включає **лише замовлення зі статусом `completed`**. Потім виведіть `indexname` і `indexdef` цього індексу з `pg_indexes`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "CREATE INDEX idx_orders_completed ON orders (ordered_at) WHERE status = 'completed';\n\nSELECT indexname, indexdef FROM pg_indexes WHERE indexname = 'idx_orders_completed';",
+    "hints": [
+      "Частковий індекс — це звичайний `CREATE INDEX … ON … (…)` з умовою `WHERE` наприкінці.",
+      "Умова: `WHERE status = 'completed'`.",
+      "Визначення індексу можна прочитати з `pg_indexes`."
+    ],
+    "explanation": "Частковий індекс менший за повний і прискорює лише запити, в умові яких є те саме обмеження. Для звітів за завершеними замовленнями це саме те, що потрібно.",
+    "writable": true,
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-index-expression",
+    "type": "sql",
+    "level": 3,
+    "topic": "Індекси",
+    "title": "Функціональний індекс за містом",
+    "statement": "Міста в `users` записані по-різному («Київ», «київ », «КИЇВ»). Створіть індекс `idx_users_city_norm` за виразом `lower(trim(city))` таблиці `users`. Потім виведіть `indexname` і `indexdef` цього індексу з `pg_indexes`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "CREATE INDEX idx_users_city_norm ON users (lower(trim(city)));\n\nSELECT indexname, indexdef FROM pg_indexes WHERE indexname = 'idx_users_city_norm';",
+    "hints": [
+      "У дужках індексу можна написати вираз: `ON users (lower(trim(city)))`.",
+      "Індекс використовується лише запитами з тим самим виразом `lower(trim(city))`.",
+      "Перевірте результат через `pg_indexes`."
+    ],
+    "explanation": "Функціональний індекс зберігає значення виразу; запит `WHERE lower(trim(city)) = 'київ'` зможе ним скористатися.",
+    "writable": true,
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-index-size",
+    "type": "sql",
+    "level": 3,
+    "topic": "Індекси",
+    "title": "Розмір складеного індексу",
+    "statement": "Створіть індекс `idx_events_type_ts` за стовпцями `event_type` і `event_ts` таблиці `events`. Потім виведіть одним рядком `index_bigger_than_1mb` — чи правда, що розмір індексу (`pg_relation_size('idx_events_type_ts')`) більший за 1 МБ (1048576 байт).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "CREATE INDEX idx_events_type_ts ON events (event_type, event_ts);\n\nSELECT pg_relation_size('idx_events_type_ts') > 1048576 AS index_bigger_than_1mb;",
+    "hints": [
+      "Спочатку `CREATE INDEX idx_events_type_ts ON events (event_type, event_ts)`.",
+      "Розмір відношення в байтах повертає функція `pg_relation_size('назва')`.",
+      "Порівняйте його з `1048576` і назвіть стовпець `index_bigger_than_1mb`."
+    ],
+    "explanation": "Індекс за двома стовпцями великої таблиці помітно більший за мегабайт: за прискорення читання платять місцем на диску.",
+    "writable": true,
+    "ordered": true,
+    "checkColumnNames": true
+  }
+]

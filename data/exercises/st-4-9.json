@@ -1,0 +1,464 @@
+[
+  {
+    "id": "st-trim-compare",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика",
+    "title": "Середнє, медіана і усічене середнє",
+    "statement": "У `values` є викид. Збережіть у `result` словник `{\"mean\": …, \"median\": …, \"trimmed\": …}`, де `trimmed` — середнє з відсіканням по 10% значень з кожного краю (`stats.trim_mean`). Усі значення округліть до 1 знака.",
+    "datasets": [],
+    "starter": "import numpy as np\nfrom scipy import stats\n\nvalues = [100, 110, 95, 105, 120, 90, 115, 100, 108, 9000]\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nfrom scipy import stats\n\nvalues = [100, 110, 95, 105, 120, 90, 115, 100, 108, 9000]\nresult = {\"mean\": round(float(np.mean(values)), 1), \"median\": round(float(np.median(values)), 1), \"trimmed\": round(float(stats.trim_mean(values, 0.1)), 1)}",
+    "hints": [
+      "Середнє і медіану обчислюють `np.mean` і `np.median`.",
+      "Усічене середнє: `stats.trim_mean(values, 0.1)`.",
+      "Приведіть значення через `float` і округліть."
+    ],
+    "explanation": "Викид 9000 збільшує середнє в рази, але майже не впливає на медіану і усічене середнє. Усічене середнє — компроміс: воно використовує майже всі дані і водночас стійке."
+  },
+  {
+    "id": "st-range-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Розмах",
+    "statement": "Дано список `values`. Порахуйте розмах (максимум мінус мінімум) і збережіть у `result`.",
+    "datasets": [],
+    "starter": "values = [12, 15, 11, 18, 14]\n\n# Ваш код\nresult = ...\n",
+    "solution": "values = [12, 15, 11, 18, 14]\nresult = max(values) - min(values)",
+    "hints": [
+      "Розмах — відстань між крайніми значеннями.",
+      "Функції `max` і `min` працюють зі списком.",
+      "`max(values) - min(values)`."
+    ],
+    "explanation": "Розмах простий, але залежить лише від двох значень, тож один викид повністю його змінює."
+  },
+  {
+    "id": "st-std-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Стандартне відхилення",
+    "statement": "Дано стовпець `s`. Порахуйте вибіркове стандартне відхилення, округліть до 2 знаків і збережіть у `result`.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\ns = pd.Series([12, 15, 11, 18, 14])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ns = pd.Series([12, 15, 11, 18, 14])\nresult = round(float(s.std()), 2)",
+    "hints": [
+      "У Pandas для цього є метод `.std()`.",
+      "За замовчуванням `ddof=1`: це і є вибіркове відхилення.",
+      "`round(float(s.std()), 2)`."
+    ],
+    "explanation": "Стандартне відхилення показує типову відстань значення від середнього в тих самих одиницях, що й самі дані."
+  },
+  {
+    "id": "st-cv-compare",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика",
+    "title": "Що стабільніше",
+    "statement": "Дано денні замовлення двох магазинів `a` і `b`. У них різний масштаб, тому порівняйте їх за коефіцієнтом варіації. Збережіть у `result` словник: `\"a\"` і `\"b\"` — коефіцієнти варіації (2 знаки), `\"stable\"` — назву стабільнішого магазину.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\na = pd.Series([100, 120, 80, 110, 90])\nb = pd.Series([1000, 1050, 950, 1020, 980])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\na = pd.Series([100, 120, 80, 110, 90])\nb = pd.Series([1000, 1050, 950, 1020, 980])\ncv_a = a.std() / a.mean()\ncv_b = b.std() / b.mean()\nresult = {\"a\": round(float(cv_a), 2), \"b\": round(float(cv_b), 2), \"stable\": \"a\" if cv_a < cv_b else \"b\"}",
+    "hints": [
+      "Коефіцієнт варіації — стандартне відхилення, поділене на середнє.",
+      "Чим він менший, тим ряд стабільніший.",
+      "Назву оберіть умовним виразом."
+    ],
+    "explanation": "У великого магазину абсолютний розкид більший, але відносно середнього він стабільніший. Саме тому різні масштаби порівнюють через відношення."
+  },
+  {
+    "id": "st-iqr-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Міжквартильний розмах",
+    "statement": "Дано стовпець `s`. Порахуйте IQR (третій квартиль мінус перший) і збережіть у `result` звичайним числом.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\ns = pd.Series([10, 20, 30, 40, 50, 60, 70, 80, 90])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ns = pd.Series([10, 20, 30, 40, 50, 60, 70, 80, 90])\nq1, q3 = s.quantile([0.25, 0.75])\nresult = float(q3 - q1)",
+    "hints": [
+      "Квартилі повертає `s.quantile([0.25, 0.75])`.",
+      "Результат можна розпакувати у дві змінні.",
+      "`float(q3 - q1)`."
+    ],
+    "explanation": "В IQR потрапляє середня половина даних, тому він не реагує на крайні значення."
+  },
+  {
+    "id": "st-fence-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Межа верхнього вуса",
+    "statement": "Дано `q1 = 100` і `q3 = 300`. Порахуйте межу, вище за яку значення вважаються викидами (`Q3 + 1.5 · IQR`), і збережіть у `result`.",
+    "datasets": [],
+    "starter": "q1 = 100\nq3 = 300\n\n# Ваш код\nresult = ...\n",
+    "solution": "q1 = 100\nq3 = 300\nresult = q3 + 1.5 * (q3 - q1)",
+    "hints": [
+      "IQR — це `q3 - q1`.",
+      "Межа віддалена від `q3` на півтора IQR.",
+      "`q3 + 1.5 * (q3 - q1)`."
+    ],
+    "explanation": "IQR дорівнює 200, отже межа 300 + 300 = 600. Значення вище за неї діаграма «коробка з вусами» показує окремими точками."
+  },
+  {
+    "id": "st-norm-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Ймовірність нижче порогу",
+    "statement": "Величина розподілена нормально із середнім 100 і стандартним відхиленням 15. Яка ймовірність отримати значення менше за 115? Округліть до 3 знаків і збережіть у `result`.",
+    "datasets": [],
+    "starter": "import numpy as np\nfrom scipy import stats\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nfrom scipy import stats\nresult = round(float(stats.norm.cdf(115, 100, 15)), 3)",
+    "hints": [
+      "Ймовірність «менше x» дає функція розподілу `cdf`.",
+      "Аргументи: `stats.norm.cdf(x, середнє, відхилення)`.",
+      "Округліть до 3 знаків."
+    ],
+    "explanation": "115 — рівно одне стандартне відхилення вище за середнє, тому відповідь близька до 0,841."
+  },
+  {
+    "id": "st-binom-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Скільки конверсій чекати",
+    "statement": "На сторінку прийшли 1000 відвідувачів, конверсія 3%. Скільки конверсій очікується в середньому? Використайте `stats.binom.mean` і збережіть у `result` звичайне число.",
+    "datasets": [],
+    "starter": "import numpy as np\nfrom scipy import stats\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nfrom scipy import stats\nresult = float(stats.binom.mean(1000, 0.03))",
+    "hints": [
+      "Біноміальний розподіл задають `n` і `p`.",
+      "Середнє біноміального дорівнює `n * p`.",
+      "`float(stats.binom.mean(1000, 0.03))`."
+    ],
+    "explanation": "Функція підтверджує формулу `n × p`. Реальна кількість конверсій коливатиметься навколо цього значення."
+  },
+  {
+    "id": "st-sample-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Випадкова вибірка",
+    "statement": "Візьміть зі стовпця `s` випадкову вибірку з 3 значень з `random_state=1` і збережіть у `result` її середнє звичайним числом, округливши до 1 знака.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\ns = pd.Series([10, 20, 30, 40, 50, 60, 70, 80])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ns = pd.Series([10, 20, 30, 40, 50, 60, 70, 80])\nresult = round(float(s.sample(3, random_state=1).mean()), 1)",
+    "hints": [
+      "Вибірку робить `s.sample(розмір, random_state=...)`.",
+      "Фіксований `random_state` робить результат відтворюваним.",
+      "Потім `.mean()` і округлення."
+    ],
+    "explanation": "Інший `random_state` дасть інше середнє: це і є випадкова помилка вибірки."
+  },
+  {
+    "id": "st-strata-sizes",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика",
+    "title": "Розміри страт",
+    "statement": "Ви хочете опитати 1000 користувачів так, щоб частки пристроїв (`device`) збігалися з частками в `users`. Збережіть у `result` словник `{пристрій: розмір вибірки}`, округливши розміри до цілих.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "shares = users[\"device\"].value_counts(normalize=True)\nresult = {k: round(v * 1000) for k, v in shares.items()}",
+    "hints": [
+      "Частки дає `value_counts(normalize=True)`.",
+      "Розмір страти — частка, помножена на 1000.",
+      "Зберіть словник генератором за `.items()`."
+    ],
+    "explanation": "Стратифікація гарантує, що малі групи потраплять у вибірку в потрібній частці, а випадкові перекоси не спотворять результат."
+  },
+  {
+    "id": "st-se-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Стандартна похибка за формулою",
+    "statement": "Стандартне відхилення чека `sd = 1500`, у вибірці `n = 100` замовлень. Порахуйте стандартну похибку середнього і збережіть у `result`.",
+    "datasets": [],
+    "starter": "sd = 1500\nn = 100\n\n# Ваш код\nresult = ...\n",
+    "solution": "sd = 1500\nn = 100\nresult = sd / n ** 0.5",
+    "hints": [
+      "Формула: відхилення, поділене на корінь із розміру вибірки.",
+      "Корінь — це степінь 0.5.",
+      "`sd / n ** 0.5`."
+    ],
+    "explanation": "Щоб удвічі зменшити похибку, вибірку треба збільшити вчетверо, а не вдвічі: залежність іде через корінь."
+  },
+  {
+    "id": "st-ci-z",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Інтервал за формулою",
+    "statement": "Середнє `m = 1000`, стандартна похибка `se = 50`. Збережіть у `result` список із двох меж 95% інтервалу (множник 1,96).",
+    "datasets": [],
+    "starter": "m = 1000\nse = 50\n\n# Ваш код\nresult = ...\n",
+    "solution": "m = 1000\nse = 50\nresult = [m - 1.96 * se, m + 1.96 * se]",
+    "hints": [
+      "Інтервал будується навколо середнього.",
+      "Ширина в кожен бік — `1.96 * se`.",
+      "Складіть список із двох чисел."
+    ],
+    "explanation": "1,96 — значення нормального розподілу: у межах від −1,96 до 1,96 лежить 95% ймовірності."
+  },
+  {
+    "id": "st-ci-crit",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Звідки 1,96",
+    "statement": "За допомогою `stats.norm.ppf` знайдіть критичне значення для двостороннього 95% інтервалу, округліть до 2 знаків і збережіть у `result`.",
+    "datasets": [],
+    "starter": "import numpy as np\nfrom scipy import stats\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nfrom scipy import stats\nresult = round(float(stats.norm.ppf(0.975)), 2)",
+    "hints": [
+      "На обидва хвости залишається 5%, на кожен по 2,5%.",
+      "Потрібен квантиль 0,975.",
+      "`stats.norm.ppf(0.975)`."
+    ],
+    "explanation": "`ppf` — обернена функція до `cdf`: за ймовірністю повертає значення."
+  },
+  {
+    "id": "st-z-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "z-оцінка",
+    "statement": "Спостережувана різниця `diff = 0.012`, стандартна похибка `se = 0.005`. Порахуйте z-статистику і збережіть у `result`, округливши до 1 знака.",
+    "datasets": [],
+    "starter": "diff = 0.012\nse = 0.005\n\n# Ваш код\nresult = ...\n",
+    "solution": "diff = 0.012\nse = 0.005\nresult = round(diff / se, 1)",
+    "hints": [
+      "z показує, скільки стандартних похибок становить різниця.",
+      "Поділіть різницю на похибку.",
+      "`round(diff / se, 1)`."
+    ],
+    "explanation": "Значення 2,4 більше за 1,96, тож таку різницю рідко можна пояснити випадковістю."
+  },
+  {
+    "id": "st-p-from-z",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "p-value за z",
+    "statement": "Для `z = 2.27` порахуйте двосторонній p-value, округліть до 4 знаків і збережіть у `result`.",
+    "datasets": [],
+    "starter": "import numpy as np\nfrom scipy import stats\n\nz = 2.27\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nfrom scipy import stats\n\nz = 2.27\nresult = round(float(2 * stats.norm.sf(z)), 4)",
+    "hints": [
+      "`stats.norm.sf(z)` — імовірність опинитися вище за `z`.",
+      "Двосторонній тест враховує обидва хвости, тому множимо на 2.",
+      "`2 * stats.norm.sf(z)`."
+    ],
+    "explanation": "p-value — імовірність отримати таке саме або сильніше відхилення, якщо насправді ефекту немає."
+  },
+  {
+    "id": "st-false-expected",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Скільки хибних знахідок чекати",
+    "statement": "Ви перевіряєте 20 метрик за рівня значущості `alpha = 0.05`, і справжніх ефектів немає. Скільки хибних спрацьовувань очікується? Збережіть число в `result`, округливши до 1 знака.",
+    "datasets": [],
+    "starter": "k = 20\nalpha = 0.05\n\n# Ваш код\nresult = ...\n",
+    "solution": "k = 20\nalpha = 0.05\nresult = round(k * alpha, 1)",
+    "hints": [
+      "Кожна перевірка помиляється з імовірністю `alpha`.",
+      "Очікувана кількість — кількість перевірок, помножена на цю імовірність.",
+      "`round(k * alpha, 1)`."
+    ],
+    "explanation": "У середньому одна з двадцяти метрик «пофарбується» сама по собі. Це помилка I роду."
+  },
+  {
+    "id": "st-beta-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Потужність і помилка II роду",
+    "statement": "Потужність тесту `power = 0.8`. Збережіть у `result` ймовірність помилки II роду, округливши до 2 знаків.",
+    "datasets": [],
+    "starter": "power = 0.8\n\n# Ваш код\nresult = ...\n",
+    "solution": "power = 0.8\nresult = round(1 - power, 2)",
+    "hints": [
+      "Потужність — імовірність помітити справжній ефект.",
+      "Помилка II роду — імовірність його пропустити.",
+      "`1 - power`."
+    ],
+    "explanation": "За потужності 80% кожен п’ятий справжній ефект залишиться непоміченим."
+  },
+  {
+    "id": "st-ttest-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "t-тест Велча",
+    "statement": "Дано дві групи `a` і `b`. Виконайте t-тест Велча і збережіть у `result` p-value, округлене до 3 знаків.",
+    "datasets": [],
+    "starter": "import numpy as np\nfrom scipy import stats\n\na = [12, 15, 11, 14, 13, 12]\nb = [14, 17, 15, 16, 18, 15]\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nfrom scipy import stats\n\na = [12, 15, 11, 14, 13, 12]\nb = [14, 17, 15, 16, 18, 15]\nresult = round(float(stats.ttest_ind(a, b, equal_var=False).pvalue), 3)",
+    "hints": [
+      "Функція — `stats.ttest_ind(a, b)`.",
+      "Тест Велча задається параметром `equal_var=False`.",
+      "p-value міститься в `.pvalue`."
+    ],
+    "explanation": "Тест Велча не вимагає рівності дисперсій, тому його використовують за замовчуванням."
+  },
+  {
+    "id": "st-chi2-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Хі-квадрат за таблицею",
+    "statement": "Дано таблицю 2×2 `table`: рядки — групи, стовпці — конверсії та їх відсутність. Виконайте тест `stats.chi2_contingency` без поправки і збережіть у `result` p-value, округлене до 4 знаків.",
+    "datasets": [],
+    "starter": "import numpy as np\nfrom scipy import stats\n\ntable = [[90, 910], [120, 880]]\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nfrom scipy import stats\n\ntable = [[90, 910], [120, 880]]\nresult = round(float(stats.chi2_contingency(table, correction=False)[1]), 4)",
+    "hints": [
+      "Функція приймає таблицю частот.",
+      "Поправку вимикає `correction=False`.",
+      "p-value — другий елемент результату: індекс `[1]`."
+    ],
+    "explanation": "Для двох часток цей тест еквівалентний двостороннього z-тесту."
+  },
+  {
+    "id": "st-mde-target",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Конверсія, яку хочемо зловити",
+    "statement": "Базова конверсія `base = 0.05`, мінімальний цікавий відносний приріст `mde = 0.1`. Збережіть у `result` цільову конверсію, округливши до 4 знаків.",
+    "datasets": [],
+    "starter": "base = 0.05\nmde = 0.1\n\n# Ваш код\nresult = ...\n",
+    "solution": "base = 0.05\nmde = 0.1\nresult = round(base * (1 + mde), 4)",
+    "hints": [
+      "Відносний приріст множить базове значення.",
+      "Зростання на 10% — множення на 1,1.",
+      "`round(base * (1 + mde), 4)`."
+    ],
+    "explanation": "Різниця між 10% відносних і 10 відсотковими пунктами величезна. У дизайні тесту завжди уточнюють, що саме мають на увазі."
+  },
+  {
+    "id": "st-days-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Скільки днів триває тест",
+    "statement": "Потрібно `n = 15000` користувачів у **кожній** з двох груп, щодня приходить `daily = 2000` користувачів. Скільки повних днів знадобиться? Збережіть ціле число в `result`.",
+    "datasets": [],
+    "starter": "import numpy as np\n\nn = 15000\ndaily = 2000\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\nn = 15000\ndaily = 2000\nresult = int(np.ceil(2 * n / daily))",
+    "hints": [
+      "Усього потрібно `2 * n` користувачів.",
+      "Поділіть на потік за день.",
+      "Дні округлюються вгору: `np.ceil`."
+    ],
+    "explanation": "Навіть за такого короткого строку тести зазвичай ведуть цілими тижнями, щоб врахувати відмінності між днями тижня."
+  },
+  {
+    "id": "st-lift-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Абсолютний і відносний приріст",
+    "statement": "Конверсії груп: `a = 0.10`, `b = 0.12`. Збережіть у `result` кортеж: приріст у відсоткових пунктах і відносний приріст у відсотках. Обидва округліть до 1 знака.",
+    "datasets": [],
+    "starter": "a = 0.10\nb = 0.12\n\n# Ваш код\nresult = ...\n",
+    "solution": "a = 0.10\nb = 0.12\nresult = (round((b - a) * 100, 1), round((b / a - 1) * 100, 1))",
+    "hints": [
+      "Абсолютний приріст — різниця, помножена на 100.",
+      "Відносний — відношення мінус 1, помножене на 100.",
+      "Складіть кортеж."
+    ],
+    "explanation": "Та сама зміна звучить і як «2 п. п.», і як «20%». У звіті важливо вказувати, що саме мається на увазі."
+  },
+  {
+    "id": "st-srm-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Перевірка розбиття",
+    "statement": "У групах `a = 5100` і `b = 4900` користувачів за очікуваного розбиття 50/50. Виконайте `stats.chisquare` і збережіть у `result` p-value, округлене до 4 знаків.",
+    "datasets": [],
+    "starter": "import numpy as np\nfrom scipy import stats\n\na = 5100\nb = 4900\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nfrom scipy import stats\n\na = 5100\nb = 4900\nresult = round(float(stats.chisquare([a, b])[1]), 4)",
+    "hints": [
+      "За замовчуванням очікуються рівні групи.",
+      "Функція приймає список спостережуваних частот.",
+      "p-value — елемент з індексом `[1]`."
+    ],
+    "explanation": "Тут p-value близько 0,046: такий перекіс підозрілий. Зазвичай поріг SRM суворіший, наприклад 0,01, бо перевірку виконують часто."
+  },
+  {
+    "id": "st-bonf-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Поправка Бонферроні",
+    "statement": "Ви перевіряєте `k = 10` гіпотез за `alpha = 0.05`. Збережіть у `result` поріг значущості з поправкою Бонферроні.",
+    "datasets": [],
+    "starter": "alpha = 0.05\nk = 10\n\n# Ваш код\nresult = ...\n",
+    "solution": "alpha = 0.05\nk = 10\nresult = alpha / k",
+    "hints": [
+      "Поправка ділить загальний поріг між перевірками.",
+      "Поділіть `alpha` на кількість гіпотез.",
+      "`alpha / k`."
+    ],
+    "explanation": "Поправка сувора: вона знижує ризик хибних знахідок, але й потужність кожного тесту теж падає."
+  },
+  {
+    "id": "st-simpson-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Зважена конверсія",
+    "statement": "У сегменті 1 — 100 користувачів і 30 конверсій, у сегменті 2 — 400 користувачів і 20 конверсій. Порахуйте загальну конверсію у відсотках і збережіть у `result`.",
+    "datasets": [],
+    "starter": "n1, c1 = 100, 30\nn2, c2 = 400, 20\n\n# Ваш код\nresult = ...\n",
+    "solution": "n1, c1 = 100, 30\nn2, c2 = 400, 20\nresult = (c1 + c2) / (n1 + n2) * 100",
+    "hints": [
+      "Загальна конверсія — усі конверсії на всіх користувачів.",
+      "Середнє двох часток тут хибне: сегменти різного розміру.",
+      "`(c1 + c2) / (n1 + n2) * 100`."
+    ],
+    "explanation": "Просте середнє дало б 17,5%, а правильна відповідь 10%. Така різниця і породжує парадокс Сімпсона."
+  },
+  {
+    "id": "sql-ab-users",
+    "type": "sql",
+    "level": 1,
+    "topic": "A/B на SQL",
+    "title": "Розмір груп",
+    "statement": "Для експерименту `checkout_redesign` порахуйте користувачів у кожній групі. Стовпці: `group_name`, `users`. Відсортуйте за `group_name`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT group_name, count(*) AS users\nFROM ab_test_results\nWHERE experiment = 'checkout_redesign'\nGROUP BY group_name\nORDER BY group_name;",
+    "hints": [
+      "Відфільтруйте експеримент через `WHERE`.",
+      "Групування за `group_name`.",
+      "`count(*)` рахує користувачів."
+    ],
+    "explanation": "Спершу завжди дивляться на розміри груп: сильний перекіс означає, що результат не можна інтерпретувати.",
+    "ordered": true
+  },
+  {
+    "id": "st-corr-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Коефіцієнт Пірсона",
+    "statement": "Дано списки `x` і `y`. Порахуйте коефіцієнт кореляції Пірсона, округліть до 3 знаків і збережіть у `result`.",
+    "datasets": [],
+    "starter": "import numpy as np\nfrom scipy import stats\n\nx = [1, 2, 3, 4, 5]\ny = [2, 4, 5, 8, 9]\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nfrom scipy import stats\n\nx = [1, 2, 3, 4, 5]\ny = [2, 4, 5, 8, 9]\nresult = round(float(stats.pearsonr(x, y)[0]), 3)",
+    "hints": [
+      "Функція — `stats.pearsonr(x, y)`.",
+      "Коефіцієнт — перший елемент результату.",
+      "Округліть до 3 знаків."
+    ],
+    "explanation": "Значення близьке до 1: зв’язок сильний і прямий. Про причини воно нічого не каже."
+  }
+]

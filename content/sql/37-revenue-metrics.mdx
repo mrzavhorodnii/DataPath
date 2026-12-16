@@ -1,0 +1,300 @@
+---
+title: "ARPU, LTV, churn, MRR і динаміка до минулого року"
+section: "1.8 Аналітичні патерни"
+order: 37
+minutes: 70
+level: 3
+summary: "Як рахувати виручку на користувача і на платника, простий LTV за когортою, відтік і MRR підписок, а також динаміку YoY — з урахуванням пасток знаменника."
+prerequisites:
+  - sql/funnels
+---
+
+## Навіщо це аналітику
+
+Керівництво питає три речі про гроші: «скільки приносить один користувач», «скільки ми отримаємо від клієнта за весь час» і «скільки клієнтів ми втрачаємо». Відповіді — ARPU, LTV і churn. А «наскільки ми зросли» — це динаміка до минулого періоду. Усі чотири метрики рахуються на SQL за знайомими нам таблицями, але в кожної є свій «підводний камінь» — знаменник.
+
+<Intuition>
+
+Метрики на користувача — це ділення «грошей» на «людей». Результат цілком залежить від того, **яких** людей ви поставили у знаменник: усіх зареєстрованих, активних за місяць чи лише тих, хто заплатив. Цифри відрізнятимуться в рази, і всі три — правильні, якщо ви чесно назвали знаменник.
+
+</Intuition>
+
+## ARPU і ARPPU
+
+- **ARPU** (average revenue per user) — виручка, поділена на всіх **активних** користувачів періоду.
+- **ARPPU** (average revenue per paying user) — виручка, поділена лише на **тих, хто заплатив**.
+
+Для місячних розрахунків активних беремо з подій (`events`, вони є з липня 2025):
+
+<SqlSandbox
+  code={`WITH revenue AS (
+  SELECT date_trunc('month', o.ordered_at)::date AS month,
+         sum(i.quantity * i.unit_price - i.discount) AS revenue,
+         count(DISTINCT o.user_id)                   AS buyers
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY 1
+),
+active AS (
+  SELECT date_trunc('month', event_ts)::date AS month,
+         count(DISTINCT user_id)             AS mau
+  FROM events
+  GROUP BY 1
+)
+SELECT r.month,
+       round(r.revenue)             AS revenue,
+       a.mau,
+       r.buyers,
+       round(r.revenue / a.mau)     AS arpu,
+       round(r.revenue / r.buyers)  AS arppu,
+       round(100.0 * r.buyers / a.mau, 1) AS payer_share_pct
+FROM revenue r
+JOIN active a USING (month)
+ORDER BY r.month;`}
+/>
+
+`payer_share_pct` — частка платників серед активних. ARPU завжди менший за ARPPU: у знаменнику більше людей. Зростання ARPU можна отримати двома способами: платники стали платити більше (зріс ARPPU) або платників стало більше (зросла частка). Це різні причини, і для рішень їх треба розділяти.
+
+<Mistake title="знаменник без підпису">
+
+«ARPU зріс на 20%» без уточнення, кого рахували: усіх зареєстрованих, активних за місяць чи платників, — безглузда фраза. Метрику завжди підписують: «виручка / MAU» або «виручка / платники». Одну й ту саму цифру у звітах не перевизначайте.
+
+</Mistake>
+
+## LTV за когортою
+
+**LTV** (<Glossary term="ltv">lifetime value</Glossary>) — скільки грошей принесе користувач за час життя. Точний LTV відомий лише тоді, коли життя завершилося, тому на практиці рахують **LTV за фіксований строк** (30, 90, 180 днів) для когорти: сумарна виручка когорти за цей строк, поділена на розмір когорти.
+
+<SqlSandbox
+  code={`WITH cohort AS (
+  SELECT id AS user_id, registered_at,
+         date_trunc('month', registered_at)::date AS cohort
+  FROM users
+  WHERE registered_at >= '2024-01-01' AND registered_at < '2024-04-01'
+),
+revenue_90 AS (
+  SELECT c.cohort,
+         sum(i.quantity * i.unit_price - i.discount) AS revenue
+  FROM cohort c
+  JOIN orders o
+    ON o.user_id = c.user_id
+   AND o.status = 'completed'
+   AND o.ordered_at <  c.registered_at + interval '90 days'
+  JOIN order_items i ON i.order_id = o.id
+  GROUP BY c.cohort
+)
+SELECT c.cohort,
+       count(*)                       AS users,
+       round(r.revenue)               AS revenue_90d,
+       round(r.revenue / count(*))    AS ltv_90d
+FROM cohort c
+JOIN revenue_90 r USING (cohort)
+GROUP BY c.cohort, r.revenue
+ORDER BY c.cohort;`}
+/>
+
+Важлива властивість: 90 днів відраховуються від дати реєстрації **кожного** користувача, тому всі користувачі спостерігаються однаково довго, а когорти порівнянні між собою. Знаменник — **усі** користувачі когорти, включно з тими, хто жодного разу не купував: інакше ви отримаєте не LTV, а ARPPU.
+
+## Відтік (churn) підписок і MRR
+
+У таблиці `subscriptions` у підписки є дата початку, дата завершення (`ended_at`, у активних — `NULL`) і щомісячний платіж `mrr` (<Glossary term="mrr">monthly recurring revenue</Glossary>). Для помісячного звіту потрібні календар місяців і три числа: скільки підписок **було** на початок місяця, скільки **завершилося** і скільки **почалося**:
+
+<SqlSandbox
+  code={`WITH months AS (
+  SELECT generate_series(date '2025-07-01', date '2025-12-01', interval '1 month')::date AS month
+)
+SELECT m.month,
+       count(*) FILTER (WHERE s.started_at < m.month
+                          AND (s.ended_at IS NULL OR s.ended_at >= m.month)) AS active_at_start,
+       count(*) FILTER (WHERE s.ended_at >= m.month
+                          AND s.ended_at <  m.month + interval '1 month')    AS churned,
+       count(*) FILTER (WHERE s.started_at >= m.month
+                          AND s.started_at < m.month + interval '1 month')   AS new_subs
+FROM months m
+CROSS JOIN subscriptions s
+GROUP BY m.month
+ORDER BY m.month;`}
+/>
+
+Перевірте себе арифметикою: підписок на початок наступного місяця має бути «було + нових − відтік» (наприклад, 320 + 36 − 25 = 331). Збіг — ознака, що межі місяців задано без дір і перетинів. Тепер відтік у відсотках і MRR на кінець місяця:
+
+<SqlSandbox
+  code={`WITH months AS (
+  SELECT generate_series(date '2025-07-01', date '2025-12-01', interval '1 month')::date AS month
+),
+stats AS (
+  SELECT m.month,
+         count(*) FILTER (WHERE s.started_at < m.month
+                            AND (s.ended_at IS NULL OR s.ended_at >= m.month)) AS active_at_start,
+         count(*) FILTER (WHERE s.ended_at >= m.month
+                            AND s.ended_at < m.month + interval '1 month')     AS churned,
+         sum(s.mrr) FILTER (WHERE s.started_at < m.month + interval '1 month'
+                              AND (s.ended_at IS NULL OR s.ended_at >= m.month + interval '1 month')) AS mrr_end
+  FROM months m
+  CROSS JOIN subscriptions s
+  GROUP BY m.month
+)
+SELECT month,
+       active_at_start,
+       churned,
+       round(100.0 * churned / active_at_start, 1) AS churn_pct,
+       round(mrr_end)                              AS mrr_end
+FROM stats
+ORDER BY month;`}
+/>
+
+Місячний відтік тримається на рівні 6–8% від бази на початок місяця, а MRR зростає: нові підписки перекривають втрати.
+
+## LTV підписки з відтоку
+
+Якщо клієнти йдуть із постійною ймовірністю `c` на місяць, то в середньому вони живуть `1 / c` місяців. Тоді **LTV підписки ≈ середній MRR на підписку / churn**:
+
+<SqlSandbox
+  code={`WITH months AS (
+  SELECT generate_series(date '2025-07-01', date '2025-12-01', interval '1 month')::date AS month
+),
+churn AS (
+  SELECT sum(c.churned)::numeric / sum(c.active_at_start) AS monthly_churn
+  FROM (
+    SELECT m.month,
+           count(*) FILTER (WHERE s.started_at < m.month
+                              AND (s.ended_at IS NULL OR s.ended_at >= m.month)) AS active_at_start,
+           count(*) FILTER (WHERE s.ended_at >= m.month
+                              AND s.ended_at < m.month + interval '1 month')     AS churned
+    FROM months m
+    CROSS JOIN subscriptions s
+    GROUP BY m.month
+  ) c
+)
+SELECT round(100 * monthly_churn, 2)                    AS monthly_churn_pct,
+       round(1 / monthly_churn, 1)                      AS avg_lifetime_months,
+       round((SELECT avg(mrr) FROM subscriptions) / monthly_churn) AS ltv
+FROM churn;`}
+/>
+
+Це груба оцінка: вона припускає незмінний відтік і однакових клієнтів. Для рішень про витрати на залучення її використовують разом із CAC: відношення LTV/CAC вище за 3 вважається здоровим.
+
+## Динаміка до минулого року
+
+Порівняння з тим самим місяцем рік тому (**YoY**) прибирає сезонність. На відміну від MoM (`LAG` із кроком 1), тут крок — 12 місяців:
+
+<SqlSandbox
+  code={`WITH monthly AS (
+  SELECT date_trunc('month', o.ordered_at)::date AS month,
+         sum(i.quantity * i.unit_price - i.discount) AS revenue
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY 1
+)
+SELECT month,
+       round(revenue)                                                    AS revenue,
+       round(lag(revenue, 12) OVER (ORDER BY month))                     AS same_month_last_year,
+       round(100.0 * (revenue / lag(revenue, 12) OVER (ORDER BY month) - 1), 1) AS yoy_pct
+FROM monthly
+ORDER BY month DESC
+LIMIT 4;`}
+/>
+
+`lag(…, 12)` коректний, лише якщо в ряду **немає пропущених місяців** (у нас ряд безперервний із січня 2024 року). Якщо місяці можуть зникати, з’єднуйте ряд із самим собою за `month - interval '1 year'`.
+
+<Tip title="YoY для неповного місяця">
+
+Не можна порівнювати неповний поточний місяць із повним минулорічним: отримаєте хибне «падіння». Порівнюйте однакові відрізки (наприклад, 1–15 число обох місяців) або відкидайте незавершений період.
+
+</Tip>
+
+<RealWork>
+
+ARPU, LTV, churn і MRR — стандартний набір бізнесу з підписками. На співбесідах і в роботі перевіряють не формулу, а розуміння знаменника, періоду спостереження і припущень: «LTV за 90 днів чи пожиттєвий?», «відтік за людьми чи за грошима?», «когорту рахуємо від реєстрації чи від першої покупки?». Випишіть визначення в документацію метрик до того, як почнете рахувати.
+
+</RealWork>
+
+<Interview>
+
+«Як порахувати churn rate за місяць?» — кількість користувачів (підписок), втрачених за місяць, поділена на кількість активних **на початок** місяця. Обов’язково уточніть: що вважається відходом (скасування, завершення, неактивність 30 днів), чи враховувати тих, хто прийшов і пішов у тому самому місяці, і рахуємо за людьми чи за MRR.
+
+</Interview>
+
+## Практика
+
+<SqlExercise id="sql-rev-arpu-q4" />
+
+<SqlExercise id="sql-rev-mrr-by-plan" />
+
+<SqlExercise id="sql-rev-ltv-cohort" />
+
+<SqlExercise id="sql-rev-sub-churn" />
+
+<SqlExercise id="sql-rev-yoy" />
+
+## Перевірте себе
+
+<Quiz
+  id="revenue-metrics"
+  questions={[
+    {
+      question: "Чим ARPPU відрізняється від ARPU?",
+      options: [
+        "ARPPU ділиться на платників, ARPU — на всіх активних",
+        "ARPPU рахують на всіх активних користувачів, ARPU — лише на платників",
+        "Це одне й те саме",
+        "ARPPU включає лише підписки",
+      ],
+      answer: 0,
+      explanation: "У ARPPU знаменник — лише платники, тому він завжди не менший за ARPU.",
+    },
+    {
+      question: "Чому під час розрахунку LTV когорти у знаменнику мають бути всі користувачі, а не лише ті, хто купував?",
+      options: [
+        "Так простіше написати запит",
+        "Це вимога PostgreSQL",
+        "Тому що ті, хто не купував, теж приносять виручку через рекламу і рефералів",
+        "Інакше вийде ARPPU, а не LTV: ті, хто не купував, теж частина когорти",
+      ],
+      answer: 3,
+      explanation: "LTV описує середню цінність користувача когорти, включно з нульовою цінністю тих, хто не заплатив.",
+    },
+    {
+      question: "Як порахувати місячний churn rate підписок?",
+      options: [
+        "Усього відтоку / усіх підписок за весь час",
+        "Відтік за місяць / активні на початок місяця",
+        "Нові підписки / відтік",
+        "Відтік за місяць / нові за місяць",
+      ],
+      answer: 1,
+      explanation: "Знаменник — база на початок періоду: це та група, з якої могли піти.",
+    },
+    {
+      question: "Що потрібно перевірити перед використанням `lag(revenue, 12)` для YoY?",
+      options: [
+        "Що в даних є NULL",
+        "Що виручка додатна",
+        "Що стоїть `PARTITION BY`",
+        "Що ряд місяців безперервний: немає пропущених місяців",
+      ],
+      answer: 3,
+      explanation: "`lag(…, 12)` зміщує на 12 рядків, а не на рік. За пропусків рядок «12 назад» виявиться не тим місяцем.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="revenue-metrics-cards"
+  cards={[
+    { front: "ARPU і ARPPU", back: "Виручка / активні користувачі і виручка / платники." },
+    { front: "LTV когорти за N днів", back: "Сумарна виручка когорти за N днів від реєстрації кожного користувача / розмір когорти (усі користувачі)." },
+    { front: "Churn rate місяця", back: "Відтік за місяць / активні на початок місяця." },
+    { front: "Оцінка LTV підписки", back: "Середній MRR на підписку / місячний churn (груба оцінка за постійного відтоку)." },
+  ]}
+/>
+
+## Підсумки
+
+- ARPU і ARPPU відрізняються знаменником: активні або платники; завжди підписуйте, що рахували.
+- LTV когорти рахують за фіксованим строком від реєстрації кожного користувача і ділять на всіх користувачів когорти.
+- Churn = відтік за період / активні на початок періоду; звіт будують за календарем місяців із перевіркою балансу «було + прийшло − пішло».
+- LTV підписки грубо оцінюють як MRR / churn і доповнюють відношенням до CAC.
+- YoY через `lag(…, 12)` коректний лише за безперервного ряду місяців; неповні періоди порівнювати не можна.

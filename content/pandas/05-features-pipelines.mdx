@@ -1,0 +1,315 @@
+---
+title: "Нові ознаки та чисті пайплайни: assign, np.select, cut і pipe"
+section: "3.2 Групування, ознаки та пайплайни"
+order: 5
+minutes: 55
+level: 2
+summary: "Як рахувати нові стовпці без циклів і мутацій: assign, np.where/np.select, pd.cut і pd.qcut, map за словником, method chaining з .pipe() і чому apply(axis=1) — крайній захід."
+prerequisites:
+  - pandas/groupby-agg
+related:
+  - sql/case-when
+  - python/numpy-vectorization
+---
+
+## Навіщо це аналітику
+
+У сирих таблицях майже ніколи немає готових бізнес-показників: в `order_items` лежать `quantity`, `unit_price` і `discount`, а виручку позиції треба порахувати; у `products` лежать ціни, а менеджеру потрібні цінові сегменти «дешеві / середні / дорогі»; у `users` лежать три платформи `ios`, `android`, `web`, а для звіту потрібен поділ `mobile / desktop`.
+
+Але мало просто порахувати стовпець — важливо написати розрахунок так, щоб його було легко читати, перевіряти і повторно використовувати. У цьому уроці зберемо весь арсенал створення ознак (`assign`, `np.where`, `np.select`, `pd.cut`, `pd.qcut`, `map`) і навчимося оформлювати розрахунки в **чисті пайплайни** через method chaining і `.pipe()`.
+
+<Intuition>
+
+Звичайний код з купою змінних (`df1`, `df2`, `df3`) схожий на чернетку, де кроки розкидані по столу. **Method chaining** — це конвеєр: таблиця входить згори, проходить кроки один за одним (`query → assign → pipe → groupby → agg`) і виходить готовим звітом унизу, не торкаючись вихідних даних.
+
+</Intuition>
+
+## Нові стовпці без мутації: `assign`
+
+Пряме присвоєння `df["col"] = ...` змінює таблицю на місці. Метод `assign()` повертає **нову таблицю** з доданими стовпцями і дозволяє посилатися на щойно обчислені поля через `lambda d: ...`:
+
+<PythonSandbox
+  datasets={["products"]}
+  code={`(
+    products
+    .assign(
+        margin=lambda d: d["price"] - d["cost"],
+        margin_pct=lambda d: (d["margin"] / d["price"] * 100).round(1),
+    )
+    [["id", "category", "price", "cost", "margin", "margin_pct"]]
+    .head(6)
+)`}
+/>
+
+Зверніть увагу: `margin_pct` одразу використовує `d["margin"]`, створений рядком вище, а сама таблиця `products` лишилася недоторканою.
+
+## Умовні ознаки: `np.where` і `np.select` (аналог `CASE WHEN`)
+
+Для двох гілок (`if / else`) використовують `np.where(умова, якщо_так, якщо_ні)`, для трьох і більше — `np.select(умови, значення, default=...)`. Як і в SQL `CASE WHEN`, умови перевіряються **згори вниз** і спрацьовує **перша** відповідна — тому найсуворіші пороги ставте першими:
+
+<PythonSandbox
+  datasets={["order_items"]}
+  code={`import numpy as np
+
+segmented = order_items.assign(
+    revenue=lambda d: d["quantity"] * d["unit_price"] - d["discount"],
+    has_discount=lambda d: np.where(d["discount"] > 0, "зі знижкою", "без знижки"),
+    segment=lambda d: np.select(
+        [d["revenue"] >= 20000, d["revenue"] >= 5000, d["revenue"] >= 1000],
+        ["VIP", "велика", "середня"],
+        default="дрібна",
+    ),
+)
+
+(
+    segmented.groupby("segment")
+    .agg(lines=("order_id", "size"), min_rev=("revenue", "min"), max_rev=("revenue", "max"))
+    .round(0)
+    .sort_values("min_rev", ascending=False)
+    .reset_index()
+)`}
+/>
+
+## Кошики за межами та квантилями: `pd.cut` і `pd.qcut`
+
+Коли потрібно розбити неперервну величину на послідовні інтервали, `pd.cut` коротший і виразніший, ніж `np.select`:
+- **`pd.cut(s, bins=[...], labels=[...])`** — кошики за **заданими вами межами** (наприклад, ціни `0–1000`, `1000–5000`, `5000+`). За замовчуванням інтервали правозакриті `(a, b]`: значення рівно на нижній межі першого кошика туди **не потрапить**, якщо не вказати `include_lowest=True` або не зсунути нижню межу трохи нижче мінімуму.
+- **`pd.qcut(s, q, labels=[...])`** — кошики з **приблизно однаковою кількістю спостережень** (квартилі, децилі — аналог `NTILE`). Якщо в даних багато однакових значень і межі кошиків злипаються, додавайте `duplicates="drop"`.
+
+Результат `cut` і `qcut` має тип <Glossary term="category-dtype">`category`</Glossary> із заданим порядком категорій. При `groupby` за таким стовпцем завжди вказуйте `observed=True`, щоб не отримувати порожні рядки для невикористаних категорій:
+
+<PythonSandbox
+  datasets={["products"]}
+  code={`import pandas as pd
+
+p = products.assign(
+    price_band=lambda d: pd.cut(
+        d["price"],
+        bins=[0, 1000, 5000, 100000],
+        labels=["дешеві", "середні", "дорогі"],
+    ),
+    quartile=lambda d: pd.qcut(d["price"], 4, labels=["Q1", "Q2", "Q3", "Q4"]),
+)
+
+print("Власні межі (pd.cut):")
+print(p.groupby("price_band", observed=True).agg(products=("id", "size"), avg_price=("price", "mean")).round(0))
+
+print()
+print("Рівні частки за кількістю товарів (pd.qcut):")
+p.groupby("quartile", observed=True).agg(products=("id", "size"), min_p=("price", "min"), max_p=("price", "max")).round(0).reset_index()`}
+/>
+
+## Підстановка за довідником: `map`
+
+`Series.map(словник)` перекодовує значення за словником. Головна особливість `map`: усе, чого **немає в словнику**, перетворюється на `NaN`. Це зручно як автоматична перевірка повноти довідника — якщо завтра в даних з’явиться новий пристрій `smart_tv`, ви одразу побачите пропуск:
+
+<PythonSandbox
+  datasets={["users"]}
+  code={`device_group = {"ios": "mobile", "android": "mobile", "web": "desktop"}
+country_code = {"Україна": "UA", "Польща": "PL", "Німеччина": "DE"}
+
+print("Покрили всі пристрої (NaN = 0):")
+print(users["device"].map(device_group).value_counts(dropna=False))
+
+print()
+print("Частковий словник країн (значення поза словником стали NaN):")
+print(users["country"].map(country_code).value_counts(dropna=False).head(5))`}
+/>
+
+## Method chaining і `.pipe()`
+
+Якщо всередині ланцюжка потрібно вставити власний крок — очищення, складний фільтр або **логування розміру таблиці** — використовують `.pipe(func, ...)`. Функція отримує поточний `DataFrame` першим аргументом і повертає `DataFrame`:
+
+<PythonSandbox
+  datasets={["order_items"]}
+  code={`def log_shape(df, step):
+    print(f"[{step}] рядків: {len(df):,}, виручка: {df['revenue'].sum():,.0f}")
+    return df
+
+def keep_large(df, min_rev):
+    return df[df["revenue"] >= min_rev]
+
+top_products = (
+    order_items
+    .assign(revenue=lambda d: d["quantity"] * d["unit_price"] - d["discount"])
+    .pipe(log_shape, "усі позиції")
+    .pipe(keep_large, min_rev=5000)
+    .pipe(log_shape, "великі >= 5000")
+    .groupby("product_id", as_index=False)
+    .agg(orders=("order_id", "nunique"), revenue=("revenue", "sum"))
+    .round({"revenue": 0})
+    .sort_values("revenue", ascending=False)
+    .head(5)
+    .reset_index(drop=True)
+)
+top_products`}
+/>
+
+Погляньте, як зручно працює `.pipe(log_shape, ...)`: на кожному етапі конвеєра ви одразу бачите, скільки рядків і гривень лишилося, при цьому сама логіка розрахунку лишається лінійною і чистою.
+
+<CodeCompare>
+<Bad note="Мутації вихідної таблиці і ланцюжок тимчасових змінних df1/df2/df3 швидко плутаються при правках.">
+
+```python
+df1 = order_items.copy()
+df1["revenue"] = df1["quantity"] * df1["unit_price"] - df1["discount"]
+df2 = df1[df1["revenue"] >= 5000]
+df3 = df2.groupby("product_id")["revenue"].sum().reset_index()
+```
+
+</Bad>
+<Good note="Читабельний конвеєр згори вниз: вихідна таблиця не змінюється, кроки легко перевіряти і переставляти.">
+
+```python
+res = (
+    order_items
+    .assign(revenue=lambda d: d["quantity"] * d["unit_price"] - d["discount"])
+    .query("revenue >= 5000")
+    .groupby("product_id", as_index=False)
+    .agg(revenue=("revenue", "sum"))
+)
+```
+
+</Good>
+</CodeCompare>
+
+## Чому `apply(axis=1)` — крайній захід
+
+`df.apply(func, axis=1)` викликає Python-функцію окремо для **кожного рядка**. На 53 тисячах позицій `order_items` це на порядки повільніше за векторну арифметику — заміряємо прямо зараз:
+
+<PythonSandbox
+  datasets={["order_items"]}
+  code={`import time
+import numpy as np
+
+t0 = time.perf_counter()
+slow = order_items.apply(lambda r: r["quantity"] * r["unit_price"] - r["discount"], axis=1)
+t_apply = (time.perf_counter() - t0) * 1000
+
+t0 = time.perf_counter()
+fast = order_items["quantity"] * order_items["unit_price"] - order_items["discount"]
+t_vec = (time.perf_counter() - t0) * 1000
+
+print("Результати збігаються:", np.allclose(slow, fast))
+print(f"apply(axis=1): {t_apply:.0f} мс | вектор: {t_vec:.1f} мс | прискорення: ~{t_apply / max(t_vec, 0.1):.0f}×")`}
+/>
+
+Правило: завжди починайте з векторних операцій (арифметика, `np.where`/`np.select`, `pd.cut`, `map`, `.str`/`.dt`). Залишайте `apply` лише для випадків, де немає векторного аналога — наприклад, виклик зовнішньої Python-бібліотеки або нестандартний парсер рядка.
+
+<RealWork>
+
+На код-рев’ю і тестових завданнях пайплайн із `.query() → .assign() → .pipe() → .groupby().agg()` одразу відрізняє зрілого аналітика від новачка. При цьому не перетворюйте ланцюжок на монстра на 40 рядків: 5–8 логічних кроків на один пайплайн — золота середина; складну бізнес-логіку виносьте в іменовані функції і підключайте через `.pipe()`.
+
+</RealWork>
+
+<Interview>
+
+Часті запитання на співбесіді:
+1. *«Чим `pd.cut` відрізняється від `pd.qcut`?»* — `cut` ріже за заданими межами значень, `qcut` — за квантилями (кошики однакові за кількістю рядків).
+2. *«Чому `apply(axis=1)` гальмує і чим його замінити?»* — він крутить Python-цикл за рядками; замінюється векторною арифметикою, `np.where`, `np.select`, `map`.
+3. *«Навіщо потрібен `.pipe()`?»* — щоб вбудувати власну функцію (очищення, перевірку, лог) прямо в ланцюжок методів.
+
+</Interview>
+
+<Checkpoint
+  title="Порядок умов і межі кошиків"
+  question="Колега написав np.select([rev >= 1000, rev >= 5000, rev >= 20000], ['середня', 'велика', 'VIP'], default='дрібна'). Скільки позицій потрапить у VIP?"
+  answer="Жодної. Умови перевіряються згори вниз, і будь-яка позиція з виручкою >= 20 000 спершу задовольнить умову rev >= 1000 і отримає мітку 'середня'. Ставте найсуворіші пороги першими."
+/>
+
+## Практика
+
+Усі завдання розв’язуються лише тим, що вже пройдено до цього уроку. Завдання розбиті за рівнями: ідіть згори вниз.
+
+### Рівень 1: новий прийом
+
+Один прийом із цього уроку, майже без зв’язку з іншими темами.
+
+<PandasExercise id="pd-feat-revenue-column" />
+
+<PandasExercise id="pd-cut-simple" />
+
+### Рівень 2: разом із пройденим
+
+Прийом із уроку потрібно поєднати з тим, що ви вже знаєте з попередніх уроків.
+
+<PandasExercise id="pd-feat-where-discount" />
+
+<PandasExercise id="pd-map-device-group" />
+
+### Рівень 3: самостійна задача
+
+Завдання цілком: план розв’язання придумуєте самі. Нових тем тут немає, лише те, що вже пройдено.
+
+<PandasExercise id="pd-feat-select-segments" />
+
+<PandasExercise id="pd-new-pipe-pipeline" />
+
+## Перевірте себе
+
+<Quiz
+  id="pandas-features-pipelines"
+  questions={[
+    {
+      question: "Чим `df.assign(x=...)` відрізняється від `df[\"x\"] = ...`?",
+      options: [
+        "`assign` працює швидше в десять разів, бо компілює лямбди в машинний код",
+        "`assign` повертає нову таблицю з доданим стовпцем і не змінює вихідну",
+        "`assign` уміє створювати лише числові стовпці і не приймає булеві умови",
+        "`assign` змінює вихідну таблицю на місці і повертає `None`, як `list.sort()`",
+      ],
+      answer: 1,
+      explanation: "Завдяки поверненню нового DataFrame `assign` ідеально вбудовується в method chaining і не псує вихідну таблицю.",
+    },
+    {
+      question: "Чим `pd.qcut(s, 4)` відрізняється від `pd.cut(s, 4)`?",
+      options: [
+        "`qcut` ділить дані на 4 групи приблизно однакового розміру за квантилями, а `cut` — на 4 інтервали однакової ширини",
+        "`cut` автоматично відкидає викиди за межами 95-го перцентиля, а `qcut` включає їх усі",
+        "`qcut` працює з рядками і категоріями, а `cut` приймає виключно цілочисельні стовпці",
+        "Нічим: обидва виклики створюють чотири квартилі з однаковою кількістю спостережень у кожному",
+      ],
+      answer: 0,
+      explanation: "На скошеному розподілі цін `cut(s, 4)` покладе майже всі товари в перший кошик, а `qcut(s, 4)` — по чверті в кожен.",
+    },
+    {
+      question: "Що станеться під час виклику `s.map({\"ios\": \"mobile\", \"android\": \"mobile\"})`, якщо в стовпці `s` трапиться значення `\"web\"`?",
+      options: [
+        "Значення `\"web\"` лишиться без змін, бо його немає в словнику замін",
+        "Pandas викине `KeyError: 'web'`, доки всі значення не опиняться в словнику",
+        "Весь рядок зі значенням `\"web\"` буде автоматично видалено з Series",
+        "Замість `\"web\"` у результаті опиниться `NaN`",
+      ],
+      answer: 3,
+      explanation: "`map` за словником замінює відсутні ключі на `NaN` — це корисно як перевірка повноти довідника.",
+    },
+    {
+      question: "Для чого використовують `.pipe(my_func)` у ланцюжку методів Pandas?",
+      options: [
+        "Щоб автоматично розпаралелити обчислення по всіх ядрах процесора",
+        "Щоб передати проміжний DataFrame у власну функцію і продовжити ланцюжок",
+        "Щоб зберегти проміжний результат на диск у форматі Parquet без переривання коду",
+        "Щоб прискорити рядковий виклик `apply(axis=1)` за рахунок векторизації NumPy",
+      ],
+      answer: 1,
+      explanation: "`df.pipe(f, arg)` еквівалентно `f(df, arg)`, але зберігає лінійне читання пайплайна згори вниз.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="pandas-features-pipelines-cards"
+  cards={[
+    { front: "assign + pipe", back: "`df.assign(a=lambda d: ...).pipe(step_fn)` — чистий конвеєр без мутацій вихідної таблиці." },
+    { front: "np.where і np.select", back: "`np.where(c, a, b)` — 2 гілки; `np.select([c1, c2], [v1, v2], default=...)` — суворі умови першими." },
+    { front: "cut проти qcut", back: "`pd.cut` — власні межі `(a, b]`; `pd.qcut` — однакова кількість рядків (квантилі), при дублях `duplicates=\"drop\"`." },
+    { front: "map проти apply", back: "`map(dict)` перекодовує за словником (зайве → `NaN`); `apply(axis=1)` — повільний цикл, уникайте його." },
+  ]}
+/>
+
+## Підсумки
+
+- Створюйте ознаки векторно: арифметика, `assign`, `np.where`/`np.select` (суворі пороги першими!), `pd.cut`/`pd.qcut` і `map`.
+- Для групування за результатом `cut`/`qcut` (тип `category`) вказуйте `observed=True`.
+- Збирайте перетворення в читабельні ланцюжки (method chaining), а власні кроки та логування розміру підключайте через `.pipe()`.
+- `apply(axis=1)` працює в десятки і сотні разів повільніше за векторні операції — використовуйте його лише тоді, коли векторного рішення немає.

@@ -1,0 +1,346 @@
+[
+  {
+    "id": "xl-cw-groupby",
+    "type": "excel",
+    "level": 2,
+    "topic": "Excel ↔ SQL ↔ Pandas",
+    "title": "GROUP BY формулами",
+    "statement": "Перекладіть SQL у формули: SELECT platform, COUNT(*), SUM(revenue), AVG(revenue) FROM orders GROUP BY platform. Платформи перелічено в E2:E4; у F2:H4 порахуйте кількість замовлень, виручку і середній чек.",
+    "data": [
+      [
+        "Замовлення",
+        "Платформа",
+        "Виручка",
+        null,
+        "Платформа",
+        "Замовлень",
+        "Виручка",
+        "Середній чек"
+      ],
+      [
+        101,
+        "ios",
+        8990,
+        null,
+        "ios",
+        null,
+        null,
+        null
+      ],
+      [
+        102,
+        "web",
+        2490,
+        null,
+        "web",
+        null,
+        null,
+        null
+      ],
+      [
+        103,
+        "android",
+        690,
+        null,
+        "android",
+        null,
+        null,
+        null
+      ],
+      [
+        104,
+        "web",
+        3490,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        105,
+        "ios",
+        890,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        106,
+        "android",
+        5990,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        107,
+        "web",
+        12990,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        108,
+        "ios",
+        3290,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    ],
+    "answerRange": "F2:H4",
+    "solution": {
+      "F2": "=COUNTIF($B$2:$B$9,E2)",
+      "F3": "=COUNTIF($B$2:$B$9,E3)",
+      "F4": "=COUNTIF($B$2:$B$9,E4)",
+      "G2": "=SUMIF($B$2:$B$9,E2,$C$2:$C$9)",
+      "G3": "=SUMIF($B$2:$B$9,E3,$C$2:$C$9)",
+      "G4": "=SUMIF($B$2:$B$9,E4,$C$2:$C$9)",
+      "H2": "=AVERAGEIF($B$2:$B$9,E2,$C$2:$C$9)",
+      "H3": "=AVERAGEIF($B$2:$B$9,E3,$C$2:$C$9)",
+      "H4": "=AVERAGEIF($B$2:$B$9,E4,$C$2:$C$9)"
+    },
+    "hints": [
+      "Ключ групування — платформа зі стовпця E; три агрегати — три формули.",
+      "Кількість — COUNTIF, сума — SUMIF, середнє — AVERAGEIF.",
+      "`=COUNTIF($B$2:$B$9,E2)`, `=SUMIF($B$2:$B$9,E2,$C$2:$C$9)`, `=AVERAGEIF(…)`."
+    ],
+    "explanation": "Три умовні агрегатні функції дають той самий результат, що й три агрегати в SELECT ... GROUP BY.",
+    "readOnly": [
+      "A1:C9",
+      "E1:E4",
+      "F1:H1"
+    ],
+    "formats": {
+      "C2:C9": "int",
+      "G2:H4": "int"
+    },
+    "expected": {
+      "F2": 3,
+      "G2": 13170,
+      "H2": 4390,
+      "F3": 3,
+      "G3": 18970,
+      "F4": 2,
+      "G4": 6680,
+      "H4": 3340
+    }
+  },
+  {
+    "id": "xl-cw-having",
+    "type": "excel",
+    "level": 2,
+    "topic": "Excel ↔ SQL ↔ Pandas",
+    "title": "HAVING формулами",
+    "statement": "Перекладіть HAVING COUNT(*) >= 3 AND SUM(revenue) > 15000. Для платформ з E2:E4 порахуйте в F2:F4 кількість замовлень, у G2:G4 — виручку, а в H2:H4 — умову HAVING (TRUE/FALSE).",
+    "data": [
+      [
+        "Замовлення",
+        "Платформа",
+        "Виручка",
+        null,
+        "Платформа",
+        "Замовлень",
+        "Виручка",
+        "HAVING"
+      ],
+      [
+        101,
+        "ios",
+        8990,
+        null,
+        "ios",
+        null,
+        null,
+        null
+      ],
+      [
+        102,
+        "web",
+        2490,
+        null,
+        "web",
+        null,
+        null,
+        null
+      ],
+      [
+        103,
+        "android",
+        690,
+        null,
+        "android",
+        null,
+        null,
+        null
+      ],
+      [
+        104,
+        "web",
+        3490,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        105,
+        "ios",
+        890,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        106,
+        "android",
+        5990,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        107,
+        "web",
+        12990,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        108,
+        "ios",
+        3290,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    ],
+    "answerRange": "F2:H4",
+    "solution": {
+      "F2": "=COUNTIF($B$2:$B$9,E2)",
+      "F3": "=COUNTIF($B$2:$B$9,E3)",
+      "F4": "=COUNTIF($B$2:$B$9,E4)",
+      "G2": "=SUMIF($B$2:$B$9,E2,$C$2:$C$9)",
+      "G3": "=SUMIF($B$2:$B$9,E3,$C$2:$C$9)",
+      "G4": "=SUMIF($B$2:$B$9,E4,$C$2:$C$9)",
+      "H2": "=AND(F2>=3,G2>15000)",
+      "H3": "=AND(F3>=3,G3>15000)",
+      "H4": "=AND(F4>=3,G4>15000)"
+    },
+    "hints": [
+      "HAVING застосовується до агрегатів груп, а не до рядків.",
+      "Спочатку порахуйте кількість і суму, потім з’єднайте умови функцією «і».",
+      "`=AND(F2>=3,G2>15000)`."
+    ],
+    "explanation": "HAVING — це умова над уже порахованими агрегатами; в Excel її виносять в окремий стовпець-прапорець.",
+    "readOnly": [
+      "A1:C9",
+      "E1:E4",
+      "F1:H1"
+    ],
+    "formats": {
+      "C2:C9": "int",
+      "G2:G4": "int"
+    },
+    "expected": {
+      "H2": false,
+      "H3": true,
+      "H4": false
+    }
+  },
+  {
+    "id": "xl-cw-rank-in-group",
+    "type": "excel",
+    "level": 3,
+    "topic": "Excel ↔ SQL ↔ Pandas",
+    "title": "RANK() OVER (PARTITION BY …)",
+    "statement": "Перекладіть RANK() OVER (PARTITION BY platform ORDER BY revenue DESC): у C2:C7 порахуйте місце замовлення за виручкою всередині своєї платформи (1 — найбільше). Використайте COUNTIFS: скільки замовлень тієї самої платформи більші за даний, плюс одиниця.",
+    "data": [
+      [
+        "Платформа",
+        "Виручка",
+        "Місце на платформі"
+      ],
+      [
+        "ios",
+        8990,
+        null
+      ],
+      [
+        "web",
+        2490,
+        null
+      ],
+      [
+        "ios",
+        890,
+        null
+      ],
+      [
+        "web",
+        3490,
+        null
+      ],
+      [
+        "web",
+        12990,
+        null
+      ],
+      [
+        "ios",
+        3290,
+        null
+      ]
+    ],
+    "answerRange": "C2:C7",
+    "solution": {
+      "C2": "=COUNTIFS($A$2:$A$7,A2,$B$2:$B$7,\">\"&B2)+1",
+      "C3": "=COUNTIFS($A$2:$A$7,A3,$B$2:$B$7,\">\"&B3)+1",
+      "C4": "=COUNTIFS($A$2:$A$7,A4,$B$2:$B$7,\">\"&B4)+1",
+      "C5": "=COUNTIFS($A$2:$A$7,A5,$B$2:$B$7,\">\"&B5)+1",
+      "C6": "=COUNTIFS($A$2:$A$7,A6,$B$2:$B$7,\">\"&B6)+1",
+      "C7": "=COUNTIFS($A$2:$A$7,A7,$B$2:$B$7,\">\"&B7)+1"
+    },
+    "hints": [
+      "Місце = кількість більших замовлень тієї самої платформи + 1.",
+      "Дві умови: платформа дорівнює поточній, виручка більша за поточну.",
+      "`=COUNTIFS($A$2:$A$7,A2,$B$2:$B$7,\">\"&B2)+1`."
+    ],
+    "explanation": "Віконний ранг у групі — це підрахунок рядків групи з більшим значенням плюс одиниця.",
+    "readOnly": [
+      "A1:B7",
+      "C1"
+    ],
+    "formats": {
+      "B2:B7": "int"
+    },
+    "expected": {
+      "C2": 1,
+      "C3": 3,
+      "C4": 3,
+      "C5": 2,
+      "C6": 1,
+      "C7": 2
+    }
+  }
+]

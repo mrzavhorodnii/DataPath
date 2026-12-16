@@ -1,0 +1,218 @@
+---
+title: "lambda, map, filter і sorted з key"
+section: "2.3 Функції"
+order: 8
+minutes: 60
+level: 2
+summary: "Як передавати функції як значення: анонімні lambda-функції, map і filter, сортування за ключем, min/max з key та функції any/all."
+prerequisites:
+  - python/functions
+---
+
+## Навіщо це аналітику
+
+У Python функція — такий самий об’єкт, як число: її можна покласти в змінну і передати іншій функції. Це основа ключових прийомів: «відсортуй замовлення за сумою», «знайди канал з максимальною виручкою», «застосуй розрахунок до кожного значення». У Pandas ви передаватимете функції в `apply`, `agg`, `sort_values(key=...)`, тож розуміти `lambda` потрібно вже зараз.
+
+<Intuition>
+
+Звичайна функція — інструмент з іменем у ящику. `lambda` — одноразовий інструмент, зроблений на місці для однієї задачі: «візьми x і поверни x * 2». Давати йому ім’я немає сенсу.
+
+</Intuition>
+
+## lambda
+
+`lambda аргументи: вираз` створює безіменну функцію з одного виразу. Слова `return` тут немає: результат виразу повертається сам. Записи `lambda x: x * x` і `def f(x): return x * x` роблять одне й те саме.
+
+<PythonSandbox
+  code={`square = lambda x: x * x
+print(square(7))
+
+with_tax = lambda price, rate=0.2: round(price * (1 + rate), 2)
+print(with_tax(100), with_tax(100, 0.1))
+
+# те саме звичайною функцією
+def square2(x):
+    return x * x
+print(square2(7))`}
+/>
+
+`lambda` зручна для коротких виразів усередині виклику. Якщо логіка складніша за один рядок, пишіть звичайну функцію `def`.
+
+## sorted, min, max з key
+
+Функції `sorted`, `min` і `max` уміють порівнювати числа і рядки, але не знають, як порівнювати словники. Параметр `key` — функція, яка для кожного елемента обчислює значення, за яким його порівнювати. Самі елементи при цьому не змінюються:
+
+| Елемент | `key=lambda o: o["amount"]` поверне |
+|---|---|
+| замовлення 1 | `450` |
+| замовлення 2 | `1200` |
+| замовлення 3 | `90` |
+
+`sorted` упорядкує замовлення за цими числами: 3, 1, 2, а `reverse=True` дасть зворотний порядок.
+
+<PythonSandbox
+  code={`orders = [
+    {"id": 1, "channel": "email", "amount": 450},
+    {"id": 2, "channel": "organic", "amount": 1200},
+    {"id": 3, "channel": "email", "amount": 90},
+]
+
+by_amount = sorted(orders, key=lambda o: o["amount"], reverse=True)
+print([o["id"] for o in by_amount])
+
+biggest = max(orders, key=lambda o: o["amount"])
+print(biggest)
+
+# сортування за кількома полями: спочатку канал, потім сума за спаданням
+multi = sorted(orders, key=lambda o: (o["channel"], -o["amount"]))
+print([o["id"] for o in multi])
+
+words = ["Яблуко", "арбуз", "Банан"]
+print(sorted(words), sorted(words, key=str.lower))`}
+/>
+
+Сортування **стійке**: елементи з однаковими ключами зберігають вихідний порядок. Для складеного ключа повертайте кортеж: кортежі порівнюються зліва направо, другий елемент враховується лише за рівності перших. Мінус перед числом дає спадання за цим полем, не чіпаючи інші. А `key=str.lower` показує, що підходить і готова функція, без `lambda`.
+
+## map і filter
+
+`map(f, набір)` застосовує функцію до кожного елемента, `filter(f, набір)` залишає ті, для яких функція повернула істину. Обидві повертають «лінивні» ітератори, тому їх перетворюють на список:
+
+<PythonSandbox
+  code={`prices = [450, 120, 990, 300]
+
+doubled = list(map(lambda p: p * 2, prices))
+cheap = list(filter(lambda p: p < 400, prices))
+labels = list(map(str, prices))
+
+print(doubled, cheap, labels)
+
+# те саме через генератори списків — зазвичай читається краще
+print([p * 2 for p in prices])
+print([p for p in prices if p < 400])`}
+/>
+
+У сучасному Python для таких завдань частіше використовують генератори списків; `map` і `filter` зручні, коли вже є готова функція (`map(str, ...)`, `map(int, ...)`).
+
+## any, all і sum зі своєю умовою
+
+<PythonSandbox
+  code={`amounts = [120, 450, -5, 990]
+
+print(any(a < 0 for a in amounts))       # чи є від’ємні
+print(all(a > 0 for a in amounts))       # чи всі додатні
+print(sum(1 for a in amounts if a > 200))  # скільки значень більше 200
+print(sum(a for a in amounts if a > 0))`}
+/>
+
+## Функції як значення
+
+Назва функції без дужок — це сама функція, а з дужками — її виклик. Функцію можна покласти в словник або передати як параметр. Так роблять «таблиці диспетчеризації» замість довгих ланцюжків `if`:
+
+<PythonSandbox
+  code={`def average(values):
+    return sum(values) / len(values)
+
+aggs = {
+    "sum": sum,
+    "mean": average,
+    "max": max,
+}
+
+values = [450, 120, 990]
+for name, fn in aggs.items():
+    print(name, fn(values))`}
+/>
+
+<Mistake title="lambda у циклі запам’ятовує змінну, а не значення">
+
+`[lambda: i for i in range(3)]` створює три функції, і всі повернуть `2`: вони звертаються до змінної `i`, а не до її значення на момент створення. Фіксуйте значення через параметр за замовчуванням: `lambda i=i: i`.
+
+</Mistake>
+
+<RealWork>
+
+Ці прийоми трапляються постійно: `df.sort_values("amount", key=...)`, `df["city"].apply(lambda s: s.strip().lower())`, `groupby(...).agg(lambda s: s.nunique())`. Якщо ви вільно пишете `lambda`, читання чужого коду на Pandas стає помітно простішим.
+
+</RealWork>
+
+<Interview>
+
+«Відсортуйте список словників за двома полями». — `sorted(data, key=lambda d: (d["channel"], -d["amount"]))`. «Що поверне `map`?» — ітератор (у Python 3), його треба перетворити на список; до відповіді додають, що генератор списку зазвичай читається краще.
+
+</Interview>
+
+## Практика
+
+Усі завдання розв’язуються лише тим, що вже пройдено до цього уроку. Завдання розбиті за рівнями: ідіть згори вниз.
+
+### Рівень 1: новий прийом
+
+Один прийом із цього уроку, майже без зв’язку з іншими темами.
+
+<PandasExercise id="py-lambda-sort-len" />
+
+<PandasExercise id="py-lambda-sort-orders" />
+
+### Рівень 2: разом із пройденим
+
+Прийом з уроку потрібно поєднати з тим, що ви вже знаєте з попередніх уроків.
+
+<PandasExercise id="py-lambda-max-channel" />
+
+<PandasExercise id="py-lambda-map-filter" />
+
+### Рівень 3: самостійне завдання
+
+Завдання цілком: план розв’язання придумуєте самі. Нових тем тут немає, лише те, що вже пройдено.
+
+<PandasExercise id="py-lambda-multi-key" />
+
+## Перевірте себе
+
+<Quiz
+  id="python-lambda"
+  questions={[
+    {
+      question: "Що робить параметр `key` у `sorted(data, key=...)`?",
+      options: ["Вмикає зворотний порядок", "Вибирає ключ словника, за яким сортувати, якщо елементи — словники з однаковими полями", "Задає функцію, що обчислює значення для порівняння кожного елемента", "Обмежує кількість елементів"],
+      answer: 2,
+      explanation: "Сортування йде за результатом `key(елемент)`, а не за самими елементами.",
+    },
+    {
+      question: "Як відсортувати список словників за `amount` за спаданням?",
+      options: ["`sorted(data, key=lambda d: d[\"amount\"], reverse=True)`", "`sorted(data, key=\"amount\", reverse=True)` — за назвою поля", "`data.sort(amount)`", "`sorted(data)[::-1]`"],
+      answer: 0,
+      explanation: "`key` отримує функцію, а `reverse=True` змінює порядок на спадний.",
+    },
+    {
+      question: "Що поверне `list(filter(lambda x: x > 1, [0, 1, 2, 3]))`?",
+      options: ["`[1, 2, 3]`", "`[0, 1]`", "`[True, True]`", "`[2, 3]`"],
+      answer: 3,
+      explanation: "`filter` залишає елементи, для яких функція повернула істину: 2 і 3.",
+    },
+    {
+      question: "Що поверне `all(x > 0 for x in [])`?",
+      options: ["`False`", "`True`", "`None`", "Помилку"],
+      answer: 1,
+      explanation: "Для порожнього набору `all` повертає `True` (немає жодного порушення), а `any` — `False`.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="python-lambda-cards"
+  cards={[
+    { front: "lambda", back: "`lambda x: вираз` — безіменна функція з одного виразу." },
+    { front: "sorted з key", back: "`sorted(data, key=lambda d: (d[\"a\"], -d[\"b\"]))` — складений ключ, сортування стійке." },
+    { front: "map і filter", back: "Повертають ітератори: `list(map(f, xs))`, `list(filter(f, xs))`; частіше замінюються генераторами списків." },
+    { front: "any і all", back: "`any(cond for …)` — хоча б один; `all(cond for …)` — усі; для порожнього набору `all` істинний." },
+  ]}
+/>
+
+## Підсумки
+
+- Функції в Python — значення: їх можна зберігати, передавати й повертати.
+- `lambda` створює коротку безіменну функцію; для складної логіки використовуйте `def`.
+- `sorted`, `min`, `max` приймають `key`; складений ключ — кортеж; сортування стійке.
+- `map` і `filter` повертають ітератори; генератори списків зазвичай зрозуміліші.
+- `any` і `all` перевіряють умову за набором; стежте, щоб `lambda` не захоплювала змінну циклу.

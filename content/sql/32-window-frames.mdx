@@ -1,0 +1,327 @@
+---
+title: "Рамки вікна: накопичувальні суми, ковзне середнє та FIRST/LAST_VALUE"
+section: "1.7 Віконні функції"
+order: 32
+minutes: 90
+level: 3
+summary: "Як задати, які саме рядки вікна беруть участь у розрахунку: наростаючий підсумок, ковзне середнє, різниця між ROWS, RANGE і GROUPS, функції FIRST_VALUE, LAST_VALUE, NTH_VALUE і пастка LAST_VALUE."
+prerequisites:
+  - sql/offset-functions
+---
+
+## Навіщо це аналітику
+
+«Накопичена виручка з початку року», «середня кількість замовлень за останні 7 днів», «скільки користувачів зареєструвалися з наростаючим підсумком». У всіх цих задачах вікно — не вся партиція, а її **частина**, яка зсувається разом із поточним рядком. Цю частину задає **рамка вікна** (frame).
+
+<Intuition>
+
+Партиція — це довга стрічка даних, а рамка — прозора лінійка, яку ви кладете на стрічку поруч із поточним рядком. Агрегат рахується лише за тим, що видно крізь лінійку. Лінійка може тягнутися від початку стрічки до поточного рядка (наростаючий підсумок), охоплювати три рядки назад (ковзне середнє) або накривати всю стрічку цілком.
+
+</Intuition>
+
+## Синтаксис рамки
+
+```sql
+функція(…) OVER (
+  PARTITION BY …
+  ORDER BY …
+  ROWS BETWEEN початок AND кінець
+)
+```
+
+Межі рамки:
+
+| Межа | Зміст |
+|---|---|
+| `UNBOUNDED PRECEDING` | з початку партиції |
+| `n PRECEDING` | на `n` позицій раніше поточної |
+| `CURRENT ROW` | поточний рядок |
+| `n FOLLOWING` | на `n` позицій пізніше |
+| `UNBOUNDED FOLLOWING` | до кінця партиції |
+
+<WindowFunctionVisualizer initial="SUM" />
+
+Увімкніть сортування і виберіть різні рамки: підсвічені рядки — це те, що бачить функція для поточного рядка.
+
+## Наростаючий підсумок
+
+Якщо в `OVER` є `ORDER BY`, а рамку не вказано, PostgreSQL бере рамку за замовчуванням: `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` — від початку партиції до поточного рядка (включно з її «рівними» за порядком). Для накопичення цього достатньо:
+
+<SqlSandbox
+  code={`WITH monthly AS (
+  SELECT date_trunc('month', o.ordered_at)::date AS month,
+         sum(i.quantity * i.unit_price - i.discount) AS revenue
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY 1
+),
+running AS (
+  SELECT month,
+         revenue,
+         sum(revenue) OVER (ORDER BY month) AS running_total
+  FROM monthly
+)
+SELECT month,
+       round(revenue)       AS revenue,
+       round(running_total) AS running_total
+FROM running
+WHERE month >= '2025-01-01'
+ORDER BY month
+LIMIT 6;`}
+/>
+
+Наростаючий підсумок рахується у другому CTE за **всіма** місяцями від початку даних, а фільтр за роком стоїть у зовнішньому запиті, як і в уроці про `LAG`. Тому в січні 2025 `running_total` уже включає весь 2024 рік. Якщо написати `WHERE month >= '2025-01-01'` у тому самому `SELECT`, що й вікно, умова виконається раніше за вікно: рядки 2024 року зникнуть, і накопичення почнеться з нуля. Якщо потрібен підсумок з початку року, додайте `PARTITION BY` за роком.
+
+## Ковзне середнє
+
+Середнє за останні `n` рядків — класичний спосіб згладити шум. Для денних даних це «середнє за тиждень»:
+
+<SqlSandbox
+  code={`WITH daily AS (
+  SELECT ordered_at::date AS day, count(*) AS orders
+  FROM orders
+  WHERE status = 'completed'
+    AND ordered_at >= '2025-03-01' AND ordered_at < '2025-04-01'
+  GROUP BY 1
+)
+SELECT day,
+       orders,
+       round(avg(orders) OVER (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW), 1) AS ma7,
+       count(*) OVER (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)              AS days_in_window
+FROM daily
+ORDER BY day
+LIMIT 9;`}
+/>
+
+Стовпець `days_in_window` показує важливу деталь: перші шість днів рамка **неповна** (менше ніж сім рядків), тому ковзне середнє там рахується за меншою кількістю днів. Для чесного графіка початкові значення часто відкидають: `WHERE days_in_window = 7` ззовні.
+
+<Mistake title="ковзне вікно за рядками, а не за датами">
+
+`ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` — це «сім **рядків**», а не «сім днів». Якщо в даних є пропущені дати (у день не було замовлень), вікно розтягнеться на більшу кількість календарних днів. Щоб рахувати саме календарні дні, спочатку доповніть дані календарем через `generate_series`, або використовуйте `RANGE` з інтервалом.
+
+</Mistake>
+
+## ROWS, RANGE і GROUPS
+
+Три режими по-різному розуміють слова «на n позицій раніше»:
+
+- **`ROWS`** — фізичні рядки у порядку сортування.
+- **`RANGE`** — рядки, значення сортування яких лежить у діапазоні відносно поточного. Усі «рівні» за `ORDER BY` рядки (peers) вважаються однією точкою.
+- **`GROUPS`** — групи рівних значень: `1 PRECEDING` означає «одна група назад».
+
+Різниця видна на нічиїх. У двох книжок ціна 600, і накопичена сума поводиться по-різному:
+
+<SqlSandbox
+  code={`SELECT name,
+       price,
+       sum(price) OVER (ORDER BY price)                         AS range_sum,
+       sum(price) OVER (ORDER BY price, name ROWS UNBOUNDED PRECEDING) AS rows_sum
+FROM products
+WHERE category = 'Книги'
+ORDER BY price, name
+OFFSET 11 LIMIT 5;`}
+/>
+
+У `range_sum` обидві книжки по 600 бачать одну і ту саму суму (7290): `RANGE` бере всіх «рівних» цілком. У `rows_sum` накопичення йде рядок за рядком, і перша з двох книжок отримує 6690. Тому для накопичення за можливих нічиїх **завжди додавайте унікальний тай-брейкер** і використовуйте `ROWS`: результат буде передбачуваним.
+
+`RANGE` уміє працювати й зі значенням, а не з позицією, коли сортування йде за числом або датою:
+
+<SqlSandbox
+  code={`SELECT price,
+       count(*) OVER (ORDER BY price RANGE BETWEEN 100 PRECEDING AND CURRENT ROW)   AS within_100_uah,
+       count(*) OVER (ORDER BY price GROUPS BETWEEN 1 PRECEDING AND CURRENT ROW)    AS two_price_levels
+FROM products
+WHERE category = 'Книги'
+ORDER BY price
+OFFSET 11 LIMIT 6;`}
+/>
+
+`within_100_uah` рахує книжки, ціна яких не нижча за «поточна мінус 100» (діапазон за значенням), а `two_price_levels` — книжки з поточним і попереднім **ціновим рівнем**, скільки б рядків на кожному рівні не було.
+
+## FIRST_VALUE, LAST_VALUE і NTH_VALUE
+
+Ці функції беруть значення з першого, останнього або n-го рядка **рамки вікна**: саме рамка визначає, які рядки вважаються «першим» і «останнім».
+
+<SqlSandbox
+  code={`SELECT DISTINCT user_id,
+       first_value(ordered_at) OVER w AS first_order_at,
+       nth_value(ordered_at, 2) OVER w AS second_order_at,
+       last_value(ordered_at)  OVER w AS last_order_at
+FROM orders
+WHERE user_id <= 5
+WINDOW w AS (PARTITION BY user_id ORDER BY ordered_at, id
+             ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
+ORDER BY user_id;`}
+/>
+
+Тут важлива явна рамка `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`: вона охоплює всю партицію користувача. Без неї рамка за замовчуванням закінчується на поточному рядку, і `last_value` поверне просто поточне значення, а `nth_value(…, 2)` для першого рядка — `NULL`. Цю пастку розберемо докладніше.
+
+## Пастка LAST_VALUE
+
+Рамка за замовчуванням закінчується на поточному рядку (і його рівних). Тому `last_value` з `ORDER BY` без явної рамки повертає майже завжди «поточний» рядок, а не останній у партиції:
+
+<SqlSandbox
+  code={`SELECT name,
+       price,
+       last_value(name) OVER (ORDER BY price)                                                              AS wrong_last,
+       last_value(name) OVER (ORDER BY price, name ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS right_last
+FROM products
+WHERE category = 'Книги'
+ORDER BY price, name
+LIMIT 4;`}
+/>
+
+У `wrong_last` значення «їде» разом із поточним рядком, а `right_last` однакове для всіх рядків: найдорожча книжка. Якщо потрібен саме останній елемент партиції, розширте рамку до `UNBOUNDED FOLLOWING`. Те саме стосується `nth_value` і `first_value`, тільки в `first_value` рамка за замовчуванням починається з початку партиції, тому він працює «як очікується».
+
+<WindowFunctionVisualizer initial="LAST_VALUE" />
+
+## Іменоване вікно і EXCLUDE
+
+Одну й ту саму рамку зручно винести в `WINDOW`. Крім того, PostgreSQL уміє виключати з рамки поточний рядок — це корисно, коли потрібно порівняти значення з **середнім за рештою**:
+
+<SqlSandbox
+  code={`SELECT category,
+       name,
+       price,
+       round(avg(price) OVER w, 0) AS avg_others
+FROM products
+WHERE category = 'Книги'
+WINDOW w AS (PARTITION BY category ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING EXCLUDE CURRENT ROW)
+ORDER BY price DESC, name
+LIMIT 3;`}
+/>
+
+`EXCLUDE CURRENT ROW` прибирає поточний рядок із розрахунку; є також `EXCLUDE GROUP` і `EXCLUDE TIES`.
+
+## Індекс відносно базового періоду
+
+`first_value` з рамкою за замовчуванням зручний, коли потрібно прив’язати всі значення до першого в ряду. Наприклад, виручка кожного місяця у відсотках від виручки першого місяця (індекс 100):
+
+<SqlSandbox
+  code={`WITH monthly AS (
+  SELECT date_trunc('month', o.ordered_at)::date AS month,
+         sum(i.quantity * i.unit_price - i.discount) AS revenue
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY 1
+),
+indexed AS (
+  SELECT month,
+         revenue,
+         100.0 * revenue / first_value(revenue) OVER (ORDER BY month) AS idx
+  FROM monthly
+)
+SELECT month,
+       round(revenue) AS revenue,
+       round(idx, 0)  AS idx
+FROM indexed
+WHERE month >= '2025-01-01'
+ORDER BY month
+LIMIT 4;`}
+/>
+
+Тут індекс рахується відносно першого місяця **всього ряду** (січень 2024): вікно бачить усі місяці, а фільтр за 2025 рік стоїть ззовні. Якщо базою має бути «січень 2025», відфільтруйте місяці до вікна, наприклад у першому CTE: тоді першим рядком ряду і базою стане січень 2025.
+
+<Tip title="яка рамка за замовчуванням">
+
+Є `ORDER BY` — рамка `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`. Немає `ORDER BY` — рамка вся партиція. Для ранжувальних функцій і `LAG`/`LEAD` рамка не використовується. Якщо хочете бути впевненими, записуйте рамку явно.
+
+</Tip>
+
+<RealWork>
+
+Ковзні середні (7, 28 днів) стоять майже на кожному дашборді: вони прибирають тижневу сезонність і показують тренд. Наростаючі підсумки — основа план-факт аналізу та графіків «накопичена виручка». Аналітик має пам’ятати про неповні початкові вікна та про пропущені дати.
+
+</RealWork>
+
+<Interview>
+
+«Чим відрізняються `ROWS` і `RANGE`?» — `ROWS` рахує фізичні рядки, `RANGE` — значення: рівні за сортуванням рядки потрапляють у рамку разом. Типове зустрічне питання: «чому `last_value` повернув не останнє значення?» — бо рамка за замовчуванням закінчується на поточному рядку; потрібен `UNBOUNDED FOLLOWING`.
+
+</Interview>
+
+## Практика
+
+<SqlExercise id="sql-frame-running-total" />
+
+<SqlExercise id="sql-frame-ma7" />
+
+<SqlExercise id="sql-frame-rows-vs-range" />
+
+<SqlExercise id="sql-frame-last-value" />
+
+<SqlExercise id="sql-offset-second-order" />
+
+<SqlExercise id="sql-frame-index-base" />
+
+## Перевірте себе
+
+<Quiz
+  id="window-frames"
+  questions={[
+    {
+      question: "Яка рамка використовується за замовчуванням, якщо в `OVER` вказано `ORDER BY`, а рамку не задано?",
+      options: [
+        "Уся партиція цілком: від її першого до останнього рядка",
+        "Лише поточний рядок",
+        "`ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING`",
+        "`RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`",
+      ],
+      answer: 3,
+      explanation: "Рамка йде від початку партиції до поточного рядка і його рівних (peers). Без `ORDER BY` за замовчуванням береться вся партиція.",
+    },
+    {
+      question: "Як порахувати середнє за останні 3 рядки, включно з поточним?",
+      options: [
+        "`avg(x) OVER (ORDER BY d ROWS BETWEEN 3 PRECEDING AND CURRENT ROW)`",
+        "`avg(x) OVER (ORDER BY d ROWS BETWEEN 2 PRECEDING AND CURRENT ROW)`",
+        "`avg(x) OVER (ORDER BY d RANGE 3)`",
+        "`avg(x) OVER (PARTITION BY 3)`",
+      ],
+      answer: 1,
+      explanation: "Два рядки раніше плюс поточний дають три. Зверніть увагу: `3 PRECEDING` включив би чотири рядки.",
+    },
+    {
+      question: "Чим `RANGE` відрізняється від `ROWS` за однакових значень сортування?",
+      options: [
+        "Нічим",
+        "`RANGE` завжди швидший",
+        "`RANGE` включає в рамку всі рядки, рівні за `ORDER BY`; `ROWS` рахує фізичні рядки",
+        "`RANGE` працює лише з датами і числами, а `ROWS` підходить для стовпців сортування будь-якого типу",
+      ],
+      answer: 2,
+      explanation: "Для `RANGE` рівні значення сортування утворюють одну «точку», тож наростаюча сума на дублікатах збігається; `ROWS` накопичує по одному рядку.",
+    },
+    {
+      question: "Чому `last_value(x) OVER (ORDER BY d)` не повертає останнє значення партиції?",
+      options: [
+        "Рамка за замовчуванням закінчується на поточному рядку, а не в кінці партиції",
+        "Через NULL у даних",
+        "Функція `last_value` не підтримує `ORDER BY` і бере рядки в порядку зберігання",
+        "Потрібно використовувати `LEAD`",
+      ],
+      answer: 0,
+      explanation: "Щоб побачити останній рядок партиції, потрібна рамка `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="window-frames-cards"
+  cards={[
+    { front: "Наростаючий підсумок", back: "`sum(x) OVER (ORDER BY d)` або явно `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`." },
+    { front: "Ковзне середнє за 7 рядків", back: "`avg(x) OVER (ORDER BY d ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)`; перші 6 рядків — з неповною рамкою." },
+    { front: "ROWS, RANGE, GROUPS", back: "ROWS — фізичні рядки; RANGE — за значенням (рівні йдуть разом); GROUPS — групи рівних значень." },
+    { front: "Як виправити last_value?", back: "Явна рамка `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`." },
+  ]}
+/>
+
+## Підсумки
+
+- Рамка вікна визначає, за якими рядками партиції рахується функція для поточного рядка; задається `ROWS`, `RANGE` або `GROUPS`.
+- Наростаючий підсумок — `sum() OVER (ORDER BY …)`, ковзне середнє — `avg() OVER (ORDER BY … ROWS BETWEEN n PRECEDING AND CURRENT ROW)`.
+- За нічиїх у сортуванні `RANGE` об’єднує рівні рядки, а `ROWS` іде по одному; для накопичень додавайте унікальний тай-брейкер.
+- `last_value` і `nth_value` з рамкою за замовчуванням дають несподіваний результат: задавайте `UNBOUNDED FOLLOWING`.
+- `ROWS` рахує рядки, а не дні: за пропусків у датах спочатку побудуйте календар.

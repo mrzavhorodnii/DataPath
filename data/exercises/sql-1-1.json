@@ -1,0 +1,92 @@
+[
+  {
+    "id": "sql-normalization-categories",
+    "type": "sql",
+    "level": 1,
+    "topic": "Нормалізація",
+    "title": "Які категорії та підкатегорії є в каталозі",
+    "statement": "Категорія товару зберігається прямо в таблиці `products` і повторюється в кожного товару. Виведіть список **унікальних** пар `category` і `subcategory`.\n\nПідказка щодо синтаксису: прибрати повтори дозволяє слово `DISTINCT` одразу після `SELECT`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\nSELECT\nFROM products\n",
+    "solution": "SELECT DISTINCT category, subcategory\nFROM products;",
+    "ordered": false,
+    "hints": [
+      "Стовпців потрібно лише два: `category` і `subcategory`, а таблиця — `products`.",
+      "Якщо просто вибрати ці два стовпці, пари повторяться в кожного товару. `DISTINCT` залишає кожну пару один раз: `SELECT DISTINCT a, b`.",
+      "`SELECT DISTINCT category, subcategory FROM products;`"
+    ],
+    "explanation": "`DISTINCT` застосовується до всього рядка результату цілком, а не до першого стовпця: унікальною вважається пара (category, subcategory).\n\nТе, що пар усього кілька десятків за сотні товарів, — ознака денормалізації: інформація про категорії повторюється. У нормалізованій схемі для неї був би окремий довідник."
+  },
+  {
+    "id": "sql-types-float-trap",
+    "type": "sql",
+    "level": 1,
+    "topic": "Типи даних",
+    "title": "Чи рівні 0,1 + 0,2 і 0,3",
+    "statement": "Перевірте обидва варіанти одним запитом: виведіть два логічні стовпці `float_equal` і `numeric_equal`.\n\nУ першому порівняйте `0.1::float8 + 0.2::float8` з `0.3`, у другому — `0.1::numeric + 0.2::numeric` з `0.3`.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\nSELECT\n",
+    "checkColumnNames": true,
+    "solution": "SELECT (0.1::float8 + 0.2::float8 = 0.3)   AS float_equal,\n       (0.1::numeric + 0.2::numeric = 0.3) AS numeric_equal;",
+    "hints": [
+      "Потрібно два вирази порівняння в одному `SELECT`, кожен зі своїм псевдонімом (`AS`).",
+      "Приведення типу записується через `::`: `0.1::float8` — число з плаваючою точкою, `0.1::numeric` — точне десяткове.",
+      "`SELECT (0.1::float8 + 0.2::float8 = 0.3) AS float_equal, (0.1::numeric + 0.2::numeric = 0.3) AS numeric_equal;`"
+    ],
+    "explanation": "У `float8` сума `0.1 + 0.2` дорівнює `0.30000000000000004`, тому порівняння з `0.3` хибне. У `numeric` обчислення точні, і результат `true`.\n\nЦе головна причина, чому гроші зберігають у `numeric`, а порівнювати числа з плаваючою точкою через `=` не варто."
+  },
+  {
+    "id": "sql-types-int-division",
+    "type": "sql",
+    "level": 1,
+    "topic": "Типи даних",
+    "title": "Вік у десятиліттях",
+    "statement": "Виведіть для всіх користувачів `id`, `age` і `age_decades` — вік у десятиліттях (28 років → 2.8), тобто вік, поділений на 10.\n\nУ частини користувачів вік не вказано — порожнє значення (NULL) залишається порожнім.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "ordered": false,
+    "solution": "SELECT id,\n       age,\n       age / 10.0 AS age_decades\nFROM users;",
+    "hints": [
+      "Вік — ціле число. Якщо поділити його на ціле `10`, дробова частина зникне.",
+      "Зробіть дільник десятковим: `age / 10.0`.",
+      "`SELECT id, age, age / 10.0 AS age_decades FROM users;`"
+    ],
+    "explanation": "`age / 10` при цілих операндах дає 2 замість 2.8: це та сама пастка цілочисельного ділення. Запис `10.0` перетворює обчислення на десяткове.\n\nЗверніть увагу на NULL: будь-який вираз із NULL (зокрема `NULL / 10.0`) дає NULL, тож там, де вік невідомий, і результат порожній."
+  },
+  {
+    "id": "sql-types-timezone",
+    "type": "sql",
+    "level": 3,
+    "topic": "Типи даних",
+    "title": "Час реєстрації в UTC",
+    "statement": "У таблиці `users` час реєстрації зберігається як `timestamp` і означає **київський** час. Виведіть для всіх користувачів `id`, `registered_at` і `registered_utc` — той самий час, переведений в UTC.\n\nЧасовий пояс — `Europe/Kyiv` (UTC+2 взимку і UTC+3 влітку; переходи на літній час база врахує сама).",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "ordered": false,
+    "solution": "SELECT id,\n       registered_at,\n       registered_at AT TIME ZONE 'Europe/Kyiv' AT TIME ZONE 'UTC' AS registered_utc\nFROM users;",
+    "hints": [
+      "Значення типу `timestamp` не знає свого часового поясу. Спершу треба «сказати» базі, що це київський час: `registered_at AT TIME ZONE 'Europe/Kyiv'` поверне `timestamptz`.",
+      "Далі момент часу показують у потрібному поясі тим самим оператором: `... AT TIME ZONE 'UTC'` повертає `timestamp` в UTC.",
+      "`registered_at AT TIME ZONE 'Europe/Kyiv' AT TIME ZONE 'UTC'`"
+    ],
+    "explanation": "`AT TIME ZONE` працює у два кроки. У `timestamp` він **призначає** пояс і перетворює значення на `timestamptz`. У `timestamptz` він **показує** момент у потрібному поясі, повертаючи `timestamp`.\n\nТому для переведення з «київських годин» в UTC оператор застосовується двічі. Якщо застосувати його лише один раз, результат залежатиме від часового поясу вашої сесії і буде неправильним."
+  },
+  {
+    "id": "sql-normalization-city-country",
+    "type": "sql",
+    "level": 2,
+    "topic": "Нормалізація",
+    "title": "Місто визначає країну",
+    "statement": "У таблиці `users` країна і місто зберігаються поруч. Виведіть усі **унікальні** пари `country` і `city`.\n\nПодивіться на результат: в одного міста одна країна, отже, `country` залежить від `city`, а не від користувача — це порушення третьої нормальної форми, і в ідеальній схемі потрібен довідник міст.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT DISTINCT country, city\nFROM users;",
+    "hints": [
+      "Потрібно два стовпці: `country` і `city` з таблиці `users`.",
+      "Повтори прибирає `DISTINCT` одразу після `SELECT`.",
+      "`SELECT DISTINCT country, city FROM users;`"
+    ],
+    "explanation": "Пар «країна + місто» у рази менше, ніж користувачів: одні й ті самі пари повторюються в тисячах рядків. У нормалізованій схемі їх винесли б у довідник міст, а в `users` залишився б лише `city_id`. Заодно в результаті видно «брудні» написання одного міста — це вже питання якості даних, а не нормальних форм.",
+    "checkColumnNames": true
+  }
+]

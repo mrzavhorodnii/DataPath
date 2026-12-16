@@ -1,0 +1,180 @@
+---
+title: "Робота з файлами і pathlib"
+section: "2.5 Файли і помилки"
+order: 12
+minutes: 45
+level: 2
+summary: "Як читати й записувати текстові файли через with open, вказувати кодування, працювати зі шляхами через pathlib і зберігати результати розрахунків."
+prerequisites:
+  - python/math-statistics-json-csv
+---
+
+## Навіщо це аналітику
+
+Дані приходять файлами (CSV, Excel, JSON, логи), а результати йдуть звітами у файли. Тому читання і запис — робочий мінімум. У браузерній пісочниці файлова система віртуальна і тимчасова, але всі прийоми рівно такі самі, як на вашому комп’ютері.
+
+<Intuition>
+
+Файл — це книга. Щоб працювати з нею, її потрібно відкрити (`open`), прочитати або дописати і обов’язково закрити. Конструкція `with` закриє книгу за вас, навіть якщо по дорозі щось пішло не так.
+
+</Intuition>
+
+## with open
+
+<PythonSandbox
+  code={`path = "/tmp/report.txt"
+
+with open(path, "w", encoding="utf-8") as f:
+    f.write("Звіт за замовленнями\\n")
+    f.write("email: 120\\n")
+    f.write("organic: 480\\n")
+
+with open(path, encoding="utf-8") as f:
+    text = f.read()
+print(text)
+
+with open(path, encoding="utf-8") as f:
+    for line in f:                       # читання по рядках
+        print(line.strip().upper())`}
+/>
+
+Рядок `"\\n"` — це символ переведення рядка: `write` сам його не додає. Під час читання він лишається в кінці кожного рядка, тому в циклі зазвичай викликають `line.strip()`. Метод `f.read()` читає весь файл одразу, а цикл `for line in f` — по рядку, що безпечніше для великих файлів.
+
+Режими відкриття: `"r"` читання (за замовчуванням), `"w"` запис (стирає старий вміст!), `"a"` дозапис у кінець, `"b"` двійковий (`"rb"`, `"wb"`). Завжди вказуйте `encoding="utf-8"` для текстових файлів, інакше кирилиця на різних системах може перетворитися на «крякозябри».
+
+<Mistake title="режим w стирає файл">
+
+`open("data.csv", "w")` одразу обнуляє файл, навіть якщо ви нічого не записали. Для безпечного доповнення використовуйте `"a"`, а для результатів — окремий файл з новою назвою. Також не забувайте про `with`: без нього файл може лишитися незакритим, і дані не скинуться на диск.
+
+</Mistake>
+
+## pathlib
+
+`pathlib.Path` — зручний і незалежний від системи спосіб працювати зі шляхами. Оператор `/` з’єднує частини шляху, а властивості розбирають його на частини: `.name` (назва файлу), `.stem` (назва без розширення), `.suffix` (розширення), `.parent` (батьківська папка). Сам файл для цього існувати не повинен. Методи `write_text` і `read_text` записують і читають файл цілком одним рядком коду:
+
+<PythonSandbox
+  code={`from pathlib import Path
+
+folder = Path("/tmp/reports")
+folder.mkdir(exist_ok=True)
+
+file = folder / "2025-12.txt"
+file.write_text("виручка: 19478155\\n", encoding="utf-8")
+
+print(file.exists(), file.name, file.stem, file.suffix)
+print(file.read_text(encoding="utf-8"))
+print([p.name for p in folder.glob("*.txt")])
+print(file.parent)`}
+/>
+
+## Запис CSV і JSON
+
+<PythonSandbox
+  code={`import csv
+import json
+from pathlib import Path
+
+rows = [{"channel": "email", "orders": 120}, {"channel": "organic", "orders": 480}]
+folder = Path("/tmp/out")
+folder.mkdir(exist_ok=True)
+
+with open(folder / "orders.csv", "w", newline="", encoding="utf-8") as f:
+    writer = csv.DictWriter(f, fieldnames=["channel", "orders"])
+    writer.writeheader()
+    writer.writerows(rows)
+
+(folder / "orders.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+
+print((folder / "orders.csv").read_text(encoding="utf-8"))
+print(json.loads((folder / "orders.json").read_text(encoding="utf-8")))`}
+/>
+
+`csv.DictWriter` записує словники: у `fieldnames` вказують порядок стовпців, `writeheader()` пише заголовки, `writerows(rows)` — усі рядки. Файл CSV назад читається через уже знайомий `csv.DictReader(f)`, і всі значення знову стають рядками. Параметр `newline=""` під час запису CSV прибирає зайві порожні рядки на Windows.
+
+<Tip title="шлях до даних з ноутбука">
+
+Хардкодити абсолютні шляхи на кшталт `C:\Users\Anna\data.csv` не можна: у колеги такого шляху немає. Використовуйте відносні шляхи від папки проекту (`Path("data") / "orders.csv"`) або змінну `DATA_DIR` в одному місці.
+
+</Tip>
+
+<RealWork>
+
+Типовий скрипт аналітика: знайти всі CSV у папці (`glob`), прочитати, об’єднати, порахувати підсумки і записати результат з датою в назві. `pathlib` робить такі сценарії короткими і переносними між Windows, macOS і Linux.
+
+</RealWork>
+
+<Interview>
+
+«Навіщо потрібен `with` під час відкриття файлу?» — гарантує закриття файлу навіть за помилки. «У чому різниця між `"w"` і `"a"`?» — `"w"` перезаписує файл, `"a"` дописує в кінець.
+
+</Interview>
+
+## Практика
+
+Усі завдання розв’язуються лише тим, що вже пройдено до цього уроку. Завдання розбиті за рівнями: ідіть згори вниз.
+
+### Рівень 1: новий прийом
+
+Один прийом із цього уроку, майже без зв’язку з іншими темами.
+
+<PandasExercise id="py-file-write-read" />
+
+<PandasExercise id="py-path-parts" />
+
+### Рівень 2: разом із пройденим
+
+Прийом з уроку потрібно поєднати з тим, що ви вже знаєте з попередніх уроків.
+
+<PandasExercise id="py-file-count-lines" />
+
+<PandasExercise id="py-file-json-roundtrip" />
+
+### Рівень 3: самостійне завдання
+
+Завдання цілком: план розв’язання придумуєте самі. Нових тем тут немає, лише те, що вже пройдено.
+
+<PandasExercise id="py-file-csv-summary" />
+
+## Перевірте себе
+
+<Quiz
+  id="python-files"
+  questions={[
+    {
+      question: "Що робить режим `\"w\"` під час відкриття існуючого файлу?",
+      options: ["Дописує нові рядки в кінець файлу", "Відкриває лише для читання", "Створює копію", "Повністю перезаписує файл"],
+      answer: 3,
+      explanation: "Режим `\"w\"` обнуляє вміст файлу під час відкриття; для дозапису використовуйте `\"a\"`.",
+    },
+    {
+      question: "Навіщо використовувати `with open(...) as f:`?",
+      options: ["Це швидше", "Файл гарантовано закриється після блоку, навіть за помилки", "Це єдиний спосіб читати файли в Python 3, звичайний `open` застарів", "Він додає кодування"],
+      answer: 1,
+      explanation: "Менеджер контексту закриває файл автоматично.",
+    },
+    {
+      question: "Що поверне `Path(\"/tmp/reports\") / \"a.txt\"`?",
+      options: ["Помилку", "Рядок `\"a.txt\"`", "Шлях `/tmp/reports/a.txt`", "Помилку: шляхи не можна ділити один на одного"],
+      answer: 2,
+      explanation: "Оператор `/` у `Path` з’єднує частини шляху незалежно від операційної системи.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="python-files-cards"
+  cards={[
+    { front: "Режими open", back: "`r` читання, `w` запис із перезаписом, `a` дозапис, `b` двійковий; завжди `encoding=\"utf-8\"`." },
+    { front: "pathlib", back: "`Path(\"dir\") / \"file.csv\"`, `.exists()`, `.read_text()`, `.write_text()`, `.glob(\"*.csv\")`." },
+    { front: "CSV під час запису", back: "`open(path, \"w\", newline=\"\", encoding=\"utf-8\")` і `csv.DictWriter`." },
+    { front: "Шляхи в проєктах", back: "Лише відносні від кореня проєкту або з змінної, а не абсолютні шляхи вашого комп’ютера." },
+  ]}
+/>
+
+## Підсумки
+
+- Файли відкривають через `with open(path, mode, encoding="utf-8")`; блок сам закриє файл.
+- Режим `"w"` стирає файл, `"a"` дописує; для тексту завжди вказуйте кодування.
+- `pathlib.Path` збирає шляхи оператором `/`, уміє `exists`, `read_text`, `write_text`, `glob`.
+- CSV і JSON записуються через `csv.DictWriter` і `json.dumps` (`ensure_ascii=False`).
+- Не зашивайте абсолютні шляхи: проєкт має запускатися на будь-якій машині.

@@ -1,0 +1,20 @@
+[
+  {
+    "id": "iv-case-orders-per-day",
+    "type": "sql",
+    "level": 1,
+    "topic": "Співбесіда: продуктові кейси",
+    "title": "Перевірка оцінки: замовлення на добу",
+    "statement": "Перевірте оціночне завдання фактом. Для грудня 2025 року (31 день) поверніть один рядок: `orders` (кількість замовлень будь-якого статусу), `per_day` (в середньому на добу, 1 знак), `buyers` (кількість клієнтів із замовленнями) і `buyers_share_pct` (частка від усіх зареєстрованих клієнтів, 1 знак).",
+    "dataset": "shopflow",
+    "starter": "SELECT\n  -- orders, per_day, buyers, buyers_share_pct\nFROM orders\nWHERE ordered_at >= '2025-12-01' AND ordered_at < '2026-01-01';",
+    "solution": "SELECT count(*) AS orders,\n       round(count(*)::numeric / 31, 1) AS per_day,\n       count(DISTINCT user_id) AS buyers,\n       round(100.0 * count(DISTINCT user_id) / (SELECT count(*) FROM users), 1) AS buyers_share_pct\nFROM orders\nWHERE ordered_at >= '2025-12-01' AND ordered_at < '2026-01-01';",
+    "hints": [
+      "Період — грудень 2025: `ordered_at >= '2025-12-01' AND ordered_at < '2026-01-01'`.",
+      "Замовлення — `count(*)`, клієнти — `count(DISTINCT user_id)`, база — `(SELECT count(*) FROM users)`.",
+      "На добу — число замовлень, поділене на 31, `round(…, 1)`."
+    ],
+    "explanation": "Факт: близько 80 замовлень на добу і 13% бази, яка оформила замовлення. Оцінка за припущеннями (15% бази × 3 замовлення) дала 73 — розбіжність 9%, для оціночного завдання це чудовий результат.",
+    "checkColumnNames": true
+  }
+]

@@ -1,0 +1,206 @@
+[
+  {
+    "id": "py-np-array-stats",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: NumPy",
+    "title": "Статистика масиву",
+    "statement": "Дано масив `a = np.array([450, 120, 990, 300, 120])`. Збережіть у `result` словник `{\"mean\": …, \"max\": …, \"argmax\": …, \"unique\": …}`: середнє, максимум, позицію максимуму та кількість унікальних значень.",
+    "datasets": [],
+    "starter": "import numpy as np\n\na = np.array([450, 120, 990, 300, 120])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\na = np.array([450, 120, 990, 300, 120])\nresult = {\"mean\": float(a.mean()), \"max\": int(a.max()), \"argmax\": int(a.argmax()), \"unique\": int(len(np.unique(a)))}",
+    "hints": [
+      "Середнє, максимум і позицію максимуму повертають методи `mean`, `max`, `argmax`.",
+      "Кількість унікальних — `len(np.unique(a))`.",
+      "Перетворіть числа NumPy на `float` і `int`, щоб вони стали звичайними значеннями Python."
+    ],
+    "explanation": "Методи масиву працюють векторно. `np.unique` повертає відсортовані унікальні значення; у Pandas — `nunique()`."
+  },
+  {
+    "id": "py-np-axis-sums",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: NumPy",
+    "title": "Підсумки за осями",
+    "statement": "Дано масив `orders` — замовлення за каналами (рядки) і місяцями (стовпці). Збережіть у `result` словник: `\"by_month\"` — список сум за місяцями, `\"by_channel\"` — список сум за каналами.",
+    "datasets": [],
+    "starter": "import numpy as np\n\norders = np.array([[120, 150, 170],\n                   [ 80,  95,  70],\n                   [ 40,  60,  85]])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\norders = np.array([[120, 150, 170],\n                   [ 80,  95,  70],\n                   [ 40,  60,  85]])\nresult = {\"by_month\": orders.sum(axis=0).tolist(), \"by_channel\": orders.sum(axis=1).tolist()}",
+    "hints": [
+      "Підсумок за місяцями — додавання «згори вниз»: `axis=0`.",
+      "Підсумок за каналами — за рядками: `axis=1`.",
+      "Перетворіть масиви на списки методом `.tolist()`."
+    ],
+    "explanation": "`axis=0` згортає рядки (результат — по стовпцю), `axis=1` — стовпці (результат — по рядку). Ті самі осі у Pandas."
+  },
+  {
+    "id": "py-np-slice-block",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: NumPy",
+    "title": "Блок двовимірного масиву",
+    "statement": "Дано масив `m = np.arange(1, 17).reshape(4, 4)`. Збережіть у `result` суму елементів внутрішнього блоку: рядки 1–2 і стовпці 1–2 (індексація з нуля, чотири центральні елементи).",
+    "datasets": [],
+    "starter": "import numpy as np\n\nm = np.arange(1, 17).reshape(4, 4)\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\nm = np.arange(1, 17).reshape(4, 4)\nresult = int(m[1:3, 1:3].sum())",
+    "hints": [
+      "Зріз за двома осями: `m[рядки, стовпці]`.",
+      "Центральний блок 2×2 — це `m[1:3, 1:3]`.",
+      "Додайте елементи методом `sum()`."
+    ],
+    "explanation": "Матриця 4×4 з числами від 1 до 16; центральні елементи — 6, 7, 10, 11, їх сума 34."
+  },
+  {
+    "id": "py-np-reshape-mean",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: NumPy",
+    "title": "Форма і середнє за рядками",
+    "statement": "Дано одновимірний масив `a = np.arange(1, 13)` — виручка за місяцями трьох років. Перетворіть його на таблицю 3×4 (рядки — роки) і збережіть у `result` список середніх значень за роками з точністю до 1 знаку.",
+    "datasets": [],
+    "starter": "import numpy as np\n\na = np.arange(1, 13)\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\na = np.arange(1, 13)\nresult = a.reshape(3, 4).mean(axis=1).round(1).tolist()",
+    "hints": [
+      "Форма «3 рядки, 4 стовпці» — `reshape(3, 4)`.",
+      "Середнє за кожним рядком — `mean(axis=1)`.",
+      "Округлення `round(1)` і `tolist()` для результату."
+    ],
+    "explanation": "`reshape` не копіює дані — змінюється лише погляд на них. Середні за роками: 2.5, 6.5, 10.5."
+  },
+  {
+    "id": "py-np-vector-revenue",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: NumPy",
+    "title": "Виручка без циклу",
+    "statement": "Дано масиви цін `price` і кількостей `qty`. Порахуйте сумарну виручку **без циклу** і збережіть у `result` число.",
+    "datasets": [],
+    "starter": "import numpy as np\n\nprice = np.array([450, 120, 990, 300])\nqty = np.array([2, 5, 1, 3])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\nprice = np.array([450, 120, 990, 300])\nqty = np.array([2, 5, 1, 3])\nresult = float((price * qty).sum())",
+    "hints": [
+      "Арифметика над масивами виконується поелементно.",
+      "Виручка за позиціями — `price * qty`.",
+      "Додайте: `.sum()`."
+    ],
+    "explanation": "Той самий розрахунок циклом дав би те саме число, але помітно повільніше на великих даних. У Pandas — `(df.price * df.qty).sum()`."
+  },
+  {
+    "id": "py-np-broadcast-plan",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: NumPy",
+    "title": "Відхилення від плану через broadcasting",
+    "statement": "Дано масив фактичних замовлень `fact` (канали × місяці) і масив плану за місяцями `plan` (один рядок із трьох значень). Збережіть у `result` масив відхилень `fact - plan`, перетворений на список списків.",
+    "datasets": [],
+    "starter": "import numpy as np\n\nfact = np.array([[120, 150, 170],\n                 [ 80,  95,  70]])\nplan = np.array([100, 100, 100])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\nfact = np.array([[120, 150, 170],\n                 [ 80,  95,  70]])\nplan = np.array([100, 100, 100])\nresult = (fact - plan).tolist()",
+    "hints": [
+      "Форми `(2, 3)` і `(3,)` сумісні.",
+      "Віднімання застосується до кожного рядка.",
+      "Результат перетворіть на списки через `.tolist()`."
+    ],
+    "explanation": "Broadcasting розтягує `plan` на обидва рядки без явного циклу і без копіювання даних."
+  },
+  {
+    "id": "py-np-where-segment",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: NumPy",
+    "title": "Сегменти через np.where і np.select",
+    "statement": "Дано суми замовлень `amount`. Збережіть у `result` список сегментів: `\"VIP\"` для сум від 10000, `\"середній\"` для сум від 3000 до 9999, інакше `\"дрібний\"`.",
+    "datasets": [],
+    "starter": "import numpy as np\n\namount = np.array([450, 3200, 12000, 800, 7500, 10000])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\namount = np.array([450, 3200, 12000, 800, 7500, 10000])\nresult = np.select([amount >= 10000, amount >= 3000], [\"VIP\", \"середній\"], default=\"дрібний\").tolist()",
+    "hints": [
+      "Кілька умов разом обирає `np.select`.",
+      "Умови перелічують від суворішої до менш суворої.",
+      "Значення `default` — для всіх інших елементів."
+    ],
+    "explanation": "`np.select` — векторний `CASE WHEN`. Порядок умов важливий: спрацьовує перша підхідна."
+  },
+  {
+    "id": "py-np-share-rows",
+    "type": "python",
+    "level": 3,
+    "topic": "Python: NumPy",
+    "title": "Частки всередині рядків",
+    "statement": "Дано масив `orders` (канали × місяці). Порахуйте частку кожного місяця в підсумку свого каналу, округліть до 3 знаків і збережіть у `result` як список списків.",
+    "datasets": [],
+    "starter": "import numpy as np\n\norders = np.array([[120, 150, 170],\n                   [ 80,  95,  70],\n                   [ 40,  60,  85]])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\norders = np.array([[120, 150, 170],\n                   [ 80,  95,  70],\n                   [ 40,  60,  85]])\nresult = (orders / orders.sum(axis=1, keepdims=True)).round(3).tolist()",
+    "hints": [
+      "Підсумок за каналом — `orders.sum(axis=1)`.",
+      "Щоб розтягнути підсумок назад на рядки, збережіть вісь: `keepdims=True`.",
+      "Поділіть `orders` на підсумки і округліть `round(3)`."
+    ],
+    "explanation": "`keepdims=True` робить форму підсумку `(3, 1)`, сумісну з `(3, 3)`. Без нього ділення дало б хибну прив’язку підсумків."
+  },
+  {
+    "id": "py-np-mask-filter",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: NumPy",
+    "title": "Фільтр за двома умовами",
+    "statement": "Дано масив сум `amount`. Збережіть у `result` список значень строго більших за 500 **і** менших за 8000 у вихідному порядку.",
+    "datasets": [],
+    "starter": "import numpy as np\n\namount = np.array([450, 3200, 12000, 800, 7500, 90, 500, 7999])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\namount = np.array([450, 3200, 12000, 800, 7500, 90, 500, 7999])\nresult = amount[(amount > 500) & (amount < 8000)].tolist()",
+    "hints": [
+      "Умови з’єднуються оператором `&` (не `and`).",
+      "Кожне порівняння беріть у дужки.",
+      "Маскою індексують масив: `amount[маска]`."
+    ],
+    "explanation": "Дужки обов’язкові: у `&` пріоритет вищий, ніж у `>`. Значення рівно 500 не підходить: умова строга."
+  },
+  {
+    "id": "py-np-mask-share",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: NumPy",
+    "title": "Частка за умовою",
+    "statement": "Дано масив `amount`. Порахуйте частку замовлень більших за 1000 (у відсотках, округліть до 1 знаку) і збережіть у `result`.",
+    "datasets": [],
+    "starter": "import numpy as np\n\namount = np.array([450, 3200, 12000, 800, 7500, 90, 1500, 640])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\namount = np.array([450, 3200, 12000, 800, 7500, 90, 1500, 640])\nresult = round(float((amount > 1000).mean() * 100), 1)",
+    "hints": [
+      "Порівняння дає булів масив.",
+      "Середнє булевого масиву — частка істинних значень.",
+      "Помножте на 100 і округліть."
+    ],
+    "explanation": "`True` рахується як 1, `False` як 0, тому `mask.mean()` — частка. Це прийом «частка за умовою» в один рядок."
+  },
+  {
+    "id": "py-np-top-three",
+    "type": "python",
+    "level": 3,
+    "topic": "Python: NumPy",
+    "title": "Три найбільші значення та їх позиції",
+    "statement": "Дано масив `amount`. Збережіть у `result` кортеж із двох списків: три найбільші значення за спаданням і їх позиції у вихідному масиві (у тому самому порядку).",
+    "datasets": [],
+    "starter": "import numpy as np\n\namount = np.array([450, 3200, 12000, 800, 7500, 90])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\namount = np.array([450, 3200, 12000, 800, 7500, 90])\norder = np.argsort(amount)[::-1][:3]\nresult = (amount[order].tolist(), order.tolist())",
+    "hints": [
+      "`np.argsort` повертає індекси за зростанням.",
+      "Для спадання розверніть масив індексів `[::-1]` і візьміть три перших.",
+      "Значення отримайте індексацією `amount[order]`."
+    ],
+    "explanation": "`argsort` — основа «топ-N із позиціями». У Pandas — `nlargest` і `idxmax`."
+  },
+  {
+    "id": "py-np-rng-sample",
+    "type": "python",
+    "level": 3,
+    "topic": "Python: NumPy",
+    "title": "Відтворювана симуляція",
+    "statement": "Змоделюйте 1000 експериментів: у кожному 500 відвідувачів і конверсія 4% (біноміальний розподіл). Використовуйте `np.random.default_rng(10)`. Збережіть у `result` кортеж: середню кількість замовлень (округліть до 1 знаку) і кількість експериментів, де замовлень не менше 25.",
+    "datasets": [],
+    "starter": "import numpy as np\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nrng = np.random.default_rng(10)\norders = rng.binomial(n=500, p=0.04, size=1000)\nresult = (round(float(orders.mean()), 1), int((orders >= 25).sum()))",
+    "hints": [
+      "Генератор створює `np.random.default_rng(10)`.",
+      "Біноміальні розіграші: `rng.binomial(n=500, p=0.04, size=1000)`.",
+      "Середнє — `.mean()`, кількість експериментів — `(orders >= 25).sum()`."
+    ],
+    "explanation": "Із фіксованим `seed` результат повторюється під час кожного запуску. Очікуване середнє — 500 × 0,04 = 20 замовлень."
+  }
+]

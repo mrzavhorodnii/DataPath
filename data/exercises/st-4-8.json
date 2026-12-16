@@ -1,0 +1,75 @@
+[
+  {
+    "id": "st-corr-price-cost",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика: зв’язки",
+    "title": "Кореляція ціни і собівартості",
+    "statement": "У таблиці `products` у частини товарів немає `cost`. Для товарів з відомою собівартістю порахуйте кореляцію `price` і `cost` за Пірсоном і за Спірменом (`stats.pearsonr`, `stats.spearmanr`). Збережіть у `result` словник `{\"pearson\": ..., \"spearman\": ...}`, значення округліть до 3 знаків.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "from scipy import stats\n\nd = products.dropna(subset=[\"cost\"])\n\n# Ваш код\nresult = ...\n",
+    "solution": "from scipy import stats\n\nd = products.dropna(subset=[\"cost\"])\nresult = {\"pearson\": round(stats.pearsonr(d[\"price\"], d[\"cost\"])[0], 3), \"spearman\": round(stats.spearmanr(d[\"price\"], d[\"cost\"])[0], 3)}",
+    "hints": [
+      "Відфільтруйте товари без собівартості: `dropna(subset=[\"cost\"])`.",
+      "`stats.pearsonr(x, y)[0]` — коефіцієнт.",
+      "Складіть словник і округліть."
+    ],
+    "explanation": "Ціна і собівартість пов’язані майже лінійно: r = 0,979, ρ = 0,984."
+  },
+  {
+    "id": "st-corr-spearman-outlier",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: зв’язки",
+    "title": "Викид: Пірсон проти Спірмена",
+    "statement": "У масивах `x` і `y` майже ідеальна пряма, але останній `y` замінено викидом. Збережіть у `result` словник `{\"pearson\": ..., \"spearman\": ...}` — коефіцієнти, округлені до 2 знаків.",
+    "datasets": [],
+    "starter": "import numpy as np\nfrom scipy import stats\n\nx = np.arange(1, 11)\ny = x + np.array([0.5, -0.4, 0.3, -0.2, 0.4, -0.5, 0.2, -0.3, 0.1, -0.1])\ny[-1] = -20\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nfrom scipy import stats\n\nx = np.arange(1, 11)\ny = x + np.array([0.5, -0.4, 0.3, -0.2, 0.4, -0.5, 0.2, -0.3, 0.1, -0.1])\ny[-1] = -20\nresult = {\"pearson\": round(stats.pearsonr(x, y)[0], 2), \"spearman\": round(stats.spearmanr(x, y)[0], 2)}",
+    "hints": [
+      "`stats.pearsonr(x, y)[0]` і `stats.spearmanr(x, y)[0]`.",
+      "Викид сильно впливає на Пірсона.",
+      "Округліть значення до 2 знаків."
+    ],
+    "explanation": "Пірсон падає до −0,24, Спірмен залишається додатним (0,45): ранги стійкіші до викидів."
+  },
+  {
+    "id": "st-corr-channels",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: зв’язки",
+    "title": "Кореляція витрат і кліків за каналами",
+    "statement": "Для кожного каналу `marketing_spend.channel` порахуйте кореляцію Пірсона між `spend` і `clicks` (для каналів, де `clicks` змінюється: `nunique() > 1`). Збережіть у `result` таблицю `channel`, `r` (округліть `r` до 3 знаків), відсортовану за `channel`.",
+    "datasets": [
+      "marketing_spend"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\nrows = []\nfor ch, g in marketing_spend.groupby(\"channel\"):\n    if g[\"clicks\"].nunique() > 1 and g[\"spend\"].nunique() > 1:\n        rows.append((ch, round(g[\"spend\"].corr(g[\"clicks\"]), 3)))\nresult = pd.DataFrame(rows, columns=[\"channel\", \"r\"]).sort_values(\"channel\").reset_index(drop=True)",
+    "hints": [
+      "Цикл за `groupby(\"channel\")`.",
+      "`g[\"spend\"].corr(g[\"clicks\"])` — кореляція Пірсона.",
+      "Зберіть `DataFrame` з пар і відсортуйте за `channel` (pandas імпортовано як `pd`)."
+    ],
+    "explanation": "Всередині каналів r = 0,97–0,98, а за всіма рядками разом — 0,87: об’єднання груп послаблює зв’язок.",
+    "ordered": true
+  },
+  {
+    "id": "st-corr-confounder",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: зв’язки",
+    "title": "Змішувальний фактор: наївна і «чесна» різниця",
+    "statement": "У симуляції покупка залежить лише від лояльності (`loyal`), але акцію (`discount_seen`) частіше бачать лояльні. `bought` — чи купив користувач. Збережіть у `result` словник `{\"naive\": ..., \"loyal\": ...}`: різниця часток тих, хто купив, серед «бачили акцію» мінус «не бачили акцію» за всіма користувачами і всередині лояльних — у відсоткових пунктах, округлені до 1 знака.",
+    "datasets": [],
+    "starter": "import numpy as np\n\nrng = np.random.default_rng(1)\nn = 2000\nloyal = rng.random(n) < 0.3\ndiscount_seen = rng.random(n) < np.where(loyal, 0.7, 0.2)\nbought = rng.random(n) < 0.05 + 0.25 * loyal\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\nrng = np.random.default_rng(1)\nn = 2000\nloyal = rng.random(n) < 0.3\ndiscount_seen = rng.random(n) < np.where(loyal, 0.7, 0.2)\nbought = rng.random(n) < 0.05 + 0.25 * loyal\nnaive = bought[discount_seen].mean() - bought[~discount_seen].mean()\ninner = bought[loyal & discount_seen].mean() - bought[loyal & ~discount_seen].mean()\nresult = {\"naive\": round(naive * 100, 1), \"loyal\": round(inner * 100, 1)}",
+    "hints": [
+      "Булеві маски: `discount_seen`, `~discount_seen`, `loyal & discount_seen`.",
+      "Частка тих, хто купив, — `bought[mask].mean()`.",
+      "Різницю часток помножте на 100."
+    ],
+    "explanation": "Наївна різниця близько +10 п. п., усередині лояльних — близько −1: акція ні до чого, уся справа в лояльності."
+  }
+]

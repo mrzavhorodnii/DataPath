@@ -1,0 +1,249 @@
+---
+title: "datetime і collections: дати, Counter, defaultdict"
+section: "2.4 Модулі та стандартна бібліотека"
+order: 10
+minutes: 50
+level: 2
+summary: "Як працювати з датами й інтервалами через datetime і timedelta, форматувати й розбирати дати та використовувати Counter, defaultdict і namedtuple для підрахунку й групування."
+prerequisites:
+  - python/modules-imports
+---
+
+## Навіщо це аналітику
+
+Дати — найпідступніший тип даних: формат запису, часові пояси, межі місяців, різниця в днях. Модуль `datetime` розв’язує ці завдання, а його логіка один в один повторюється в Pandas (`to_datetime`, `.dt`). Модуль `collections` дає готові структури для підрахунку і групування — те, що ви раніше писали вручну через `get`.
+
+<Intuition>
+
+`date` — календарний день, `datetime` — день плюс час, `timedelta` — тривалість («3 дні і 4 години»). Дата мінус дата дає `timedelta`, дата плюс `timedelta` дає нову дату — як арифметика на календарі.
+
+</Intuition>
+
+## Дати і час
+
+<PythonSandbox
+  code={`from datetime import date, datetime, timedelta
+
+d = date(2025, 12, 31)
+print(d, d.year, d.month, d.day, d.weekday())   # понеділок = 0
+
+now = datetime(2025, 12, 31, 21, 35, 28)
+print(now.date(), now.time(), now.hour)
+
+print(d + timedelta(days=1))                   # наступний день
+print(d - date(2025, 1, 1))                    # timedelta
+print((d - date(2025, 1, 1)).days)`}
+/>
+
+| Вираз | Результат | Тип |
+|---|---|---|
+| `date(2025, 12, 31) - date(2025, 1, 1)` | 364 дні | `timedelta` |
+| `date(2025, 12, 31) + timedelta(days=1)` | 2026-01-01 | `date` |
+| `(date(2025, 12, 31) - date(2025, 1, 1)).days` | `364` | `int` |
+
+Різниця дат — об’єкт `timedelta`, а звичайне число лежить в його атрибуті `.days`. Додавати дві дати не можна: це не має сенсу. Метод `d.weekday()` повертає номер дня тижня, де понеділок — 0.
+
+## Розбір і форматування
+
+У даних дати часто лежать текстом. `strptime` (string parse time) перетворює рядок на дату за шаблоном, `strftime` (string format time) — дату на рядок. Метод `date.fromisoformat` розбирає формат `РРРР-ММ-ДД` без шаблону, а `.isoformat()` виконує зворотне перетворення. Основні коди: `%Y` рік, `%m` місяць, `%d` день, `%H` години, `%M` хвилини, `%S` секунди, `%B` назва місяця, `%A` день тижня.
+
+<PythonSandbox
+  code={`from datetime import datetime
+
+raw = "31.12.2025 21:35"
+parsed = datetime.strptime(raw, "%d.%m.%Y %H:%M")
+print(parsed)
+print(parsed.strftime("%Y-%m-%d"))
+print(parsed.strftime("%d/%m/%y"))
+
+# формат ISO 8601 розбирається без шаблону
+print(datetime.fromisoformat("2025-12-31T21:35:28"))
+print(parsed.isoformat())`}
+/>
+
+<Mistake title="день і місяць місцями">
+
+Рядок `03/04/2025` для американця — 4 березня, для українця — 3 квітня. Якщо формат розбирається без явного шаблону, помилка лишається непоміченою. Завжди вказуйте формат явно (`strptime`, `format=` у `pd.to_datetime`) і зберігайте дати в ISO: `2025-04-03`.
+
+</Mistake>
+
+## Арифметика з датами
+
+Перший день місяця, кінець періоду, різниця в днях — типові завдання. Метод `d.replace(day=1)` повертає нову дату із заміненим полем. Наступний місяць шукають обхідним прийомом, бо довжина місяця буває різною: 28-е число є в будь-якому місяці, а 28 + 4 дні завжди потрапляє вже в наступний. Для 17 грудня: 28 грудня → 1 січня → замінюємо день на 1.
+
+<PythonSandbox
+  code={`from datetime import date, timedelta
+
+d = date(2025, 12, 17)
+
+first_of_month = d.replace(day=1)
+print(first_of_month)
+
+# перший день наступного місяця
+next_month = (d.replace(day=28) + timedelta(days=4)).replace(day=1)
+print(next_month)
+
+# усі дати за тиждень
+week = [d + timedelta(days=i) for i in range(7)]
+print([x.strftime("%a") for x in week])
+
+# скільки днів між датами
+registered = date(2025, 11, 3)
+print((d - registered).days)`}
+/>
+
+## Counter
+
+`Counter` рахує, скільки разів зустрівся кожен елемент. Це готова реалізація циклу з `get` з уроку про словники. По суті `Counter` — словник, тільки для відсутнього ключа повертає 0, а метод `most_common(n)` видає **список** пар `(значення, число)` від найчастіших до рідкісних:
+
+<PythonSandbox
+  code={`from collections import Counter
+
+platforms = ["ios", "android", "ios", "web", "ios", "android"]
+cnt = Counter(platforms)
+
+print(cnt)
+print(cnt["ios"], cnt["tv"])          # відсутній ключ дає 0
+print(cnt.most_common(2))             # топ-2
+print(sum(cnt.values()))
+
+cnt.update(["web", "web"])
+print(cnt.most_common())`}
+/>
+
+## defaultdict
+
+`defaultdict` створює значення за замовчуванням під час першого звернення до ключа, тому не потрібні `get` і перевірки «чи є ключ». У дужках передають тип: `defaultdict(int)` починає з 0, `defaultdict(float)` з 0.0, `defaultdict(list)` з порожнього списку. Наприкінці його перетворюють на звичайний словник через `dict(...)`:
+
+<PythonSandbox
+  code={`from collections import defaultdict
+
+orders = [
+    ("email", 450), ("organic", 1200), ("email", 90), ("organic", 300),
+]
+
+totals = defaultdict(float)      # значення за замовчуванням — 0.0
+by_channel = defaultdict(list)   # значення за замовчуванням — порожній список
+
+for channel, amount in orders:
+    totals[channel] += amount
+    by_channel[channel].append(amount)
+
+print(dict(totals))
+print(dict(by_channel))`}
+/>
+
+Це ручний аналог `GROUP BY channel` з `SUM` і `ARRAY_AGG`.
+
+## namedtuple
+
+Кортеж з іменованими полями: компактний запис для записів без повноцінного класу.
+
+<PythonSandbox
+  code={`from collections import namedtuple
+
+Order = namedtuple("Order", ["id", "channel", "amount"])
+o = Order(1, "email", 450)
+
+print(o)
+print(o.channel, o.amount, o[0])
+print(o._asdict())`}
+/>
+
+<Tip title="datetime і часові пояси">
+
+Об’єкти без часового поясу називають «наївними»: порівнювати їх із «усвідомленими» (з `tzinfo`) не можна. У подійних даних найчастіше час зберігають в UTC і переводять у локальний пояс лише для показу. У Pandas за це відповідають `tz_localize` і `tz_convert`.
+
+</Tip>
+
+<RealWork>
+
+Розрахунки за датами — основа звітів: «замовлення за останні 7 днів», «тиждень до тижня», «когорта за місяцем реєстрації». Модуль `datetime` стане в пригоді в скриптах, а в таблицях ви використовуватимете ті самі ідеї через Pandas. `Counter` і `defaultdict` рятують, коли дані приходять списками словників з API.
+
+</RealWork>
+
+<Interview>
+
+«Як отримати перший день наступного місяця?» — `(d.replace(day=28) + timedelta(days=4)).replace(day=1)` або календарна арифметика Pandas. «Чим `Counter` кращий за звичайний словник?» — готовий підрахунок, `most_common`, нульове значення для відсутніх ключів.
+
+</Interview>
+
+## Практика
+
+Усі завдання розв’язуються лише тим, що вже пройдено до цього уроку. Завдання розбиті за рівнями: ідіть згори вниз.
+
+### Рівень 1: новий прийом
+
+Один прийом із цього уроку, майже без зв’язку з іншими темами.
+
+<PandasExercise id="py-date-days-between" />
+
+<PandasExercise id="py-coll-counter-most" />
+
+### Рівень 2: разом із пройденим
+
+Прийом з уроку потрібно поєднати з тим, що ви вже знаєте з попередніх уроків.
+
+<PandasExercise id="py-date-month-start" />
+
+<PandasExercise id="py-date-weekday-counts" />
+
+<PandasExercise id="py-coll-counter-top" />
+
+<PandasExercise id="py-coll-defaultdict-sum" />
+
+### Рівень 3: самостійне завдання
+
+Завдання цілком: план розв’язання придумуєте самі. Нових тем тут немає, лише те, що вже пройдено.
+
+<PandasExercise id="py-date-month-revenue" />
+
+## Перевірте себе
+
+<Quiz
+  id="python-datetime"
+  questions={[
+    {
+      question: "Що поверне `date(2025, 12, 31) - date(2025, 12, 1)`?",
+      options: ["Число `30` — кількість днів (int)", "Дату 2025-12-30", "Помилку", "Об’єкт `timedelta` довжиною 30 днів"],
+      answer: 3,
+      explanation: "Різниця двох дат — `timedelta`; число днів доступне як `.days`.",
+    },
+    {
+      question: "Як перетворити рядок `\"31.12.2025\"` на дату?",
+      options: ["`int(\"31.12.2025\")`", "`datetime.strptime(\"31.12.2025\", \"%d.%m.%Y\")`", "`date(\"31.12.2025\", format=\"%d.%m.%Y\")`", "`\"31.12.2025\".date()`"],
+      answer: 1,
+      explanation: "`strptime` розбирає рядок за шаблоном; формат потрібно вказувати явно.",
+    },
+    {
+      question: "Що поверне `Counter(\"abca\")[\"z\"]`?",
+      options: ["Помилку `KeyError`", "`None`", "`1`", "`0`"],
+      answer: 3,
+      explanation: "Для відсутнього ключа `Counter` повертає 0.",
+    },
+    {
+      question: "Для чого потрібен `defaultdict(list)`?",
+      options: ["Щоб зберігати значення без ключів: такий словник працює як список зі швидким пошуком", "Щоб автоматично створювати порожній список під час першого звернення до нового ключа", "Щоб сортувати словник", "Щоб видаляти дублікати"],
+      answer: 1,
+      explanation: "Під час звернення до відсутнього ключа створюється значення за замовчуванням (тут `[]`), тож можна одразу робити `append`.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="python-datetime-cards"
+  cards={[
+    { front: "date, datetime, timedelta", back: "День, день з часом і тривалість; дата − дата = timedelta, `.days` дає кількість днів." },
+    { front: "strptime і strftime", back: "`strptime(рядок, формат)` → дата; `strftime(формат)` → рядок. `%Y-%m-%d`, `%H:%M`." },
+    { front: "Counter", back: "`Counter(items).most_common(n)`; для відсутнього ключа — 0." },
+    { front: "defaultdict", back: "`defaultdict(list)` / `defaultdict(float)` — значення за замовчуванням створюється під час першого звернення." },
+  ]}
+/>
+
+## Підсумки
+
+- `datetime` працює з датами і часом, `timedelta` — з тривалостями; арифметика дат інтуїтивна.
+- Формати вказуйте явно: `strptime`/`strftime` з кодами `%Y`, `%m`, `%d`; зберігайте дати в ISO.
+- `Counter` рахує частоти, `defaultdict` групує без перевірок наявності ключа, `namedtuple` називає поля кортежу.
+- Ці прийоми — ручні версії `GROUP BY`, які Pandas виконує одним рядком.
+- Обережно з часовими поясами: порівнювати «наївні» й «усвідомлені» дати не можна.

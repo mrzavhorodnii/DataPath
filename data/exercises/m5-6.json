@@ -1,0 +1,83 @@
+[
+  {
+    "id": "m5-ltv-formula",
+    "type": "python",
+    "level": 2,
+    "topic": "Метрики: LTV",
+    "title": "LTV підписника за формулою",
+    "statement": "ARPU — середній `mrr` підписки (`subscriptions`), місячний churn — `churn = 0,0694` (середнє за вересень–грудень), маржа — `0,70` (припущення). Збережіть у `result` словник `{\"arpu\": ..., \"lifetime_months\": ..., \"ltv\": ...}`: ARPU (до цілого), очікуваний термін життя `1 / churn` (1 знак) і LTV = ARPU × маржа / churn (до цілого).",
+    "datasets": [
+      "subscriptions"
+    ],
+    "starter": "churn, margin = 0.0694, 0.70\n\n# Ваш код\nresult = ...\n",
+    "solution": "churn, margin = 0.0694, 0.70\narpu = subscriptions[\"mrr\"].mean()\nresult = {\"arpu\": round(arpu), \"lifetime_months\": round(1 / churn, 1), \"ltv\": round(arpu * margin / churn)}",
+    "hints": [
+      "ARPU: `subscriptions[\"mrr\"].mean()`.",
+      "Термін життя = `1 / churn`.",
+      "LTV = `arpu * margin / churn`; округліть значення."
+    ],
+    "explanation": "LTV ≈ 3 270 ₴ за ≈ 14 місяців життя; формула припускає сталі churn і ARPU."
+  },
+  {
+    "id": "m5-ltv30-total",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: LTV",
+    "title": "Накопичений LTV когорти до 30 і 90 днів",
+    "statement": "У `m` — позиції виконаних замовлень користувачів, зареєстрованих з 1 січня по 30 червня 2025, із виручкою `revenue` і кількістю днів `days` від реєстрації до замовлення; `u` — таблиця цих користувачів. Валова маржа — `0,384`. Знайдіть LTV на користувача (валовий прибуток / кількість користувачів когорти) для замовлень протягом 30 і 90 днів (`days < 30`, `days < 90`). Збережіть у `result` словник `{\"ltv30\": ..., \"ltv90\": ...}`, значення до цілого.",
+    "datasets": [
+      "users",
+      "orders",
+      "order_items",
+      "marketing_spend"
+    ],
+    "starter": "import pandas as pd\n\nu = users[(users[\"registered_at\"] >= \"2025-01-01\") & (users[\"registered_at\"] < \"2025-07-01\")][[\"id\", \"registered_at\", \"acquisition_channel\"]].rename(columns={\"acquisition_channel\": \"channel\"})\nspend = marketing_spend[(marketing_spend[\"date\"] >= \"2025-01-01\") & (marketing_spend[\"date\"] <= \"2025-06-30\")].groupby(\"channel\")[\"spend\"].sum()\ndone = orders[orders[\"status\"] == \"completed\"][[\"id\", \"user_id\", \"ordered_at\"]]\nitems = order_items.assign(revenue=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"])\nm = items.merge(done, left_on=\"order_id\", right_on=\"id\").merge(u, left_on=\"user_id\", right_on=\"id\", suffixes=(\"\", \"_u\"))\nm[\"days\"] = (m[\"ordered_at\"] - m[\"registered_at\"]).dt.total_seconds() / 86400\nn = u.groupby(\"channel\").size()\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nu = users[(users[\"registered_at\"] >= \"2025-01-01\") & (users[\"registered_at\"] < \"2025-07-01\")][[\"id\", \"registered_at\", \"acquisition_channel\"]].rename(columns={\"acquisition_channel\": \"channel\"})\nspend = marketing_spend[(marketing_spend[\"date\"] >= \"2025-01-01\") & (marketing_spend[\"date\"] <= \"2025-06-30\")].groupby(\"channel\")[\"spend\"].sum()\ndone = orders[orders[\"status\"] == \"completed\"][[\"id\", \"user_id\", \"ordered_at\"]]\nitems = order_items.assign(revenue=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"])\nm = items.merge(done, left_on=\"order_id\", right_on=\"id\").merge(u, left_on=\"user_id\", right_on=\"id\", suffixes=(\"\", \"_u\"))\nm[\"days\"] = (m[\"ordered_at\"] - m[\"registered_at\"]).dt.total_seconds() / 86400\nn = u.groupby(\"channel\").size()\nresult = {h: round(m[m[\"days\"] < d][\"revenue\"].sum() * 0.384 / len(u)) for h, d in ((\"ltv30\", 30), (\"ltv90\", 90))}",
+    "hints": [
+      "Оберіть позиції у вікні: `m[m[\"days\"] < 30]`.",
+      "Валовий прибуток = виручка × 0,384; діліть на `len(u)`.",
+      "Зберіть словник із двох значень."
+    ],
+    "explanation": "До 30-го дня клієнт приносить ≈ 7,5 тис. ₴ валового прибутку, до 90-го — ≈ 14,2 тис. ₴."
+  },
+  {
+    "id": "m5-payback-channel",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: LTV",
+    "title": "Термін окупності за каналами",
+    "statement": "`n` — кількість користувачів когорти за каналами, `spend` — витрати за каналами. CAC = витрати / користувачі. Для кожного платного каналу знайдіть мінімальний термін із `(7, 30, 90, 180)` днів, до якого накопичений валовий прибуток на користувача (маржа `0,384`) перевищив CAC. Збережіть у `result` таблицю `channel`, `payback_days`, відсортовану за `channel`.",
+    "datasets": [
+      "users",
+      "orders",
+      "order_items",
+      "marketing_spend"
+    ],
+    "starter": "import pandas as pd\n\nu = users[(users[\"registered_at\"] >= \"2025-01-01\") & (users[\"registered_at\"] < \"2025-07-01\")][[\"id\", \"registered_at\", \"acquisition_channel\"]].rename(columns={\"acquisition_channel\": \"channel\"})\nspend = marketing_spend[(marketing_spend[\"date\"] >= \"2025-01-01\") & (marketing_spend[\"date\"] <= \"2025-06-30\")].groupby(\"channel\")[\"spend\"].sum()\ndone = orders[orders[\"status\"] == \"completed\"][[\"id\", \"user_id\", \"ordered_at\"]]\nitems = order_items.assign(revenue=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"])\nm = items.merge(done, left_on=\"order_id\", right_on=\"id\").merge(u, left_on=\"user_id\", right_on=\"id\", suffixes=(\"\", \"_u\"))\nm[\"days\"] = (m[\"ordered_at\"] - m[\"registered_at\"]).dt.total_seconds() / 86400\nn = u.groupby(\"channel\").size()\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nu = users[(users[\"registered_at\"] >= \"2025-01-01\") & (users[\"registered_at\"] < \"2025-07-01\")][[\"id\", \"registered_at\", \"acquisition_channel\"]].rename(columns={\"acquisition_channel\": \"channel\"})\nspend = marketing_spend[(marketing_spend[\"date\"] >= \"2025-01-01\") & (marketing_spend[\"date\"] <= \"2025-06-30\")].groupby(\"channel\")[\"spend\"].sum()\ndone = orders[orders[\"status\"] == \"completed\"][[\"id\", \"user_id\", \"ordered_at\"]]\nitems = order_items.assign(revenue=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"])\nm = items.merge(done, left_on=\"order_id\", right_on=\"id\").merge(u, left_on=\"user_id\", right_on=\"id\", suffixes=(\"\", \"_u\"))\nm[\"days\"] = (m[\"ordered_at\"] - m[\"registered_at\"]).dt.total_seconds() / 86400\nn = u.groupby(\"channel\").size()\ncac = spend / n\nrows = []\nfor ch in cac.dropna().index:\n    for h in (7, 30, 90, 180):\n        ltv = m[(m[\"channel\"] == ch) & (m[\"days\"] < h)][\"revenue\"].sum() * 0.384 / n[ch]\n        if ltv >= cac[ch]:\n            rows.append({\"channel\": ch, \"payback_days\": h})\n            break\nresult = pd.DataFrame(rows).sort_values(\"channel\").reset_index(drop=True)",
+    "hints": [
+      "`cac = spend / n` — Series за каналами.",
+      "Для каналу і горизонту `h`: LTV = виручка у вікні × 0,384 / кількість користувачів каналу.",
+      "Беріть перший горизонт, де `ltv >= cac`, і переривайте цикл."
+    ],
+    "explanation": "Окупність у email і referral — перший тиждень, в інших платних каналах — у межах місяця.",
+    "ordered": true
+  },
+  {
+    "id": "m5-sql-ltv-payers",
+    "type": "sql",
+    "level": 2,
+    "topic": "Метрики: LTV",
+    "title": "Частка тих, хто купив за 30 днів",
+    "statement": "Для користувачів, зареєстрованих з 1 січня по 30 червня 2025 (`registered_at < '2025-07-01'`), порахуйте загальну кількість, кількість тих, хто зробив хоча б одне виконане замовлення протягом 30 днів після реєстрації, і частку таких у відсотках (1 знак). Поверніть `users`, `payers30`, `payers30_pct`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS users,\n       count(*) FILTER (WHERE EXISTS (\n         SELECT 1 FROM orders o\n         WHERE o.user_id = u.id AND o.status = 'completed'\n           AND o.ordered_at < u.registered_at + interval '30 days')) AS payers30,\n       round(100.0 * count(*) FILTER (WHERE EXISTS (\n         SELECT 1 FROM orders o\n         WHERE o.user_id = u.id AND o.status = 'completed'\n           AND o.ordered_at < u.registered_at + interval '30 days')) / count(*), 1) AS payers30_pct\nFROM users u\nWHERE u.registered_at >= '2025-01-01' AND u.registered_at < '2025-07-01';",
+    "hints": [
+      "Потрібні користувачі за півроку: умова за `registered_at`.",
+      "Покупка у вікні 30 днів — `EXISTS (SELECT 1 FROM orders …)` з умовою на `ordered_at`.",
+      "Використовуйте `count(*) FILTER (WHERE EXISTS …)` і частку від `count(*)`."
+    ],
+    "explanation": "Частка тих, хто купив за 30 днів, — проксі конверсії в платника і основа для розрахунку CAC платника."
+  }
+]

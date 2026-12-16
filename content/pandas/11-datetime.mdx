@@ -1,0 +1,260 @@
+---
+title: "Дати і часові ряди: to_datetime, .dt, resample і календар"
+section: "3.5 Дати, часові ряди і вікна"
+order: 11
+minutes: 55
+level: 2
+summary: "Повний цикл роботи з часом у Pandas: розбір дат (to_datetime, NaT), аксесор .dt, різниці Timedelta, resample і pd.Grouper, відновлення календаря (date_range + reindex) та розрахунок MoM/YoY."
+prerequisites:
+  - pandas/strings-json
+related:
+  - sql/date-time-functions
+---
+
+## Навіщо це аналітику
+
+Майже кожна бізнес-метрика прив’язана до календаря: виручка за місяцями, замовлення за днями тижня, час від реєстрації до першої покупки, зростання рік до року (YoY). У SQL ви робили це через `DATE_TRUNC`, `EXTRACT`, `generate_series` і `LAG`.
+
+У Pandas дати живуть в окремому типі `datetime64[ns]`, у якого є аксесор **`.dt`**, а для регулярних рядів — `resample`, `pd.date_range` + `reindex` і `shift`/`pct_change`.
+
+## Розбір рядків у дати: `pd.to_datetime` і `NaT`
+
+Коли дати приходять із CSV або Excel рядками, їх переводять у `datetime64[ns]` функцією `pd.to_datetime`. Головна пастка — переплутані день і місяць: рядок `"03/04/2025"` без підказки Pandas прочитає по-американськи (4 березня). Для українських вивантажень завжди задавайте `format="%d.%m.%Y"` (або `dayfirst=True`) і `errors="coerce"` — тоді нерозпізнане сміття перетвориться на пропуск дати **`NaT`** (*Not a Time*):
+
+<PythonSandbox
+  code={`import pandas as pd
+
+ru_dates = pd.Series(["31.12.2025", "03.04.2025", "не дата"])
+parsed = pd.to_datetime(ru_dates, format="%d.%m.%Y", errors="coerce")
+
+print("Тип:", parsed.dtype)
+print("Значення:", parsed.tolist())
+print("Пропуск NaT:", parsed.isna().tolist())
+print("Форматування назад у рядок:", parsed.dt.strftime("%Y-%m").tolist())`}
+/>
+
+<CodeCompare>
+<Bad note="Без явного формату '03/04/2025' стане 4 березня, а один битий рядок зламає весь скрипт.">
+
+```python
+pd.to_datetime(s)
+```
+
+</Bad>
+<Good note="Явний format захищає від плутанини дня і місяця, а errors='coerce' м’яко перетворює сміття на NaT.">
+
+```python
+d = pd.to_datetime(s, format="%d.%m.%Y", errors="coerce")
+print("Битих дат:", d.isna().sum())
+```
+
+</Good>
+</CodeCompare>
+
+## Аксесор `.dt`, усічення до періодів і `Timedelta`
+
+У стовпця типу `datetime64[ns]` через `.dt` доступні всі компоненти дати (`year`, `month`, `day`, `hour`, `dayofweek`, `day_name()`, `quarter`, `is_month_end`) і аналоги `DATE_TRUNC`:
+- `d.dt.floor("D")` — обнулити час до початку дня;
+- `d.dt.to_period("M")` — місяць як період (`2025-12`, конкретний період задається `pd.Period("2025-12")`);
+- `d.dt.to_period("M").dt.to_timestamp()` — перше число місяця у форматі `datetime64`.
+
+Віднімання двох стовпців дат дає `Timedelta`, з якого витягують цілі дні (`.dt.days`) або точні години (`.dt.total_seconds() / 3600`). Порахуємо, скільки годин минає від реєстрації користувача до його першого замовлення (зі звичайним `merge` і перевіркою `validate`):
+
+<PythonSandbox
+  datasets={["users", "orders"]}
+  code={`import pandas as pd
+
+first_order = orders.groupby("user_id", as_index=False).agg(first_at=("ordered_at", "min"))
+m = users[["id", "registered_at"]].merge(first_order, left_on="id", right_on="user_id", how="inner", validate="one_to_one")
+
+gap = m["first_at"] - m["registered_at"]
+print("Покупців:", len(m))
+print("Днів до першого замовлення (describe):", gap.dt.days.describe().round(1).to_dict())
+print("Медіана в годинах:", round((gap.dt.total_seconds() / 3600).median(), 1))
+
+# Замовлення за днями тижня (0 = понеділок)
+orders.groupby(orders["ordered_at"].dt.day_name()).size().rename_axis("weekday").reset_index(name="orders").sort_values("orders", ascending=False)`}
+/>
+
+## Регулярні ряди: `resample` і `pd.Grouper`
+
+<Glossary term="resample">`resample`</Glossary> агрегує таблицю за рівними відрізками часу (`"D"` — день, `"W"` — тиждень, `"MS"` — початок місяця, `"ME"` — кінець місяця, `"QS"` — початок кварталу, `"h"` — година). Його ключова перевага перед звичайним `groupby`: **`resample` сам створює порожні періоди** з нулем або `NaN`, зберігаючи календарну безперервність!
+
+А коли треба згрупувати одночасно за датою і категорією (наприклад, місяць × платформа), використовують `pd.Grouper(key="ordered_at", freq="MS")`:
+
+<PythonSandbox
+  datasets={["orders", "marketing_spend"]}
+  code={`import pandas as pd
+
+done = orders[orders["status"] == "completed"]
+monthly_orders = done.set_index("ordered_at").resample("MS").size()
+monthly_spend = marketing_spend.set_index("date")["spend"].resample("MS").sum().round(0)
+
+summary = pd.DataFrame({"orders": monthly_orders, "spend": monthly_spend}).tail(6)
+summary`}
+/>
+
+## Відновлення пропущеного календаря: `date_range` + `reindex`
+
+У реальних вивантаженнях часто відсутні дні без продажів. Якщо порахувати середнє або зсув `shift(1)` за «дірявим» рядом, ви отримаєте завищене середнє і порівняєте середу з понеділком замість вівторка.
+
+Щоб гарантовано закрити всі діри — включно з порожніми днями **на початку і в кінці** періоду (чого не робить навіть `resample`) — будують календарну сітку через **`pd.date_range()`** і вирівнюють ряд через **`reindex(..., fill_value=0)`** (або `asfreq("D", fill_value=0)` для внутрішніх пропусків):
+
+<PythonSandbox
+  code={`import pandas as pd
+
+daily = pd.Series(
+    [10, 14, 20, 12],
+    index=pd.to_datetime(["2025-03-01", "2025-03-02", "2025-03-05", "2025-03-07"]),
+    name="orders",
+)
+
+calendar = pd.date_range("2025-03-01", "2025-03-07", freq="D")
+full = daily.reindex(calendar, fill_value=0)
+
+print("Середнє за дірявим рядом (помилка!):", round(daily.mean(), 2))
+print("Середнє за повним календарем:", round(full.mean(), 2))
+pd.DataFrame({"orders": full, "prev_day": full.shift(1), "diff": full.diff()})`}
+/>
+
+## Зсуви і динаміка: `shift`, `diff`, `pct_change`, MoM і YoY
+
+На безперервному місячному ряді без пропусків зсув на 1 рядок дає порівняння з минулим місяцем (**MoM**), а зсув на 12 рядків — порівняння з тим самим місяцем минулого року (**YoY**):
+- `shift(1)` — попереднє значення (аналог `LAG`), `shift(-1)` — наступне (`LEAD`);
+- `diff()` — абсолютна різниця `x - prev`;
+- `pct_change()` — відносне зростання `(x - prev) / prev`.
+
+<PythonSandbox
+  datasets={["orders"]}
+  code={`import pandas as pd
+
+done = orders[orders["status"] == "completed"]
+monthly = done.set_index("ordered_at").resample("MS").size()
+
+dynamics = pd.DataFrame({
+    "orders": monthly,
+    "prev_month": monthly.shift(1),
+    "mom_pct": (monthly.pct_change() * 100).round(1),
+    "yoy_pct": (monthly.pct_change(12) * 100).round(1),
+})
+dynamics.tail(6)`}
+/>
+
+Подивіться на листопад і грудень 2025: у ShopFlow добре видно сезонність кінця року і пік Чорної п’ятниці!
+
+<Mistake title="Порівнювати неповний поточний місяць з повним минулим">
+
+Якщо ви будуєте звіт 15-го числа, останній місяць містить лише половину днів. `pct_change()` покаже «катастрофічне падіння на 50%». Завжди перевіряйте `orders["ordered_at"].max()` і або відкидайте незавершений період, або порівнюйте рівні відрізки (наприклад, перші 15 днів обох місяців).
+
+</Mistake>
+
+<Tip title="Часові пояси">
+
+Події зберігайте в UTC і переводьте в локальний пояс лише перед виведенням: `s.dt.tz_localize("UTC").dt.tz_convert("Europe/Kyiv")`. Наївні дати (без поясу) і дати з поясом порівнювати й об’єднувати не можна — спочатку приведіть обидві таблиці до одного стандарту.
+
+</Tip>
+
+<Checkpoint
+  title="Учора чи в попередньому рядку?"
+  question="У понеділок було 10 замовлень, у середу 15, а рядка за вівторок немає в таблиці. Що покаже pct_change() на середі?"
+  answer="Він покаже +50% до понеділка, видаючи це за денне зростання. Спочатку відновіть календар (date_range + reindex або resample('D')) і перевірте причину пропуску: якщо зламався трекінг — зростання невідоме (NaN), а якщо справді було 0 замовлень — відсоткове зростання від нуля не визначене."
+/>
+
+## Практика
+
+Усі завдання розв’язуються лише тим, що вже пройдено до цього уроку. Завдання поділені за рівнями: ідіть згори вниз.
+
+### Рівень 1: новий прийом
+
+Один прийом із цього уроку, майже без зв’язку з іншими темами.
+
+<PandasExercise id="pd-dt-year-count" />
+
+<PandasExercise id="pd-ts-diff-simple" />
+
+### Рівень 2: разом із пройденим
+
+Прийом з уроку потрібно поєднати з тим, що ви вже знаєте з попередніх уроків.
+
+<PandasExercise id="pd-dt-parse-russian" />
+
+<PandasExercise id="pd-ts-monthly-orders" />
+
+<PandasExercise id="pd-new-calendar-reindex" />
+
+### Рівень 3: самостійне завдання
+
+Завдання цілком: план розв’язання придумуєте самі. Нових тем тут немає, лише те, що вже пройдено.
+
+<PandasExercise id="pd-dt-days-to-first-order" />
+
+<PandasExercise id="pd-ts-mom-growth" />
+
+## Перевірте себе
+
+<Quiz
+  id="pandas-datetime"
+  questions={[
+    {
+      question: "Що поверне віднімання двох стовпців дат `first_order - registered_at`?",
+      options: [
+        "Ціле число днів (`int64`), автоматично округлене вниз до повних календарних діб",
+        "`Timedelta`; дні беруть через `.dt.days`, секунди — через `.dt.total_seconds()`",
+        "Строковий стовпець виду `'3 days 04:10:00'`, який потрібно розбирати через `.str.split()`",
+        "Помилку `TypeError`, поки обидві дати не переведені в числовий формат Unix-timestamp",
+      ],
+      answer: 1,
+      explanation: "Різниця дат у Pandas — тривалість (`timedelta64[ns]`), з якою зручно працювати через аксесор `.dt`.",
+    },
+    {
+      question: "Навіщо відновлювати календар через `pd.date_range` + `reindex(..., fill_value=0)` перед розрахунком середнього за тиждень і `shift(1)`?",
+      options: [
+        "Щоб прискорити роботу `shift(1)`, бо він не вміє зсувати нерівні індекси дат",
+        "Щоб автоматично перевести рядковий індекс у формат `datetime64[ns]` по всій таблиці",
+        "Щоб порожні дні не спотворювали середнє, а `shift(1)` дивився рівно на вчора",
+        "Без `reindex` метод `pct_change()` повертає помилку за будь-якого пропуску календарного дня",
+      ],
+      answer: 2,
+      explanation: "`shift(1)` зсуває рівно на 1 рядок, а не на 1 день — на дірявому ряді він змішує несуміжні дати.",
+    },
+    {
+      question: "Що робить `pd.to_datetime(s, format=\"%d.%m.%Y\", errors=\"coerce\")` з рядком `\"не дата\"`?",
+      options: [
+        "Перетворює його на пропуск дати `NaT`, не перериваючи обробку решти рядків",
+        "Замінює його на `1970-01-01`, щоб у стовпці не з’являлося порожніх значень",
+        "Видаляє весь рядок з таблиці і скидає індекс у решти записів",
+        "Залишає рядок `\"не дата\"` як є і переводить весь стовпець назад у `object`",
+      ],
+      answer: 0,
+      explanation: "`errors=\"coerce\"` переводить биті дати в `NaT`, які легко знайти через `.isna()`.",
+    },
+    {
+      question: "Як на безперервному місячному ряді `monthly` порахувати відносне зростання до того самого місяця минулого року (YoY)?",
+      options: [
+        "`monthly.diff(12)`",
+        "`monthly.resample(\"YS\").pct_change()`",
+        "`monthly.shift(12) / monthly`",
+        "`monthly.pct_change(12)`",
+      ],
+      answer: 3,
+      explanation: "На безперервному місячному ряді зсув 12 — рівно рік тому, а `pct_change(12)` одразу рахує `(x - prev_year) / prev_year`.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="pandas-datetime-cards"
+  cards={[
+    { front: "Безпечний розбір дат", back: "`pd.to_datetime(s, format=\"%d.%m.%Y\", errors=\"coerce\")` — сміття стає `NaT`." },
+    { front: "Аксесор .dt", back: "`year`, `month`, `dayofweek` (пн=0), `day_name()`, `to_period(\"M\")`, `floor(\"D\")`, `strftime(\"%Y-%m\")`." },
+    { front: "Календар і resample", back: "`df.set_index(\"d\").resample(\"MS\").size()` або `s.reindex(pd.date_range(d1, d2, freq=\"D\"), fill_value=0)`." },
+    { front: "MoM і YoY", back: "`monthly.pct_change()` і `monthly.pct_change(12)` — лише на безперервному ряді і з перевіркою останнього неповного періоду." },
+  ]}
+/>
+
+## Підсумки
+
+- Переводьте рядкові дати через `pd.to_datetime` з явним `format` і `errors="coerce"`; перевіряйте `NaT` і межі `min()`/`max()`.
+- Аксесор `.dt` дає частини дати, усічення до періодів (`to_period`, `floor`) і витяг днів/секунд із `Timedelta`.
+- `resample` агрегує регулярні ряди зі збереженням порожніх періодів, а `pd.date_range` + `reindex(..., fill_value=0)` гарантує повну календарну сітку від початку до кінця.
+- `shift`, `diff` і `pct_change` рахують MoM і YoY — не порівнюйте неповний останній період з повним попереднім.

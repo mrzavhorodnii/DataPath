@@ -1,0 +1,427 @@
+[
+  {
+    "id": "m5-tree-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "Дерево виручки",
+    "statement": "Відвідувачів `users = 10000`, конверсія `cr = 0.03`, середній чек `aov = 2500`. Порахуйте виручку і збережіть у `result`.",
+    "datasets": [],
+    "starter": "users = 10000\ncr = 0.03\naov = 2500\n\n# Ваш код\nresult = ...\n",
+    "solution": "users = 10000\ncr = 0.03\naov = 2500\nresult = users * cr * aov",
+    "hints": [
+      "Покупки — це відвідувачі, помножені на конверсію.",
+      "Виручка — покупки, помножені на чек.",
+      "`users * cr * aov`."
+    ],
+    "explanation": "Дерево метрик показує, який множник можна рухати: подвоїти чек або конверсію однаково вигідно за формулою, але не за зусиллями."
+  },
+  {
+    "id": "m5-stick-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "Stickiness за формулою",
+    "statement": "Середній `dau = 1200`, `mau = 6000`. Порахуйте stickiness у відсотках і збережіть у `result`.",
+    "datasets": [],
+    "starter": "dau = 1200\nmau = 6000\n\n# Ваш код\nresult = ...\n",
+    "solution": "dau = 1200\nmau = 6000\nresult = dau / mau * 100",
+    "hints": [
+      "Stickiness — відношення DAU до MAU.",
+      "Помножте на 100.",
+      "`dau / mau * 100`."
+    ],
+    "explanation": "20% означає, що середній користувач заходить приблизно 6 днів на місяць."
+  },
+  {
+    "id": "m5-sessions-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "Сесій на користувача",
+    "statement": "За місяць було `sessions = 4500` сесій і `users = 1500` користувачів. Збережіть у `result` кількість сесій на користувача.",
+    "datasets": [],
+    "starter": "sessions = 4500\nusers = 1500\n\n# Ваш код\nresult = ...\n",
+    "solution": "sessions = 4500\nusers = 1500\nresult = sessions / users",
+    "hints": [
+      "Поділіть сесії на користувачів.",
+      "Користувачі тут унікальні.",
+      "`sessions / users`."
+    ],
+    "explanation": "Метрика показує частоту повернень, але не якість візитів: її дивляться разом із тривалістю та глибиною."
+  },
+  {
+    "id": "m5-ret-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "Retention D7",
+    "statement": "З когорти `cohort = 1000` на сьомий день повернулися `returned = 120`. Порахуйте Retention D7 у відсотках і збережіть у `result`.",
+    "datasets": [],
+    "starter": "cohort = 1000\nreturned = 120\n\n# Ваш код\nresult = ...\n",
+    "solution": "cohort = 1000\nreturned = 120\nresult = returned / cohort * 100",
+    "hints": [
+      "Ті, хто повернувся, діляться на розмір когорти.",
+      "Помножте на 100.",
+      "`returned / cohort * 100`."
+    ],
+    "explanation": "Знаменник — завжди початкова когорта, а не активні користувачі попереднього дня."
+  },
+  {
+    "id": "m5-churn-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "Churn за місяць",
+    "statement": "На початок місяця було `start = 500` підписників, з них пішли `lost = 25`. Порахуйте Churn у відсотках і збережіть у `result`.",
+    "datasets": [],
+    "starter": "start = 500\nlost = 25\n\n# Ваш код\nresult = ...\n",
+    "solution": "start = 500\nlost = 25\nresult = lost / start * 100",
+    "hints": [
+      "У знаменнику підписники на початок періоду.",
+      "Нові підписники у формулу не входять.",
+      "`lost / start * 100`."
+    ],
+    "explanation": "Нових підписників не враховують: інакше швидке зростання маскувало б відтік."
+  },
+  {
+    "id": "m5-cohort-rate",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "Утримання однієї когорти",
+    "statement": "У когорті `size = 1000` людей, на першому місяці знову купили `m1 = 300`. Порахуйте утримання у відсотках і збережіть у `result`.",
+    "datasets": [],
+    "starter": "size = 1000\nm1 = 300\n\n# Ваш код\nresult = ...\n",
+    "solution": "size = 1000\nm1 = 300\nresult = m1 / size * 100",
+    "hints": [
+      "Значення комірки ділиться на розмір когорти.",
+      "Нульовий місяць когорти завжди дорівнює 100%.",
+      "`m1 / size * 100`."
+    ],
+    "explanation": "Саме таке значення стоїть у комірці теплової карти."
+  },
+  {
+    "id": "m5-cohort-weighted",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "Утримання двох когорт разом",
+    "statement": "Когорти: 1000 людей і 300 тих, хто повернувся; 600 людей і 150 тих, хто повернувся. Порахуйте загальне утримання у відсотках, округліть до 1 знаку і збережіть у `result`.",
+    "datasets": [],
+    "starter": "n1, r1 = 1000, 300\nn2, r2 = 600, 150\n\n# Ваш код\nresult = ...\n",
+    "solution": "n1, r1 = 1000, 300\nn2, r2 = 600, 150\nresult = round((r1 + r2) / (n1 + n2) * 100, 1)",
+    "hints": [
+      "Додайте тих, хто повернувся, і розміри окремо.",
+      "Середнє двох відсотків неправильне: когорти різного розміру.",
+      "`(r1 + r2) / (n1 + n2) * 100`."
+    ],
+    "explanation": "Зважування за розміром не дає маленькій когорті впливати на результат так само сильно, як великій."
+  },
+  {
+    "id": "m5-cr-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "Конверсія",
+    "statement": "Сесій `sessions = 6000`, з них із покупкою `orders = 180`. Порахуйте конверсію у відсотках і збережіть у `result`.",
+    "datasets": [],
+    "starter": "sessions = 6000\norders = 180\n\n# Ваш код\nresult = ...\n",
+    "solution": "sessions = 6000\norders = 180\nresult = orders / sessions * 100",
+    "hints": [
+      "Покупки діляться на сесії.",
+      "Помножте на 100.",
+      "`orders / sessions * 100`."
+    ],
+    "explanation": "Важливо домовитися про знаменник: конверсія із сесій і з користувачів дає різні значення."
+  },
+  {
+    "id": "m5-abandon-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "Покинуті кошики",
+    "statement": "Кошик створили `carts = 400` разів, покупкою завершилися `bought = 120`. Порахуйте Cart Abandonment у відсотках і збережіть у `result`.",
+    "datasets": [],
+    "starter": "carts = 400\nbought = 120\n\n# Ваш код\nresult = ...\n",
+    "solution": "carts = 400\nbought = 120\nresult = (1 - bought / carts) * 100",
+    "hints": [
+      "Покинуті — усі, хто не купив.",
+      "Спочатку частка тих, хто купив, потім доповнення до одиниці.",
+      "`(1 - bought / carts) * 100`."
+    ],
+    "explanation": "Покинутий кошик зазвичай вважають найдорожчою втратою: користувач уже показав намір купити."
+  },
+  {
+    "id": "m5-aov-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "Середній чек",
+    "statement": "Виручка `revenue = 1200000`, замовлень `orders = 480`. Порахуйте середній чек і збережіть у `result`.",
+    "datasets": [],
+    "starter": "revenue = 1200000\norders = 480\n\n# Ваш код\nresult = ...\n",
+    "solution": "revenue = 1200000\norders = 480\nresult = revenue / orders",
+    "hints": [
+      "Виручка ділиться на замовлення.",
+      "Не на користувачів.",
+      "`revenue / orders`."
+    ],
+    "explanation": "Середній чек чутливий до великих замовлень, тому поруч із ним дивляться медіану."
+  },
+  {
+    "id": "m5-refund-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "Refund Rate",
+    "statement": "Виконано `completed = 470` замовлень, повернено `returned = 30`. Порахуйте частку повернень серед цих замовлень у відсотках і збережіть у `result`.",
+    "datasets": [],
+    "starter": "completed = 470\nreturned = 30\n\n# Ваш код\nresult = ...\n",
+    "solution": "completed = 470\nreturned = 30\nresult = returned / (completed + returned) * 100",
+    "hints": [
+      "Знаменник — усі доставлені замовлення.",
+      "Додайте виконані та повернені.",
+      "`returned / (completed + returned) * 100`."
+    ],
+    "explanation": "Замовлення, скасовані до доставки, сюди не входять: їх не можна повернути."
+  },
+  {
+    "id": "m5-arpu-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "ARPU",
+    "statement": "Виручка `revenue = 900000`, активних користувачів `mau = 15000`. Порахуйте ARPU і збережіть у `result`.",
+    "datasets": [],
+    "starter": "revenue = 900000\nmau = 15000\n\n# Ваш код\nresult = ...\n",
+    "solution": "revenue = 900000\nmau = 15000\nresult = revenue / mau",
+    "hints": [
+      "У знаменнику всі активні користувачі.",
+      "І платники, і ні.",
+      "`revenue / mau`."
+    ],
+    "explanation": "ARPU поєднує монетизацію та частку платників, тому його зростання може мати різні причини."
+  },
+  {
+    "id": "m5-arppu-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "ARPPU",
+    "statement": "Виручка `revenue = 900000`, платників `payers = 600`. Порахуйте ARPPU і збережіть у `result`.",
+    "datasets": [],
+    "starter": "revenue = 900000\npayers = 600\n\n# Ваш код\nresult = ...\n",
+    "solution": "revenue = 900000\npayers = 600\nresult = revenue / payers",
+    "hints": [
+      "У знаменнику лише платники.",
+      "Поділіть на них виручку.",
+      "`revenue / payers`."
+    ],
+    "explanation": "Зв’язок простий: ARPU дорівнює ARPPU, помноженому на частку платників."
+  },
+  {
+    "id": "m5-cpm-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "CPM",
+    "statement": "Витрати `spend = 50000`, показів `impressions = 200000`. Порахуйте CPM і збережіть у `result`.",
+    "datasets": [],
+    "starter": "spend = 50000\nimpressions = 200000\n\n# Ваш код\nresult = ...\n",
+    "solution": "spend = 50000\nimpressions = 200000\nresult = spend / impressions * 1000",
+    "hints": [
+      "CPM — ціна тисячі показів.",
+      "Ціна одного показу множиться на 1000.",
+      "`spend / impressions * 1000`."
+    ],
+    "explanation": "CPM зручний для порівняння вартості охоплення між майданчиками."
+  },
+  {
+    "id": "m5-ctr-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "CTR",
+    "statement": "Показів `impressions = 200000`, кліків `clicks = 3000`. Порахуйте CTR у відсотках і збережіть у `result`.",
+    "datasets": [],
+    "starter": "impressions = 200000\nclicks = 3000\n\n# Ваш код\nresult = ...\n",
+    "solution": "impressions = 200000\nclicks = 3000\nresult = clicks / impressions * 100",
+    "hints": [
+      "Кліки діляться на покази.",
+      "Помножте на 100.",
+      "`clicks / impressions * 100`."
+    ],
+    "explanation": "CTR говорить про привабливість оголошення, але не про якість трафіку після кліку."
+  },
+  {
+    "id": "m5-cac-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "CAC",
+    "statement": "Витрати `spend = 300000`, нових клієнтів `clients = 1500`. Порахуйте CAC і збережіть у `result`.",
+    "datasets": [],
+    "starter": "spend = 300000\nclients = 1500\n\n# Ваш код\nresult = ...\n",
+    "solution": "spend = 300000\nclients = 1500\nresult = spend / clients",
+    "hints": [
+      "Витрати діляться на залучених клієнтів.",
+      "Беріть один і той самий період.",
+      "`spend / clients`."
+    ],
+    "explanation": "Порівнювати CAC має сенс лише разом із цінністю клієнта."
+  },
+  {
+    "id": "m5-roas-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "ROAS",
+    "statement": "Виручка від реклами `revenue = 900000`, витрати `spend = 300000`. Порахуйте ROAS і збережіть у `result`.",
+    "datasets": [],
+    "starter": "revenue = 900000\nspend = 300000\n\n# Ваш код\nresult = ...\n",
+    "solution": "revenue = 900000\nspend = 300000\nresult = revenue / spend",
+    "hints": [
+      "Виручка ділиться на витрати.",
+      "Зазвичай це безрозмірне число або відсотки.",
+      "`revenue / spend`."
+    ],
+    "explanation": "ROAS 3 не гарантує прибутку: він рахується від виручки, а не від маржі."
+  },
+  {
+    "id": "m5-ltv-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "LTV за формулою",
+    "statement": "Місячний ARPU `arpu = 500`, маржа `margin = 0.4`, місячний відтік `churn = 0.05`. Порахуйте LTV і збережіть у `result`.",
+    "datasets": [],
+    "starter": "arpu = 500\nmargin = 0.4\nchurn = 0.05\n\n# Ваш код\nresult = ...\n",
+    "solution": "arpu = 500\nmargin = 0.4\nchurn = 0.05\nresult = arpu * margin / churn",
+    "hints": [
+      "Середній термін життя — `1 / churn`.",
+      "Прибуток на місяць — `arpu * margin`.",
+      "`arpu * margin / churn`."
+    ],
+    "explanation": "Формула припускає сталий відтік, тому на реальних даних вона часто завищує результат."
+  },
+  {
+    "id": "m5-ltv-cac-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "LTV/CAC",
+    "statement": "`ltv = 4000`, `cac = 1000`. Збережіть у `result` відношення LTV до CAC.",
+    "datasets": [],
+    "starter": "ltv = 4000\ncac = 1000\n\n# Ваш код\nresult = ...\n",
+    "solution": "ltv = 4000\ncac = 1000\nresult = ltv / cac",
+    "hints": [
+      "Поділіть цінність клієнта на вартість залучення.",
+      "Значення безрозмірне.",
+      "`ltv / cac`."
+    ],
+    "explanation": "Орієнтир 3 поширений, але залежить від бізнесу та горизонту окупності."
+  },
+  {
+    "id": "m5-nps-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "NPS за лічильниками",
+    "statement": "Опитано `total = 1000`, промоутерів `promoters = 450`, критиків `detractors = 150`. Порахуйте NPS і збережіть у `result`.",
+    "datasets": [],
+    "starter": "total = 1000\npromoters = 450\ndetractors = 150\n\n# Ваш код\nresult = ...\n",
+    "solution": "total = 1000\npromoters = 450\ndetractors = 150\nresult = (promoters - detractors) / total * 100",
+    "hints": [
+      "NPS — частка промоутерів мінус частка критиків.",
+      "Нейтральні беруть участь лише в знаменнику.",
+      "`(promoters - detractors) / total * 100`."
+    ],
+    "explanation": "NPS вимірюється в пунктах від −100 до 100, а не у відсотках."
+  },
+  {
+    "id": "m5-csat-diff",
+    "type": "python",
+    "level": 2,
+    "topic": "Метрики",
+    "title": "CSAT двох сегментів",
+    "statement": "Є оцінки двох сегментів за шкалою 1–5: `a` і `b`. Порахуйте CSAT кожного сегмента (частка оцінок 4 і 5 у відсотках, 1 знак) і збережіть у `result` кортеж `(csat_a, csat_b, різниця)`, де різниця — `csat_b - csat_a`, також з 1 знаком.",
+    "datasets": [],
+    "starter": "import numpy as np\n\na = np.array([5, 4, 3, 2, 5, 4, 1, 4, 5, 3])\nb = np.array([5, 5, 4, 4, 3, 5, 4, 5, 2, 4])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\na = np.array([5, 4, 3, 2, 5, 4, 1, 4, 5, 3])\nb = np.array([5, 5, 4, 4, 3, 5, 4, 5, 2, 4])\nca = round(float((a >= 4).mean() * 100), 1)\ncb = round(float((b >= 4).mean() * 100), 1)\nresult = (ca, cb, round(cb - ca, 1))",
+    "hints": [
+      "Маска `a >= 4` відзначає задоволених.",
+      "Середнє маски — частка.",
+      "Округліть значення і різницю."
+    ],
+    "explanation": "CSAT залежить від обраного порогу. Міняти його між сегментами не можна, інакше порівняння втрачає сенс."
+  },
+  {
+    "id": "m5-recency-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "Давність покупки",
+    "statement": "Останнє замовлення клієнта `last = date(2025, 12, 1)`, дата аналізу `today = date(2026, 1, 1)`. Збережіть у `result` кількість днів між ними.",
+    "datasets": [],
+    "starter": "from datetime import date\n\nlast = date(2025, 12, 1)\ntoday = date(2026, 1, 1)\n\n# Ваш код\nresult = ...\n",
+    "solution": "from datetime import date\n\nlast = date(2025, 12, 1)\ntoday = date(2026, 1, 1)\nresult = (today - last).days",
+    "hints": [
+      "Різниця дат — `timedelta`.",
+      "Кількість днів міститься в `.days`.",
+      "`(today - last).days`."
+    ],
+    "explanation": "Це R у RFM: чим менше значення, тим свіжіший клієнт."
+  },
+  {
+    "id": "m5-abc-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "Накопичена частка",
+    "statement": "Є Series виручки товарів `s`, уже відсортований за спаданням. Збережіть у `result` список накопичених часток у відсотках (1 знак).",
+    "datasets": [],
+    "starter": "import pandas as pd\n\ns = pd.Series([500, 300, 100, 60, 40])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ns = pd.Series([500, 300, 100, 60, 40])\nresult = (s.cumsum() / s.sum() * 100).round(1).tolist()",
+    "hints": [
+      "Накопичення — `cumsum()`.",
+      "Поділіть на загальну суму.",
+      "Помножте на 100, округліть, `.tolist()`."
+    ],
+    "explanation": "За цим стовпцем товари ділять на класи A, B і C."
+  },
+  {
+    "id": "m5-drop-delta",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "На скільки впала метрика",
+    "statement": "Виручка за травень `may = 1200000`, за червень `jun = 1080000`. Порахуйте зміну у відсотках і збережіть у `result`.",
+    "datasets": [],
+    "starter": "may = 1200000\njun = 1080000\n\n# Ваш код\nresult = ...\n",
+    "solution": "may = 1200000\njun = 1080000\nresult = (jun - may) / may * 100",
+    "hints": [
+      "База — попередній період.",
+      "Різниця ділиться на травень.",
+      "`(jun - may) / may * 100`."
+    ],
+    "explanation": "Перший крок розбору: переконатися, що падіння справжнє, і оцінити його масштаб."
+  },
+  {
+    "id": "m5-drop-factors",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики",
+    "title": "Замовлення чи чек",
+    "statement": "У травні `orders_may = 500`, `aov_may = 2400`; у червні `orders_jun = 450`, `aov_jun = 2400`. Збережіть у `result` кортеж: зміна кількості замовлень у відсотках і зміна чека у відсотках.",
+    "datasets": [],
+    "starter": "orders_may, aov_may = 500, 2400\norders_jun, aov_jun = 450, 2400\n\n# Ваш код\nresult = ...\n",
+    "solution": "orders_may, aov_may = 500, 2400\norders_jun, aov_jun = 450, 2400\nresult = ((orders_jun / orders_may - 1) * 100, (aov_jun / aov_may - 1) * 100)",
+    "hints": [
+      "Виручка — замовлення, помножені на чек.",
+      "Порахуйте зміну кожного множника окремо.",
+      "Відношення мінус 1, помножене на 100."
+    ],
+    "explanation": "Чек не змінився, отже причину падіння треба шукати в кількості замовлень."
+  }
+]

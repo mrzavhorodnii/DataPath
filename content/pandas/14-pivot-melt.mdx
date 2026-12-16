@@ -1,0 +1,243 @@
+---
+title: "Зведені таблиці, переформатування і MultiIndex: pivot_table, crosstab, melt"
+section: "3.6 Форма таблиць і візуальний EDA"
+order: 14
+minutes: 55
+level: 2
+summary: "Перехід між довгою і широкою формою таблиць: pivot_table з підсумками і частками, швидкий pd.crosstab(..., normalize='index'), melt і як без болю сплющувати MultiIndex."
+prerequisites:
+  - pandas/rolling
+related:
+  - sql/conditional-aggregation
+---
+
+## Навіщо це аналітику
+
+Одні й ті самі дані корисні у двох різних формах:
+- **Довга форма (tidy data):** один рядок — одне спостереження (`платформа`, `квартал`, `виручка`). У ній зручно фільтрувати, групувати, з’єднувати таблиці і будувати графіки.
+- **Широка форма (матриця):** рядки — платформи, стовпці — квартали, у клітинках — виручка. Її зручно читати очима, порівнювати періоди по горизонталі і відправляти у звіт.
+
+У цьому уроці зберемо весь набір інструментів переформатування: <Glossary term="melt-pivot">`pivot_table` і `melt`</Glossary>, надшвидкий **`pd.crosstab`** і практичний розбір <Glossary term="multiindex">`MultiIndex`</Glossary> (`stack`/`unstack` і сплющування заголовків).
+
+<DataFrameVisualizer initial="pivot" />
+
+## `pivot_table`: зведена таблиця з агрегацією і підсумками
+
+`pivot_table(index=..., columns=..., values=..., aggfunc=...)` — прямий аналог зведеної таблиці Excel. Важлива деталь за замовчуванням: якщо не вказати `aggfunc`, Pandas порахує **`mean`** (середнє), а не суму! Для виручки і кількостей завжди задавайте `aggfunc="sum"` або `"count"` явно.
+
+Параметр `margins=True` додає рядок і стовпець `All` з підсумками, а ділення таблиці на `pt["All"]` за `axis=0` дає частки по рядках:
+
+<PythonSandbox
+  datasets={["orders", "order_items"]}
+  code={`done = orders[orders["status"] == "completed"]
+m = (
+    order_items
+    .merge(done[["id", "platform", "ordered_at"]], left_on="order_id", right_on="id", validate="many_to_one")
+    .assign(
+        revenue=lambda d: d["quantity"] * d["unit_price"] - d["discount"],
+        quarter=lambda d: d["ordered_at"].dt.to_period("Q").astype(str),
+    )
+)
+
+pt = m.pivot_table(
+    index="platform",
+    columns="quarter",
+    values="revenue",
+    aggfunc="sum",
+    fill_value=0,
+    margins=True,
+).round(0)
+pt`}
+/>
+
+## Швидка таблиця часток в один рядок: `pd.crosstab`
+
+У щоденному EDA постійно виникає питання: *«чи відрізняється частка скасувань і повернень на iOS, Android і Web?»* Замість того щоб будувати `pivot_table` + `margins=True` + ділити на стовпець `All`, викличте **`pd.crosstab(..., normalize="index")`** — один рядок одразу видасть частки по кожному рядку (а `normalize="columns"` — по стовпцях, `normalize="all"` — від усієї таблиці):
+
+<CodeCompare>
+<Bad note="pivot без агрегації впаде з ValueError, щойно у пари (platform, status) з’явиться більше одного рядка.">
+
+```python
+orders.pivot(index="platform", columns="status", values="id")
+# ValueError: Index contains duplicate entries, cannot reshape
+```
+
+</Bad>
+<Good note="pd.crosstab одразу агрегує частоти і рахує частки по рядках однією командою.">
+
+```python
+pd.crosstab(orders["platform"], orders["status"], normalize="index").round(3)
+```
+
+</Good>
+</CodeCompare>
+
+Перевіримо частки статусів за платформами в ShopFlow:
+
+<PythonSandbox
+  datasets={["orders"]}
+  code={`import pandas as pd
+
+shares = pd.crosstab(orders["platform"], orders["status"], normalize="index").round(3)
+print("Сума за кожним рядком = 1.0:")
+print(shares.sum(axis=1).to_dict())
+shares.reset_index()`}
+/>
+
+## `melt`: зі широкого звіту назад у довгу таблицю
+
+Уявіть, що маркетинг надіслав звіт, де кожен місяць — окремий стовпець (`2025-10`, `2025-11`, `2025-12`). Згрупувати за місяцями або побудувати графік за такою таблицею незручно. Метод **`melt()`** «розплющує» стовпці-значення назад у дві колонки (`var_name`, `value_name`):
+
+<DataFrameVisualizer initial="melt" />
+
+<PythonSandbox
+  code={`import pandas as pd
+
+wide = pd.DataFrame({
+    "channel": ["email", "organic", "referral"],
+    "2025-10": [120, 480, 70],
+    "2025-11": [150, 510, 75],
+    "2025-12": [170, 540, 90],
+})
+
+long = wide.melt(id_vars="channel", var_name="month", value_name="orders")
+print("Довга форма — зручно групувати за month:")
+print(long.groupby("month")["orders"].sum().to_dict())
+long`}
+/>
+
+## `MultiIndex`, `stack`/`unstack` і як «сплющити» таблицю без болю
+
+Після `groupby` за двома ключами або `pivot_table` з кількома агрегатами в Pandas з’являється **багаторівневий індекс** (`MultiIndex`) — за рядками або за стовпцями. Працювати з ним далі буває незручно, але є три прості прийоми:
+1. **`unstack()`** переносить внутрішній рівень індексу рядків у стовпці (по суті, `groupby([a, b]).size().unstack(fill_value=0)` — це те саме, що `pivot_table`!); **`stack()`** робить зворотний крок.
+2. **Сплющування дворівневих стовпців:** `pt.columns = [f"{a}_{b}" for a, b in pt.columns]` — і потім `.reset_index()`.
+3. **Прибрати назву осі стовпців** після `pivot_table` / `crosstab`: `df.columns.name = None`.
+
+<PythonSandbox
+  datasets={["orders"]}
+  code={`# 1. groupby + unstack — компактна альтернатива pivot_table
+matrix = orders.groupby(["platform", "status"]).size().unstack(fill_value=0)
+print("Через groupby + unstack:")
+print(matrix)
+
+# 2. Сплющування багаторівневих стовпців після pivot_table з двома метриками
+o = orders.assign(has_promo=orders["promo_code"].notna())
+multi = o.pivot_table(index="platform", columns="status", values=["id", "has_promo"], aggfunc={"id": "count", "has_promo": "mean"}).round(3)
+multi.columns = [f"{metric}_{status}" for metric, status in multi.columns]
+flat = multi.reset_index()
+flat`}
+/>
+
+## Коли яка форма зручніша
+
+| Завдання | Зручна форма | Інструмент |
+|---|---|---|
+| Фільтрація, `groupby`, `merge`, графіки Seaborn | довга (tidy) | `melt`, `stack`, `reset_index()` |
+| Матриця для читання очима і експорту в Excel | широка | `pivot_table`, `unstack` |
+| Таблиця спряженості часток за категоріями | широка | `pd.crosstab(..., normalize=...)` |
+
+<Checkpoint
+  title="Чому зведена показала 250 ₴ замість 500 ₴?"
+  question="У понеділок у каналу email було дві продажі на 100 ₴ і 400 ₴. Ви викликали df.pivot_table(index='channel', columns='day', values='revenue') — і в клітинці стоїть 250. Що не так?"
+  answer="У pivot_table параметр aggfunc за замовчуванням дорівнює 'mean' (середнє), а не 'sum'. Для виручки обов’язково вказуйте aggfunc='sum' — тоді в клітинці буде 500 ₴."
+/>
+
+## Практика
+
+Усі завдання розв’язуються лише тим, що вже пройдено до цього уроку. Завдання поділені за рівнями: ідіть згори вниз.
+
+### Рівень 1: новий прийом
+
+Один прийом із цього уроку, майже без зв’язку з іншими темами.
+
+<PandasExercise id="pd-pivot-simple" />
+
+<PandasExercise id="pd-melt-simple" />
+
+### Рівень 2: разом із пройденим
+
+Прийом з уроку потрібно поєднати з тим, що ви вже знаєте з попередніх уроків.
+
+<PandasExercise id="pd-pivot-platform-status" />
+
+<PandasExercise id="pd-melt-wide-to-long" />
+
+<PandasExercise id="pd-new-crosstab-shares" />
+
+### Рівень 3: самостійне завдання
+
+Завдання цілком: план розв’язання придумуєте самі. Нових тем тут немає, лише те, що вже пройдено.
+
+<PandasExercise id="pd-pivot-revenue-share" />
+
+<PandasExercise id="pd-pivot-category-quarter" />
+
+## Перевірте себе
+
+<Quiz
+  id="pandas-pivot-melt"
+  questions={[
+    {
+      question: "Чим `pivot_table` відрізняється від `pivot`?",
+      options: [
+        "`pivot_table` працює лише з датами, а `pivot` — лише з текстовими категоріями в таблиці",
+        "`pivot_table` агрегує дублі через `aggfunc`, а `pivot` падає на повторах",
+        "`pivot` автоматично додає підсумковий рядок `All`, а `pivot_table` не підтримує підсумки",
+        "Нічим: `pivot` — просто короткий псевдонім для `pivot_table` з `aggfunc=\"sum\"` за замовчуванням",
+      ],
+      answer: 1,
+      explanation: "`pivot` лише переставляє унікальні пари «рядок × стовпець», а `pivot_table` згортає повтори за допомогою `aggfunc`.",
+    },
+    {
+      question: "Яку агрегацію `pivot_table` застосовує за замовчуванням, якщо не вказати `aggfunc`?",
+      options: [
+        "`\"sum\"` — суму значень у кожній клітинці",
+        "`\"count\"` — кількість непорожніх значень у кожній клітинці",
+        "`\"mean\"` — середнє арифметичне",
+        "`\"first\"` — перше значення, яке трапилося",
+      ],
+      answer: 2,
+      explanation: "За замовчуванням `aggfunc=\"mean\"` — на цьому часто ловляться під час підрахунку виручки чи штук.",
+    },
+    {
+      question: "Що поверне `pd.crosstab(orders[\"platform\"], orders[\"status\"], normalize=\"index\")`?",
+      options: [
+        "Матрицю часток статусів усередині кожної платформи (сума за кожним рядком дорівнює 1)",
+        "Матрицю часток платформ усередині кожного статусу (сума за кожним стовпцем дорівнює 1)",
+        "Матрицю абсолютних кількостей замовлень, відсортовану за спаданням статусу",
+        "Довгу таблицю з трьох стовпців без агрегації вихідних рядків",
+      ],
+      answer: 0,
+      explanation: "`normalize=\"index\"` ділить кожну клітинку на суму її рядка; для часток за стовпцями використовують `normalize=\"columns\"`.",
+    },
+    {
+      question: "Коли аналітикові потрібен метод `melt()`?",
+      options: [
+        "Коли треба склеїти дві таблиці з різними наборами стовпців строго одну під одною",
+        "Коли треба згрупувати довгу таблицю за двома ключами і одразу отримати широку матрицю",
+        "Коли треба видалити дублі за складеним ключем у широкій зведеній таблиці",
+        "Коли стовпці самі є значеннями (місяці, канали) і потрібна довга форма",
+      ],
+      answer: 3,
+      explanation: "`melt` перетворює широкий звіт на довгу tidy-таблицю з парою стовпців `var_name` / `value_name`.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="pandas-pivot-melt-cards"
+  cards={[
+    { front: "pivot_table", back: "`df.pivot_table(index=, columns=, values=, aggfunc=\"sum\", fill_value=0, margins=True)` — за замовчуванням `mean`!" },
+    { front: "pd.crosstab", back: "`pd.crosstab(row_s, col_s, normalize=\"index\"|\"columns\"|\"all\")` — швидка матриця частот і часток." },
+    { front: "melt", back: "`wide.melt(id_vars=[\"channel\"], var_name=\"month\", value_name=\"orders\")` — із широкої в довгу." },
+    { front: "Сплющити MultiIndex стовпців", back: "`df.columns = [f\"{a}_{b}\" for a, b in df.columns]; df = df.reset_index()`." },
+  ]}
+/>
+
+## Підсумки
+
+- Використовуйте довгу форму для обчислень і графіків, а широку — для звітів і візуального порівняння.
+- `pivot_table` будує зведену з агрегацією (завжди явно вказуйте `aggfunc`!), `fill_value=0` і підсумками `margins=True`.
+- `pd.crosstab(..., normalize="index")` в один рядок рахує частки категорій усередині кожної групи.
+- `melt()` розгортає широкий звіт назад у довгу таблицю.
+- `unstack()` / `stack()` і перейменування кортежів `df.columns` дозволяють впевнено працювати з `MultiIndex`.

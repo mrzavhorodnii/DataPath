@@ -1,0 +1,188 @@
+[
+  {
+    "id": "sql-sub-above-avg-price",
+    "type": "sql",
+    "level": 1,
+    "topic": "Підзапити",
+    "title": "Товари дорожчі за середню ціну",
+    "statement": "Скільки товарів коштує дорожче за середню ціну **усіх** товарів? Виведіть одне число в стовпці `n`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS n\nFROM products\nWHERE price > (SELECT avg(price) FROM products);",
+    "hints": [
+      "Середню ціну потрібно порахувати окремо й підставити в умову — це скалярний підзапит.",
+      "Умова: `price > (підзапит з avg)`.",
+      "`WHERE price > (SELECT avg(price) FROM products)`"
+    ],
+    "explanation": "Скалярний підзапит виконується один раз і повертає одне число. Якби він повернув кілька рядків, запит завершився б помилкою.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-sub-above-category-avg",
+    "type": "sql",
+    "level": 2,
+    "topic": "Підзапити",
+    "title": "Дорожчі за середню у своїй категорії",
+    "statement": "Знайдіть товари, ціна яких вища за середню ціну **у їхній категорії**. Виведіть `id`, `category`, `name` і `price` для перших п’яти таких товарів за `id`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT p.id, p.category, p.name, p.price\nFROM products p\nWHERE p.price > (\n  SELECT avg(p2.price)\n  FROM products p2\n  WHERE p2.category = p.category\n)\nORDER BY p.id\nLIMIT 5;",
+    "hints": [
+      "Середнє потрібно рахувати окремо для кожної категорії — підзапит має залежати від поточного рядка.",
+      "Це корельований підзапит: усередині `WHERE p2.category = p.category` з різними псевдонімами таблиці.",
+      "`ORDER BY p.id LIMIT 5` у кінці."
+    ],
+    "explanation": "Корельований підзапит логічно перераховується для кожного рядка. Той самий результат дає віконна функція за категорією — її ми розберемо пізніше.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-sub-in-country",
+    "type": "sql",
+    "level": 2,
+    "topic": "Підзапити",
+    "title": "Замовлення користувачів з Польщі",
+    "statement": "Скільки виконаних замовлень оформили користувачі з Польщі? Використовуйте підзапит з `IN`. Виведіть одне число в стовпці `orders`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS orders\nFROM orders\nWHERE status = 'completed'\n  AND user_id IN (SELECT id FROM users WHERE country = 'Польща');",
+    "hints": [
+      "Спочатку список потрібних користувачів: підзапит за `users` з країною `Польща`.",
+      "Потім відбір замовлень за цим списком: `user_id IN (підзапит)`.",
+      "Умова за статусом — звичайна умова в `WHERE`."
+    ],
+    "explanation": "Підзапит з `IN` не розмножує рядки, на відміну від `JOIN`, якщо ключ у підзапиті не унікальний. Ідентифікатори користувачів унікальні, тому тут результат збігся б і з `JOIN`.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-sub-above-avg-buyers",
+    "type": "sql",
+    "level": 3,
+    "topic": "Підзапити",
+    "title": "Покупці з виручкою вище за середню",
+    "statement": "Скільки покупців принесли виручку (за виконаними замовленнями) вищу за **середню виручку на покупця**? Виручка — сума `quantity * unit_price - discount`. Виведіть одне число в стовпці `above_average`.\n\nПідказка: порахуйте виручку за користувачами підзапитом у `FROM`, а середнє — ще одним.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS above_average\nFROM (\n  SELECT o.user_id, sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.user_id\n) per_user\nWHERE revenue > (\n  SELECT avg(revenue) FROM (\n    SELECT sum(i.quantity * i.unit_price - i.discount) AS revenue\n    FROM orders o\n    JOIN order_items i ON i.order_id = o.id\n    WHERE o.status = 'completed'\n    GROUP BY o.user_id\n  ) x\n);",
+    "hints": [
+      "Потрібна виручка за користувачами: `GROUP BY o.user_id` і сума за позиціями — це похідна таблиця у `FROM`.",
+      "Середнє за користувачами — ще один підзапит, який знову рахує виручку за користувачами та усереднює її.",
+      "Підзапитам у `FROM` обов’язково потрібні псевдоніми. Повторний розрахунок — привід пізніше переписати завдання через CTE."
+    ],
+    "explanation": "Розв’язок коректний, але виручка за користувачами рахується двічі. У наступному уроці ви запишете те саме через CTE: розрахунок один раз і зрозумілі імена.",
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-cte-above-average",
+    "type": "sql",
+    "level": 2,
+    "topic": "CTE",
+    "title": "Те саме через CTE",
+    "statement": "Перепишіть завдання про покупців з виручкою вище за середню через CTE. Виведіть два стовпці: `buyers` — кількість покупців з виконаними замовленнями та `above_average` — скільки з них принесли виручку вищу за середню по покупцю. Виручка — сума `quantity * unit_price - discount` за позиціями.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH user_revenue AS (\n  SELECT o.user_id,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.user_id\n)\nSELECT count(*) AS buyers,\n       count(*) FILTER (WHERE revenue > (SELECT avg(revenue) FROM user_revenue)) AS above_average\nFROM user_revenue;",
+    "hints": [
+      "Виручку за користувачами винесіть у CTE `user_revenue` — вона потрібна двічі.",
+      "Середню виручку можна взяти скалярним підзапитом `(SELECT avg(revenue) FROM user_revenue)` прямо у `FILTER`.",
+      "Два лічильники: `count(*)` і `count(*) FILTER (WHERE revenue > …)`."
+    ],
+    "explanation": "Розрахунок записаний один раз і використовується двічі. Якщо знадобиться змінити визначення виручки (наприклад, виключити повернення), правку доведеться внести в одному місці.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-cte-year-summary",
+    "type": "sql",
+    "level": 2,
+    "topic": "CTE",
+    "title": "Виручка за місяцями: підсумки року",
+    "statement": "Порахуйте виручку виконаних замовлень за місяцями (перше число місяця), залиште лише 2025 рік і виведіть два стовпці: `avg_month` — середню місячну виручку та `best_month_revenue` — виручку найкращого місяця. Обидва значення округліть до гривні.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH monthly AS (\n  SELECT date_trunc('month', o.ordered_at)::date AS month,\n         sum(i.quantity * i.unit_price - i.discount)   AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY 1\n)\nSELECT round(avg(revenue)) AS avg_month,\n       round(max(revenue)) AS best_month_revenue\nFROM monthly\nWHERE month >= '2025-01-01' AND month < '2026-01-01';",
+    "hints": [
+      "Перший крок CTE: виручка за місяцями. Другий — агрегати за її результатом.",
+      "Місячну виручку отримайте через `date_trunc('month', …)` і `GROUP BY 1`.",
+      "Фінальний запит фільтрує `monthly` за 2025 роком і рахує `avg` та `max`."
+    ],
+    "explanation": "Це «агрегат над агрегатом»: спочатку місячні суми, потім середнє й максимум за ними. Одним рівнем `GROUP BY` такого не порахувати.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-cte-repeat-rate",
+    "type": "sql",
+    "level": 3,
+    "topic": "CTE",
+    "title": "Частка повторних покупців",
+    "statement": "Серед користувачів з принаймні одним **виконаним** замовленням знайдіть частку тих, хто зробив два й більше таких замовлень. Виведіть `buyers`, `repeat_buyers` і `repeat_pct` (відсоток, округлений до одного знака).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH per_user AS (\n  SELECT user_id, count(*) AS orders\n  FROM orders\n  WHERE status = 'completed'\n  GROUP BY user_id\n)\nSELECT count(*)                                  AS buyers,\n       count(*) FILTER (WHERE orders >= 2)       AS repeat_buyers,\n       round(100.0 * count(*) FILTER (WHERE orders >= 2) / count(*), 1) AS repeat_pct\nFROM per_user;",
+    "hints": [
+      "Спочатку порахуйте кількість виконаних замовлень на кожного користувача — це CTE.",
+      "Потім агрегуйте вже за користувачами: скільки всього і скільки з `orders >= 2`.",
+      "Відсоток: `100.0 * повторні / усі`, округлення до одного знака."
+    ],
+    "explanation": "Повторна покупка — центральна метрика для e-commerce. Прийом «спочатку на користувача, потім за всіма користувачами» трапляється майже в кожній продуктовій метриці.",
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-null-not-in-subquery",
+    "type": "sql",
+    "level": 3,
+    "topic": "Підзапити",
+    "title": "Товари без жодної події",
+    "statement": "Знайдіть товари, `id` яких жодного разу не зустрічається в `events.product_id`. Виведіть `id` і `name`.\n\nВрахуйте, що у частини подій `product_id` порожній: наївний `NOT IN` поверне нуль рядків.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT p.id, p.name\nFROM products p\nWHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.product_id = p.id);",
+    "hints": [
+      "Якщо написати `WHERE id NOT IN (SELECT product_id FROM events)`, у підзапиті опиниться NULL, і результат буде порожнім.",
+      "Є два надійних способи: додати в підзапит `WHERE product_id IS NOT NULL` або використати `NOT EXISTS`.",
+      "`WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.product_id = p.id)` — зв’язок між зовнішньою та внутрішньою таблицею задає умова в підзапиті."
+    ],
+    "explanation": "`NOT EXISTS` перевіряє лише факт наявності пов’язаного рядка і не порівнює NULL зі значеннями, тому не піддається пастці. Це основний спосіб шукати «рядки без пари» (anti-join).",
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-sub-aov",
+    "type": "sql",
+    "level": 3,
+    "topic": "Підзапити",
+    "title": "Середній чек виконаних замовлень",
+    "statement": "Порахуйте середній чек виконаних замовлень: спочатку знайдіть суму кожного замовлення (`quantity * unit_price - discount` за позиціями), потім усередніть суми замовлень. Виведіть `aov`, округлений до гривні.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT round(avg(total)) AS aov\nFROM (\n  SELECT o.id, sum(i.quantity * i.unit_price - i.discount) AS total\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id\n) order_totals;",
+    "hints": [
+      "Середнє потрібно брати за замовленнями, а в таблиці рядки — позиції: спочатку потрібен підзапит із сумою кожного замовлення.",
+      "Підзапит у `FROM`: з’єднайте `orders` і `order_items`, відфільтруйте статус і згрупуйте за `o.id`.",
+      "Зовнішній запит усереднює суми замовлень: `round(avg(total))`; підзапиту потрібен псевдонім."
+    ],
+    "explanation": "Якщо взяти `avg(quantity * unit_price - discount)` за позиціями, вийде середня сума позиції, а не замовлення. Дворівневий розрахунок («спочатку замовлення, потім середнє») — типове застосування підзапиту у `FROM`.",
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT round(sum(i.quantity * i.unit_price - i.discount) / count(DISTINCT o.id)) AS aov\nFROM orders o\nJOIN order_items i ON i.order_id = o.id\nWHERE o.status = 'completed';"
+  },
+  {
+    "id": "sql-cte-values-labels",
+    "type": "sql",
+    "level": 2,
+    "topic": "CTE",
+    "title": "Підписи статусів через VALUES",
+    "statement": "Виведіть для кожного замовлення `id`, `status` і `label` — українську підпис статусу: `completed` → `Виконано`, `cancelled` → `Скасовано`, `returned` → `Повернення`. Підписи задайте вбудованим довідником `VALUES` у CTE та з’єднайте з `orders`.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH statuses (status, label) AS (\n  VALUES ('completed', 'Виконано'),\n         ('cancelled', 'Скасовано'),\n         ('returned',  'Повернення')\n)\nSELECT o.id, o.status, s.label\nFROM orders o\nJOIN statuses s ON s.status = o.status;",
+    "hints": [
+      "Довідник — це CTE з `VALUES`: `WITH statuses (status, label) AS (VALUES (...), (...))`.",
+      "Після CTE з’єднайте `orders` з довідником за статусом.",
+      "`SELECT o.id, o.status, s.label FROM orders o JOIN statuses s ON s.status = o.status`"
+    ],
+    "explanation": "`VALUES` створює таблицю з перелічених рядків, а CTE дає їй ім’я. Такий прийом замінює тимчасову таблицю-довідник, коли даних мало.",
+    "checkColumnNames": true
+  }
+]

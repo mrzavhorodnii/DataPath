@@ -1,0 +1,223 @@
+[
+  {
+    "id": "pd-basics-build-frame",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: основи",
+    "title": "Таблиця зі словника",
+    "statement": "Створіть DataFrame зі словника `data` і додайте стовпець `avg_check` — середній чек (`revenue / orders`, округліть до 2 знаків). Результат збережіть у `result`.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\ndata = {\n    \"channel\": [\"email\", \"organic\", \"referral\"],\n    \"orders\": [120, 480, 75],\n    \"revenue\": [450000.5, 1250000.0, 190000.0],\n}\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ndata = {\n    \"channel\": [\"email\", \"organic\", \"referral\"],\n    \"orders\": [120, 480, 75],\n    \"revenue\": [450000.5, 1250000.0, 190000.0],\n}\ndf = pd.DataFrame(data)\ndf[\"avg_check\"] = (df[\"revenue\"] / df[\"orders\"]).round(2)\nresult = df",
+    "hints": [
+      "Таблицю зі словника створює `pd.DataFrame(data)`.",
+      "Новий стовпець — присвоєння `df[\"avg_check\"] = ...`.",
+      "Ділення стовпців виконується поелементно; округліть методом `.round(2)`."
+    ],
+    "explanation": "Операції над стовпцями векторні: цикл не потрібен. Порядок стовпців у результаті — як у словнику плюс новий у кінці.",
+    "ordered": true
+  },
+  {
+    "id": "pd-basics-new-columns",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: основи",
+    "title": "Маржа товарів",
+    "statement": "Для перших 5 товарів таблиці `products` (`products.head(5)`) порахуйте маржу у відсотках `margin_pct = (price - cost) / price * 100`, округливши до 1 знака. Збережіть у `result` стовпці `id`, `price`, `cost`, `margin_pct`. Якщо собівартість не вказана, маржа має залишитися порожньою (`NaN`).",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "df = products.head(5).copy()\ndf[\"margin_pct\"] = ((df[\"price\"] - df[\"cost\"]) / df[\"price\"] * 100).round(1)\nresult = df[[\"id\", \"price\", \"cost\", \"margin_pct\"]]",
+    "hints": [
+      "Візьміть `products.head(5)` і зробіть копію через `.copy()`, щоб спокійно додавати стовпці.",
+      "Новий стовпець створюється присвоєнням: `df[\"margin_pct\"] = ...` — вираз обчислюється одразу для всіх рядків.",
+      "Округлення — `.round(1)`; виберіть стовпці списком `df[[\"id\", \"price\", \"cost\", \"margin_pct\"]]`."
+    ],
+    "explanation": "Арифметика над стовпцями векторна: формула застосовується до всіх рядків одразу. Якщо `cost` порожній, результат теж `NaN` — пропуск «заражає» вираз, і це чесніше, ніж підставити нуль. Як знаходити й обробляти такі пропуски, розберемо в уроках про огляд і очищення даних.",
+    "ordered": true
+  },
+  {
+    "id": "pd-basics-shape-types",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: основи",
+    "title": "Розмір і типи таблиці",
+    "statement": "Для таблиці `users` збережіть у `result` словник: `\"rows\"` — кількість рядків, `\"cols\"` — кількість стовпців, `\"float_cols\"` — список назв стовпців типу `float64`.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = {\n    \"rows\": users.shape[0],\n    \"cols\": users.shape[1],\n    \"float_cols\": users.select_dtypes(\"float64\").columns.tolist(),\n}",
+    "hints": [
+      "Розмір — атрибут `shape`: кортеж `(рядки, стовпці)`.",
+      "Стовпці за типом вибирає `select_dtypes(\"float64\")`.",
+      "Назви — `.columns.tolist()`."
+    ],
+    "explanation": "`age` — єдиний `float64`, бо містить пропуски: цілі числа з `NaN` зберігаються як дійсні."
+  },
+  {
+    "id": "pd-basics-copy",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: основи",
+    "title": "Копія таблиці",
+    "statement": "Дана таблиця `df`. Створіть незалежну копію `df2`, помножте в ній стовпець `x` на 10 і збережіть у `result` кортеж сум `(df[\"x\"].sum(), df2[\"x\"].sum())`. Вихідна таблиця має залишитися незмінною.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\ndf = pd.DataFrame({\"x\": [1, 2, 3]})\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ndf = pd.DataFrame({\"x\": [1, 2, 3]})\ndf2 = df.copy()\ndf2[\"x\"] = df2[\"x\"] * 10\nresult = (int(df[\"x\"].sum()), int(df2[\"x\"].sum()))",
+    "hints": [
+      "`df2 = df` — не копія: змінюючи `df2`, ви зміните і `df`.",
+      "Незалежна копія створюється методом `copy()`.",
+      "Підсумуйте стовпці обох таблиць після зміни."
+    ],
+    "explanation": "Без `copy()` обидві суми були б рівні 60. Копія захищає вихідні дані від випадкових правок."
+  },
+  {
+    "id": "pd-read-csv-semicolon",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: читання даних",
+    "title": "CSV з крапкою з комою",
+    "statement": "Прочитайте `text` (роздільник полів `;`, десятковий роздільник `,`) у DataFrame: стовпець `ordered_at` — дати. Результат збережіть у `result`.",
+    "datasets": [],
+    "starter": "import io\nimport pandas as pd\n\ntext = \"\"\"order_id;ordered_at;channel;amount\n1;2025-12-01 10:15;email;450,5\n2;2025-12-02 18:40;organic;1200\n3;2025-12-02 19:05;email;\n\"\"\"\n\n# Ваш код\nresult = ...\n",
+    "solution": "import io\nimport pandas as pd\n\ntext = \"\"\"order_id;ordered_at;channel;amount\n1;2025-12-01 10:15;email;450,5\n2;2025-12-02 18:40;organic;1200\n3;2025-12-02 19:05;email;\n\"\"\"\nresult = pd.read_csv(io.StringIO(text), sep=\";\", decimal=\",\", parse_dates=[\"ordered_at\"])",
+    "hints": [
+      "Джерело — текст: обгорніть його в `io.StringIO(text)`.",
+      "Параметри: `sep=\";\"` і `decimal=\",\"`.",
+      "Дати розбираються параметром `parse_dates=[...]`."
+    ],
+    "explanation": "Без `decimal=\",\"` стовпець `amount` залишився б рядками. Пропуск в останньому рядку перетворився на `NaN`.",
+    "ordered": true
+  },
+  {
+    "id": "pd-read-csv-dtypes",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: читання даних",
+    "title": "Ідентифікатори як рядки",
+    "statement": "У `text` артикули починаються з нулів. Прочитайте таблицю так, щоб стовпець `sku` зберіг провідні нулі, і збережіть у `result` список значень `sku`.",
+    "datasets": [],
+    "starter": "import io\nimport pandas as pd\n\ntext = \"\"\"sku,channel,amount\n00123,email,450\n00456,organic,1200\n00789,email,90\n\"\"\"\n\n# Ваш код\nresult = ...\n",
+    "solution": "import io\nimport pandas as pd\n\ntext = \"\"\"sku,channel,amount\n00123,email,450\n00456,organic,1200\n00789,email,90\n\"\"\"\ndf = pd.read_csv(io.StringIO(text), dtype={\"sku\": str})\nresult = df[\"sku\"].tolist()",
+    "hints": [
+      "За замовчуванням `00123` перетворюється на число `123`.",
+      "Тип стовпця задається параметром `dtype={...}`.",
+      "`dtype={\"sku\": str}` збереже рядки."
+    ],
+    "explanation": "Явні типи потрібні для ідентифікаторів: артикули, телефони, поштові індекси. Інакше провідні нулі зникнуть безповоротно."
+  },
+  {
+    "id": "pd-read-json-normalize",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: читання даних",
+    "title": "Вкладений JSON у таблицю",
+    "statement": "Дано список замовлень `items` із вкладеним словником `customer`. Перетворіть його на плоску таблицю через `pd.json_normalize` і збережіть у `result`.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\nitems = [\n    {\"id\": 1, \"customer\": {\"country\": \"UA\", \"age\": 28}},\n    {\"id\": 2, \"customer\": {\"country\": \"PL\", \"age\": 35}},\n]\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nitems = [\n    {\"id\": 1, \"customer\": {\"country\": \"RU\", \"age\": 28}},\n    {\"id\": 2, \"customer\": {\"country\": \"KZ\", \"age\": 35}},\n]\nresult = pd.json_normalize(items)",
+    "hints": [
+      "Для вкладених словників потрібна функція `pd.json_normalize`.",
+      "Вона розгорне вкладені ключі в стовпці з крапкою в назві.",
+      "Результат — таблиця зі стовпцями `id`, `customer.country`, `customer.age`."
+    ],
+    "explanation": "`json_normalize` — головний інструмент для відповідей API: вкладені поля стають стовпцями `customer.country`.",
+    "ordered": true
+  },
+  {
+    "id": "pd-read-na-values",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: читання даних",
+    "title": "Власні маркери пропусків",
+    "statement": "У `text` пропуски записані як `-` і `n/a`. Прочитайте таблицю так, щоб ці значення вважалися пропусками, і збережіть у `result` суму стовпця `amount` звичайним числом.",
+    "datasets": [],
+    "starter": "import io\nimport pandas as pd\n\ntext = \"\"\"order_id,amount\n1,450\n2,-\n3,n/a\n4,90\n5,120\n\"\"\"\n\n# Ваш код\nresult = ...\n",
+    "solution": "import io\nimport pandas as pd\n\ntext = \"\"\"order_id,amount\n1,450\n2,-\n3,n/a\n4,90\n5,120\n\"\"\"\ndf = pd.read_csv(io.StringIO(text), na_values=[\"-\", \"n/a\"])\nresult = float(df[\"amount\"].sum())",
+    "hints": [
+      "Власні маркери пропусків задає параметр `na_values`.",
+      "Список: `na_values=[\"-\", \"n/a\"]`. Без нього стовпець залишиться текстовим.",
+      "Сума пропускає `NaN`: `float(df[\"amount\"].sum())`."
+    ],
+    "explanation": "Без `na_values` стовпець `amount` став би текстовим (`object`), і арифметика над ним не працювала б. Заодно значення `n/a` Pandas розпізнає і сам."
+  },
+  {
+    "id": "pd-look-missing-share",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: огляд даних",
+    "title": "Частки пропусків",
+    "statement": "Для таблиці `users` порахуйте частку пропусків у кожному стовпці і збережіть у `result` словник `{стовпець: частка пропусків у відсотках з одним знаком}`.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = (users.isna().mean() * 100).round(1).to_dict()",
+    "hints": [
+      "Частку пропусків за стовпцями дає `users.isna().mean()`.",
+      "Помножте на 100 і округліть: `.round(1)`.",
+      "У словник перетворює `.to_dict()`."
+    ],
+    "explanation": "`isna().mean()` — найкоротший спосіб отримати частку пропусків: середнє булевого стовпця — це частка `True`."
+  },
+  {
+    "id": "pd-look-value-counts",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: огляд даних",
+    "title": "Частки пристроїв",
+    "statement": "Порахуйте частку кожного пристрою (`device`) серед користувачів, округліть до 3 знаків і збережіть у `result` таблицю зі стовпцями `device` і `share`, відсортовану за спаданням частки (за рівності — за `device`).",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "shares = users[\"device\"].value_counts(normalize=True).round(3)\nresult = shares.rename_axis(\"device\").reset_index(name=\"share\").sort_values([\"share\", \"device\"], ascending=[False, True]).reset_index(drop=True)",
+    "hints": [
+      "Частки дає `value_counts(normalize=True)`.",
+      "Перетворіть Series на таблицю: `rename_axis(\"device\").reset_index(name=\"share\")`.",
+      "Відсортуйте за `share` за спаданням."
+    ],
+    "explanation": "Явні назви стовпців (`rename_axis`, `reset_index(name=...)`) роблять код незалежним від версії Pandas.",
+    "ordered": true
+  },
+  {
+    "id": "pd-look-bad-ages",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: огляд даних",
+    "title": "Неможливі значення віку",
+    "statement": "Скільки користувачів мають заповнений вік, але він поза діапазоном 14–100 років? Збережіть число у `result`.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "age = users[\"age\"]\nresult = int((age.notna() & ((age < 14) | (age > 100))).sum())",
+    "hints": [
+      "Пропуски (`NaN`) порівняння не проходять, але краще відсіяти їх явно: `age.notna()`.",
+      "Умова поза діапазоном: `(age < 14) | (age > 100)`.",
+      "Маски об’єднуються через `&` і `|` з дужками; число — `.sum()`."
+    ],
+    "explanation": "Пропущений вік — не те саме, що некоректний. Викиди на кшталт 0, 150, 999 потрібно відокремлювати від пропусків."
+  },
+  {
+    "id": "pd-look-duplicates",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: огляд даних",
+    "title": "Дублі подій",
+    "statement": "У таблиці `events` дублями вважаються рядки, однакові у всіх стовпцях, **окрім** `id`. Скільки зайвих рядків (повторів) у таблиці? Збережіть число у `result`.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = int(events.drop(columns=\"id\").duplicated().sum())",
+    "hints": [
+      "Ідентифікатор `id` унікальний у кожного рядка, тому його потрібно виключити з порівняння.",
+      "`drop(columns=\"id\")` прибирає стовпець, `duplicated()` позначає повтори.",
+      "Перша поява дубля не позначається: враховуються лише зайві копії."
+    ],
+    "explanation": "`duplicated()` позначає другі та наступні копії рядків. Для видалення використовують `drop_duplicates()` (наступні уроки)."
+  }
+]

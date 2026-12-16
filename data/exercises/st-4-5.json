@@ -1,0 +1,78 @@
+[
+  {
+    "id": "st-chi2-ab",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: тести",
+    "title": "Хі-квадрат для A/B-тесту",
+    "statement": "В експерименті `checkout_redesign` побудуйте таблицю 2×2: рядки — групи A і B, стовпці — «конвертувався» / «ні» (`pivot_table` за `group_name` і `converted`). Збережіть у `result` статистику χ² критерію `stats.chi2_contingency(table, correction=False)`, округлену до 3 знаків.",
+    "datasets": [
+      "ab_test_results"
+    ],
+    "starter": "import pandas as pd\nfrom scipy import stats\n\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\nfrom scipy import stats\n\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\ntable = ab.pivot_table(index=\"group_name\", columns=\"converted\", aggfunc=\"size\", fill_value=0)\nresult = round(stats.chi2_contingency(table, correction=False)[0], 3)",
+    "hints": [
+      "`ab.pivot_table(index=\"group_name\", columns=\"converted\", aggfunc=\"size\", fill_value=0)` дає таблицю 2×2.",
+      "`stats.chi2_contingency(table, correction=False)` повертає кортеж; перший елемент — χ².",
+      "Округліть до 3 знаків."
+    ],
+    "explanation": "χ² = 5,160 = z² — тест χ² за таблицею 2×2 еквівалентний z-тесту для двох часток."
+  },
+  {
+    "id": "st-welch-arpu",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: тести",
+    "title": "t-тест Велча для виручки на користувача",
+    "statement": "У `ra` і `rb` — виручка кожного користувача груп A і B експерименту `checkout_redesign`. Виконайте t-тест Велча (`stats.ttest_ind(rb, ra, equal_var=False)`) і збережіть у `result` словник `{\"t\": ..., \"p\": ...}`: статистика і p-value, обидва округлені до 3 знаків.",
+    "datasets": [
+      "ab_test_results"
+    ],
+    "starter": "from scipy import stats\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nra = ab[ab[\"group_name\"] == \"A\"][\"revenue\"]\nrb = ab[ab[\"group_name\"] == \"B\"][\"revenue\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "from scipy import stats\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nra = ab[ab[\"group_name\"] == \"A\"][\"revenue\"]\nrb = ab[ab[\"group_name\"] == \"B\"][\"revenue\"]\nt = stats.ttest_ind(rb, ra, equal_var=False)\nresult = {\"t\": round(t.statistic, 3), \"p\": round(t.pvalue, 3)}",
+    "hints": [
+      "`stats.ttest_ind(вибірка1, вибірка2, equal_var=False)` — тест Велча.",
+      "У результата є поля `.statistic` і `.pvalue`.",
+      "Складіть словник і округліть значення."
+    ],
+    "explanation": "ARPU зріс із 297 до 385 ₴, p ≈ 0,034 — різниця значуща на рівні 5%."
+  },
+  {
+    "id": "st-mw-revenue",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: тести",
+    "title": "Манна–Уітні для виручки",
+    "statement": "У `ra` і `rb` — виручка кожного користувача груп A і B. Виконайте тест Манна–Уітні (`stats.mannwhitneyu(rb, ra)`) і збережіть у `result` p-value, округлене до 4 знаків.",
+    "datasets": [
+      "ab_test_results"
+    ],
+    "starter": "from scipy import stats\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nra = ab[ab[\"group_name\"] == \"A\"][\"revenue\"]\nrb = ab[ab[\"group_name\"] == \"B\"][\"revenue\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "from scipy import stats\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nra = ab[ab[\"group_name\"] == \"A\"][\"revenue\"]\nrb = ab[ab[\"group_name\"] == \"B\"][\"revenue\"]\nresult = round(stats.mannwhitneyu(rb, ra).pvalue, 4)",
+    "hints": [
+      "`stats.mannwhitneyu(x, y)` повертає об’єкт з `.pvalue`.",
+      "Тест за замовчуванням двосторонній.",
+      "Округліть до 4 знаків."
+    ],
+    "explanation": "p ≈ 0,022: ранговий тест теж знаходить різницю, як і t-тест."
+  },
+  {
+    "id": "st-buyers-check",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: тести",
+    "title": "Розмір чека серед тих, хто купив",
+    "statement": "У `ra` і `rb` — виручка кожного користувача груп A і B. Залиште лише **тих, хто купив** (виручка більша за 0). Збережіть у `result` словник `{\"mean_a\": ..., \"mean_b\": ..., \"p\": ...}`: середні чеки тих, хто купив (округліть до цілого), і p-value тесту Велча між ними (округліть до 3 знаків).",
+    "datasets": [
+      "ab_test_results"
+    ],
+    "starter": "from scipy import stats\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nra = ab[ab[\"group_name\"] == \"A\"][\"revenue\"]\nrb = ab[ab[\"group_name\"] == \"B\"][\"revenue\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "from scipy import stats\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nra = ab[ab[\"group_name\"] == \"A\"][\"revenue\"]\nrb = ab[ab[\"group_name\"] == \"B\"][\"revenue\"]\nba, bb = ra[ra > 0], rb[rb > 0]\nresult = {\"mean_a\": round(ba.mean()), \"mean_b\": round(bb.mean()), \"p\": round(stats.ttest_ind(bb, ba, equal_var=False).pvalue, 3)}",
+    "hints": [
+      "Ті, хто купив: `ra[ra > 0]` і `rb[rb > 0]`.",
+      "Тест Велча: `stats.ttest_ind(bb, ba, equal_var=False).pvalue`.",
+      "Складіть словник і округліть значення."
+    ],
+    "explanation": "Різниця середніх серед тих, хто купив (2 625 і 2 754 ₴), статистично незначуща. Це не доводить рівності. Склад покупців міг змінитися під дією тесту."
+  }
+]

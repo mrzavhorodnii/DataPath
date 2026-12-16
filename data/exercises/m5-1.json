@@ -1,0 +1,200 @@
+[
+  {
+    "id": "m5-activation-7d",
+    "type": "python",
+    "level": 2,
+    "topic": "Метрики: аудиторія та фреймворки",
+    "title": "Активація: замовлення за перші 7 днів",
+    "statement": "Для користувачів, які зареєструвалися у **листопаді 2025** (`registered_at` від 1 листопада включно до 1 грудня), знайдіть частку тих, хто зробив виконане замовлення (`completed`) протягом 7 днів після реєстрації (`first_order <= registered_at + 7 днів`). Збережіть у `result` словник `{\"registered\": ..., \"activated\": ..., \"activation_pct\": ...}`; відсоток округліть до 1 знаку.",
+    "datasets": [
+      "users",
+      "orders"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\nu = users[(users[\"registered_at\"] >= \"2025-11-01\") & (users[\"registered_at\"] < \"2025-12-01\")][[\"id\", \"registered_at\"]]\nfirst = orders[orders[\"status\"] == \"completed\"].groupby(\"user_id\")[\"ordered_at\"].min().rename(\"first_order\")\nu = u.merge(first, left_on=\"id\", right_index=True, how=\"left\")\nact = u[\"first_order\"] <= u[\"registered_at\"] + pd.Timedelta(days=7)\nresult = {\"registered\": len(u), \"activated\": int(act.sum()), \"activation_pct\": round(act.mean() * 100, 1)}",
+    "hints": [
+      "Відберіть реєстрації листопада та знайдіть дату першого виконаного замовлення кожного користувача (`groupby(\"user_id\")[\"ordered_at\"].min()`).",
+      "Приєднайте її до користувачів `merge(..., how=\"left\")`; у тих, хто не купував, буде `NaT`.",
+      "Порівняння `first_order <= registered_at + pd.Timedelta(days=7)` дає булевий стовпець; для `NaT` результат — `False`."
+    ],
+    "explanation": "Активація — частка новачків, які отримали цінність (першу покупку) за заданий час.",
+    "altSolution": "import pandas as pd\n\nu = users[(users[\"registered_at\"] >= \"2025-11-01\") & (users[\"registered_at\"] < \"2025-12-01\")]\no = orders[orders[\"status\"] == \"completed\"].merge(u[[\"id\", \"registered_at\"]], left_on=\"user_id\", right_on=\"id\", suffixes=(\"\", \"_u\"))\nactivated = o[o[\"ordered_at\"] <= o[\"registered_at\"] + pd.Timedelta(days=7)][\"user_id\"].nunique()\nresult = {\"registered\": len(u), \"activated\": int(activated), \"activation_pct\": round(activated / len(u) * 100, 1)}"
+  },
+  {
+    "id": "m5-revenue-decomposition",
+    "type": "python",
+    "level": 2,
+    "topic": "Метрики: аудиторія та фреймворки",
+    "title": "Розкладання виручки: замовлення × середній чек",
+    "statement": "У `done` — позиції виконаних замовлень з виручкою `revenue = quantity * unit_price - discount` та `ordered_at`. За **грудень 2025** збережіть у `result` словник `{\"orders\": ..., \"aov\": ..., \"revenue\": ...}`: кількість замовлень (`nunique` за `order_id`), середній чек (виручка / замовлення) та загальну виручку; усе округліть до цілого.",
+    "datasets": [
+      "order_items",
+      "orders"
+    ],
+    "starter": "o = order_items.merge(orders[[\"id\", \"status\", \"user_id\", \"ordered_at\", \"platform\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ndone = o[o[\"status\"] == \"completed\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "o = order_items.merge(orders[[\"id\", \"status\", \"user_id\", \"ordered_at\", \"platform\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ndone = o[o[\"status\"] == \"completed\"]\ndec = done[(done[\"ordered_at\"] >= \"2025-12-01\") & (done[\"ordered_at\"] < \"2026-01-01\")]\nn = dec[\"order_id\"].nunique()\nrevenue = dec[\"revenue\"].sum()\nresult = {\"orders\": int(n), \"aov\": round(revenue / n), \"revenue\": round(revenue)}",
+    "hints": [
+      "Відфільтруйте позиції грудня за `ordered_at`.",
+      "Замовлення — це `nunique()` за `order_id`, а не кількість рядків.",
+      "Середній чек = виручка / кількість замовлень."
+    ],
+    "explanation": "Виручка = замовлення × середній чек: так видно, за рахунок чого вона зростає."
+  },
+  {
+    "id": "m5-weekly-buyers",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: аудиторія та фреймворки",
+    "title": "North Star: покупці за тиждень",
+    "statement": "У `done` — позиції виконаних замовлень. Для повних тижнів грудня 2025 (замовлення з 1 по 28 грудня) порахуйте кількість **унікальних покупців** (`user_id`) за тижнями (тиждень починається з понеділка). Збережіть у `result` таблицю `week_start` (рядок `YYYY-MM-DD`), `buyers`, відсортовану за тижнем.",
+    "datasets": [
+      "order_items",
+      "orders"
+    ],
+    "starter": "o = order_items.merge(orders[[\"id\", \"status\", \"user_id\", \"ordered_at\", \"platform\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ndone = o[o[\"status\"] == \"completed\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "o = order_items.merge(orders[[\"id\", \"status\", \"user_id\", \"ordered_at\", \"platform\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ndone = o[o[\"status\"] == \"completed\"]\nw = done[(done[\"ordered_at\"] >= \"2025-12-01\") & (done[\"ordered_at\"] < \"2025-12-29\")].copy()\nw[\"week_start\"] = w[\"ordered_at\"].dt.to_period(\"W\").dt.start_time.dt.strftime(\"%Y-%m-%d\")\nresult = w.groupby(\"week_start\")[\"user_id\"].nunique().rename(\"buyers\").reset_index()",
+    "hints": [
+      "Тиждень у Pandas: `dt.to_period(\"W\")` починається з понеділка.",
+      "Дату початку тижня отримайте через `.dt.start_time` і відформатуйте `.dt.strftime(\"%Y-%m-%d\")`.",
+      "`groupby(\"week_start\")[\"user_id\"].nunique()` та `reset_index()`."
+    ],
+    "explanation": "Покупці тижня — кандидат на North Star магазину: метрика цінності для клієнта та зростання.",
+    "ordered": true
+  },
+  {
+    "id": "m5-mau-month",
+    "type": "python",
+    "level": 2,
+    "topic": "Метрики: аудиторія та фреймворки",
+    "title": "MAU за місяцями",
+    "statement": "У таблиці `events` — події користувачів застосунку. Порахуйте MAU: кількість унікальних `user_id` за місяцями. Збережіть у `result` таблицю `month` (рядок `YYYY-MM`), `mau`, відсортовану за місяцем.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "e = events.assign(month=events[\"event_ts\"].dt.strftime(\"%Y-%m\"))\nresult = e.groupby(\"month\")[\"user_id\"].nunique().rename(\"mau\").reset_index()",
+    "hints": [
+      "Місяць: `events[\"event_ts\"].dt.strftime(\"%Y-%m\")`.",
+      "Унікальні користувачі — `nunique()`.",
+      "`groupby(\"month\")`, потім `reset_index()`."
+    ],
+    "explanation": "MAU зростає з 579 у липні до 838 у грудні.",
+    "ordered": true
+  },
+  {
+    "id": "m5-stickiness-dec",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: аудиторія та фреймворки",
+    "title": "Stickiness за грудень",
+    "statement": "Для подій **грудня 2025** порахуйте stickiness = середній DAU / MAU × 100. DAU — кількість унікальних `user_id` за кожну дату, MAU — унікальні `user_id` за весь грудень. Збережіть у `result` відсоток, округлений до 1 знаку.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "dec = events[(events[\"event_ts\"] >= \"2025-12-01\") & (events[\"event_ts\"] < \"2026-01-01\")]\ndau = dec.groupby(dec[\"event_ts\"].dt.normalize())[\"user_id\"].nunique()\nresult = round(dau.mean() / dec[\"user_id\"].nunique() * 100, 1)",
+    "hints": [
+      "Залиште події грудня.",
+      "DAU — `groupby(дата)[\"user_id\"].nunique()`, де дата — `event_ts.dt.normalize()`.",
+      "Stickiness = `dau.mean() / mau * 100`."
+    ],
+    "explanation": "34% — це означає, що в середньому щодня заходить приблизно третина місячної аудиторії."
+  },
+  {
+    "id": "m5-wau-vs-dau",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: аудиторія та фреймворки",
+    "title": "WAU і сума DAU",
+    "statement": "Для подій за тиждень із 15 по 21 грудня 2025 (включно) порахуйте WAU (унікальні користувачі за весь тиждень) і суму щоденних аудиторій (кількість пар «користувач — день»). Збережіть у `result` словник `{\"wau\": ..., \"sum_daily\": ...}`.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "w = events[(events[\"event_ts\"] >= \"2025-12-15\") & (events[\"event_ts\"] < \"2025-12-22\")]\npairs = w.assign(day=w[\"event_ts\"].dt.normalize())[[\"user_id\", \"day\"]].drop_duplicates()\nresult = {\"wau\": int(pairs[\"user_id\"].nunique()), \"sum_daily\": len(pairs)}",
+    "hints": [
+      "Відфільтруйте події тижня.",
+      "Пари: `drop_duplicates()` за `user_id` і датою.",
+      "WAU — унікальні користувачі, сума DAU — кількість пар."
+    ],
+    "explanation": "Сума DAU (2068) у 3,3 раза більша за WAU (626): WAU не можна отримати сумою щоденних аудиторій."
+  },
+  {
+    "id": "m5-sql-mau-platform",
+    "type": "sql",
+    "level": 2,
+    "topic": "Метрики: аудиторія",
+    "title": "MAU за платформами",
+    "statement": "За грудень 2025 порахуйте MAU за платформами за таблицею `events`: стовпці `platform`, `mau` (унікальні `user_id`). Відсортуйте за `platform`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT platform, count(DISTINCT user_id) AS mau\nFROM events\nWHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01'\nGROUP BY platform\nORDER BY platform;",
+    "hints": [
+      "Потрібні події грудня: умова за `event_ts`.",
+      "Унікальні користувачі — `count(DISTINCT user_id)`.",
+      "Групування за `platform`."
+    ],
+    "explanation": "Платформи рахують окремо: користувач, який користується обома, потрапить в обидва рядки, тому сума за платформами може бути більшою за загальний MAU.",
+    "ordered": true
+  },
+  {
+    "id": "m5-nsm-weekly-orders",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики: аудиторія та фреймворки",
+    "title": "North Star: виконані замовлення за тиждень",
+    "statement": "Нехай North Star Metric магазину — кількість **виконаних** замовлень за тиждень. Порахуйте її для тижня з 1 по 7 грудня 2025 включно (`ordered_at` від 1 грудня до 8 грудня) і збережіть число в `result`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "week = orders[(orders[\"status\"] == \"completed\") & (orders[\"ordered_at\"] >= \"2025-12-01\") & (orders[\"ordered_at\"] < \"2025-12-08\")]\nresult = len(week)",
+    "altSolution": "mask = orders[\"ordered_at\"].between(\"2025-12-01\", \"2025-12-08\", inclusive=\"left\")\nresult = int((orders.loc[mask, \"status\"] == \"completed\").sum())",
+    "hints": [
+      "Потрібні дві умови: статус `completed` і дата в межах тижня.",
+      "Період зручно задавати напіввідкритим інтервалом: `>= \"2025-12-01\"` і `< \"2025-12-08\"`.",
+      "Відфільтруйте таблицю та порахуйте рядки: `len(...)`."
+    ],
+    "explanation": "North Star — одна метрика, яка відображає цінність для клієнта та зростання бізнесу. Для магазину це часто виконані замовлення за період. Напіввідкритий інтервал за датами не втрачає замовлення останнього дня, оформлені після опівночі."
+  },
+  {
+    "id": "m5-dau-day",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики: аудиторія та фреймворки",
+    "title": "DAU за один день",
+    "statement": "Порахуйте DAU за 1 грудня 2025 — кількість **унікальних** користувачів (`user_id`) з подіями в `events` за цей день. Збережіть число в `result`.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "day = events[(events[\"event_ts\"] >= \"2025-12-01\") & (events[\"event_ts\"] < \"2025-12-02\")]\nresult = int(day[\"user_id\"].nunique())",
+    "altSolution": "day = events[events[\"event_ts\"].dt.date.astype(str) == \"2025-12-01\"]\nresult = len(set(day[\"user_id\"]))",
+    "hints": [
+      "Відберіть події одного дня напіввідкритим інтервалом за `event_ts`.",
+      "Один користувач може зробити багато подій — рахувати потрібно унікальних.",
+      "`nunique()` за стовпцем `user_id`."
+    ],
+    "explanation": "DAU рахує людей, а не події: `nunique`, а не `len`. Якщо порахувати рядки, вийде кількість подій, і метрика зросте від будь-якої функції, яка змушує натискати більше кнопок."
+  },
+  {
+    "id": "m5-events-per-session",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики: залученість",
+    "title": "Подій на сесію",
+    "statement": "Порахуйте середню кількість подій на сесію у грудні 2025: кількість подій за місяць, поділена на кількість унікальних `session_id` за місяць. Округліть до 1 знаку та збережіть у `result`.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "dec = events[(events[\"event_ts\"] >= \"2025-12-01\") & (events[\"event_ts\"] < \"2026-01-01\")]\nresult = round(len(dec) / dec[\"session_id\"].nunique(), 1)",
+    "altSolution": "dec = events[(events[\"event_ts\"] >= \"2025-12-01\") & (events[\"event_ts\"] < \"2026-01-01\")]\nresult = round(float(dec.groupby(\"session_id\").size().mean()), 1)",
+    "hints": [
+      "Спочатку залиште події грудня.",
+      "Чисельник — кількість рядків, знаменник — `session_id.nunique()`.",
+      "Округліть результат: `round(..., 1)`."
+    ],
+    "explanation": "Це найпростіша метрика глибини сесії. Те саме дає середнє розмірів груп: `groupby(\"session_id\").size().mean()`. Глибина зростає і від корисного (користувач переглядає більше товарів), і від поганого (не може знайти потрібне), тому її читають разом із конверсією."
+  }
+]

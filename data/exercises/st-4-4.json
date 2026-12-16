@@ -1,0 +1,144 @@
+[
+  {
+    "id": "st-z-statistic",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: перевірка гіпотез",
+    "title": "z-статистика A/B-тесту",
+    "statement": "У змінних `n_a`, `x_a`, `n_b`, `x_b` — кількість користувачів і конверсій у групах A і B експерименту `checkout_redesign`. Порахуйте z-статистику тесту двох часток (частку за H₀ беріть об’єднану: `p = (x_a + x_b) / (n_a + n_b)`) і збережіть у `result` значення, округлене до 3 знаків.",
+    "datasets": [
+      "ab_test_results"
+    ],
+    "starter": "import numpy as np\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nn_a, x_a = (ab[\"group_name\"] == \"A\").sum(), ab[ab[\"group_name\"] == \"A\"][\"converted\"].sum()\nn_b, x_b = (ab[\"group_name\"] == \"B\").sum(), ab[ab[\"group_name\"] == \"B\"][\"converted\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nn_a, x_a = (ab[\"group_name\"] == \"A\").sum(), ab[ab[\"group_name\"] == \"A\"][\"converted\"].sum()\nn_b, x_b = (ab[\"group_name\"] == \"B\").sum(), ab[ab[\"group_name\"] == \"B\"][\"converted\"].sum()\np = (x_a + x_b) / (n_a + n_b)\nse = np.sqrt(p * (1 - p) * (1 / n_a + 1 / n_b))\nresult = round((x_b / n_b - x_a / n_a) / se, 3)",
+    "hints": [
+      "Об’єднана частка: `p = (x_a + x_b) / (n_a + n_b)`.",
+      "SE = `np.sqrt(p * (1 - p) * (1 / n_a + 1 / n_b))`.",
+      "z = (частка B − частка A) / SE."
+    ],
+    "explanation": "z ≈ 2,272: різниця на 2,27 стандартних похибки від нуля."
+  },
+  {
+    "id": "st-pvalue-two-sided",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: перевірка гіпотез",
+    "title": "Двосторонній p-value для банера",
+    "statement": "У `n_a`, `x_a`, `n_b`, `x_b` — дані експерименту `free_shipping_banner`. Порахуйте z двовибіркового тесту часток (об’єднана частка за H₀) і двосторонній p-value через `stats.norm.sf`. Збережіть у `result` словник `{\"z\": ..., \"p\": ...}`: z з 2 знаками, p з 3.",
+    "datasets": [
+      "ab_test_results"
+    ],
+    "starter": "import numpy as np\nfrom scipy import stats\nbn = ab_test_results[ab_test_results[\"experiment\"] == \"free_shipping_banner\"]\nn_a, x_a = (bn[\"group_name\"] == \"A\").sum(), bn[bn[\"group_name\"] == \"A\"][\"converted\"].sum()\nn_b, x_b = (bn[\"group_name\"] == \"B\").sum(), bn[bn[\"group_name\"] == \"B\"][\"converted\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nfrom scipy import stats\nbn = ab_test_results[ab_test_results[\"experiment\"] == \"free_shipping_banner\"]\nn_a, x_a = (bn[\"group_name\"] == \"A\").sum(), bn[bn[\"group_name\"] == \"A\"][\"converted\"].sum()\nn_b, x_b = (bn[\"group_name\"] == \"B\").sum(), bn[bn[\"group_name\"] == \"B\"][\"converted\"].sum()\np = (x_a + x_b) / (n_a + n_b)\nz = (x_b / n_b - x_a / n_a) / np.sqrt(p * (1 - p) * (1 / n_a + 1 / n_b))\nresult = {\"z\": round(z, 2), \"p\": round(2 * stats.norm.sf(abs(z)), 3)}",
+    "hints": [
+      "Об’єднана частка і SE — як у звичайному z-тесті.",
+      "Двосторонній p-value: `2 * stats.norm.sf(abs(z))`.",
+      "Складіть словник і округліть значення."
+    ],
+    "explanation": "p ≈ 0,64 — не відхиляємо H₀: різницю не вдалося відрізнити від випадковості."
+  },
+  {
+    "id": "st-pvalue-sim",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: перевірка гіпотез",
+    "title": "p-value як частка «порожніх» експериментів",
+    "statement": "Масив `z` містить z-статистики 10 000 експериментів у світі без ефекту (обидві групи з конверсією 11,31%, по 1600 користувачів). Знайдіть частку експериментів з `|z| ≥ 2,27` і збережіть її в `result`, округливши до 4 знаків. Порівняйте з формулою: 0,0231.",
+    "datasets": [],
+    "starter": "import numpy as np\n\nrng = np.random.default_rng(5)\nn, sims = 1600, 10_000\na = rng.binomial(n, 0.1131, sims)\nb = rng.binomial(n, 0.1131, sims)\npool = (a + b) / (2 * n)\nz = (b - a) / n / np.sqrt(pool * (1 - pool) * 2 / n)\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\nrng = np.random.default_rng(5)\nn, sims = 1600, 10_000\na = rng.binomial(n, 0.1131, sims)\nb = rng.binomial(n, 0.1131, sims)\npool = (a + b) / (2 * n)\nz = (b - a) / n / np.sqrt(pool * (1 - pool) * 2 / n)\nresult = round((np.abs(z) >= 2.27).mean(), 4)",
+    "hints": [
+      "`np.abs(z) >= 2.27` — булів масив.",
+      "Середнє булевого масиву — частка True.",
+      "Округліть: `round(..., 4)`."
+    ],
+    "explanation": "Частка «порожніх» експериментів з таким самим або сильнішим z і є p-value."
+  },
+  {
+    "id": "st-banner-interval",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: перевірка гіпотез",
+    "title": "Інтервал різниці для банера",
+    "statement": "У `n_a`, `x_a`, `n_b`, `x_b` — дані експерименту `free_shipping_banner`. Побудуйте 95% інтервал різниці часток `pB − pA`: `d ± 1,96·√(pA(1−pA)/nA + pB(1−pB)/nB)`. Збережіть у `result` список `[нижня, верхня]` у відсоткових пунктах, округлений до 2 знаків.",
+    "datasets": [
+      "ab_test_results"
+    ],
+    "starter": "import numpy as np\nbn = ab_test_results[ab_test_results[\"experiment\"] == \"free_shipping_banner\"]\nn_a, x_a = (bn[\"group_name\"] == \"A\").sum(), bn[bn[\"group_name\"] == \"A\"][\"converted\"].sum()\nn_b, x_b = (bn[\"group_name\"] == \"B\").sum(), bn[bn[\"group_name\"] == \"B\"][\"converted\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nbn = ab_test_results[ab_test_results[\"experiment\"] == \"free_shipping_banner\"]\nn_a, x_a = (bn[\"group_name\"] == \"A\").sum(), bn[bn[\"group_name\"] == \"A\"][\"converted\"].sum()\nn_b, x_b = (bn[\"group_name\"] == \"B\").sum(), bn[bn[\"group_name\"] == \"B\"][\"converted\"].sum()\npa, pb = x_a / n_a, x_b / n_b\nse = np.sqrt(pa * (1 - pa) / n_a + pb * (1 - pb) / n_b)\nd = pb - pa\nresult = [round((d - 1.96 * se) * 100, 2), round((d + 1.96 * se) * 100, 2)]",
+    "hints": [
+      "Частки: `pa = x_a / n_a`, `pb = x_b / n_b`.",
+      "SE різниці без об’єднання часток: `sqrt(pa(1−pa)/n_a + pb(1−pb)/n_b)`.",
+      "Межі `d ± 1.96 * se`, помножте на 100."
+    ],
+    "explanation": "Інтервал [−1,76; 2,87] п. п. включає і шкоду, і користь: даних замало для висновку."
+  },
+  {
+    "id": "st-power-formula",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: перевірка гіпотез",
+    "title": "Потужність за формулою",
+    "statement": "Розрахуйте потужність двостороннього z-тесту (α = 5%) для зростання конверсії з 10% до 12% при `n = 2000` користувачах у групі. Формула: `SE₀ = √(2·p̄(1−p̄)/n)`, `SE₁ = √((p₁(1−p₁)+p₂(1−p₂))/n)`, потужність = `Φ((|p₂−p₁| − 1,96·SE₀)/SE₁)`, де `p̄ = (p₁+p₂)/2`, Φ — `stats.norm.cdf`. Збережіть результат у `result`, округливши до 3 знаків.",
+    "datasets": [],
+    "starter": "import numpy as np\nfrom scipy import stats\n\nn, p1, p2 = 2000, 0.10, 0.12\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nfrom scipy import stats\n\nn, p1, p2 = 2000, 0.10, 0.12\npbar = (p1 + p2) / 2\nse0 = np.sqrt(2 * pbar * (1 - pbar) / n)\nse1 = np.sqrt((p1 * (1 - p1) + p2 * (1 - p2)) / n)\nresult = round(stats.norm.cdf((abs(p2 - p1) - 1.96 * se0) / se1), 3)",
+    "hints": [
+      "`pbar = (p1 + p2) / 2`.",
+      "`se0` і `se1` — за формулами з умови.",
+      "`stats.norm.cdf((abs(p2 - p1) - 1.96 * se0) / se1)`."
+    ],
+    "explanation": "Потужність 0,524: за 2000 користувачів ефект +2 п. п. помічають лише близько половини тестів."
+  },
+  {
+    "id": "st-power-sim",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: перевірка гіпотез",
+    "title": "Потужність за симуляцією",
+    "statement": "У масиві `z` — z-статистики 20 000 змодельованих експериментів, де справжня конверсія зросла з 10% до 12% (по 1600 користувачів у групі). Знайдіть частку експериментів, значущих на рівні 5% (`|z| > 1,96`) — це оцінка потужності. Збережіть у `result`, округливши до 3 знаків.",
+    "datasets": [],
+    "starter": "import numpy as np\n\nrng = np.random.default_rng(11)\nn, sims = 1600, 20000\na = rng.binomial(n, 0.1, sims)\nb = rng.binomial(n, 0.12, sims)\npool = (a + b) / (2 * n)\nz = (b - a) / n / np.sqrt(pool * (1 - pool) * 2 / n)\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\nrng = np.random.default_rng(11)\nn, sims = 1600, 20000\na = rng.binomial(n, 0.1, sims)\nb = rng.binomial(n, 0.12, sims)\npool = (a + b) / (2 * n)\nz = (b - a) / n / np.sqrt(pool * (1 - pool) * 2 / n)\nresult = round((np.abs(z) > 1.96).mean(), 3)",
+    "hints": [
+      "Умова значущості: `np.abs(z) > 1.96`.",
+      "Середнє булевого масиву — частка.",
+      "Округліть до 3 знаків."
+    ],
+    "explanation": "Потужність близько 0,45: за 1600 користувачів ефект +2 п. п. виявляється менше ніж у половині тестів — до 80% не вистачає даних."
+  },
+  {
+    "id": "st-alpha-sim",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: перевірка гіпотез",
+    "title": "Хибні спрацьовування за відсутності ефекту",
+    "statement": "У масиві `z` — z-статистики 20 000 експериментів, де справжньої різниці між групами немає (конверсія 11,3% в обох групах, по 1600 користувачів). Знайдіть частку експериментів з `|z| > 1,96` — реальну частоту помилки I роду. Збережіть у `result`, округливши до 3 знаків.",
+    "datasets": [],
+    "starter": "import numpy as np\n\nrng = np.random.default_rng(21)\nn, sims = 1600, 20000\na = rng.binomial(n, 0.113, sims)\nb = rng.binomial(n, 0.113, sims)\npool = (a + b) / (2 * n)\nz = (b - a) / n / np.sqrt(pool * (1 - pool) * 2 / n)\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\nrng = np.random.default_rng(21)\nn, sims = 1600, 20000\na = rng.binomial(n, 0.113, sims)\nb = rng.binomial(n, 0.113, sims)\npool = (a + b) / (2 * n)\nz = (b - a) / n / np.sqrt(pool * (1 - pool) * 2 / n)\nresult = round((np.abs(z) > 1.96).mean(), 3)",
+    "hints": [
+      "Порівняйте `np.abs(z)` з 1,96.",
+      "Частка True — середнє булевого масиву.",
+      "`round(..., 3)`."
+    ],
+    "explanation": "Близько 5%: рівно стільки хибних спрацьовувань ми дозволяємо, обираючи α = 5%."
+  },
+  {
+    "id": "st-winner-curse",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: перевірка гіпотез",
+    "title": "Прокляття переможця",
+    "statement": "У масивах `a` і `b` — кількість конверсій у 20 000 експериментах, де справжній ефект дорівнює +1 п. п. (10% → 11%, по 1600 користувачів). `z` — z-статистики. Знайдіть середню оцінку ефекту `(b − a) / n · 100` (у п. п.) **лише серед значущих на користь B експериментів** (`z > 1,96`). Збережіть у `result`, округливши до 2 знаків.",
+    "datasets": [],
+    "starter": "import numpy as np\n\nrng = np.random.default_rng(2)\nn, sims = 1600, 20000\na = rng.binomial(n, 0.1, sims)\nb = rng.binomial(n, 0.11, sims)\npool = (a + b) / (2 * n)\nz = (b - a) / n / np.sqrt(pool * (1 - pool) * 2 / n)\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\nrng = np.random.default_rng(2)\nn, sims = 1600, 20000\na = rng.binomial(n, 0.1, sims)\nb = rng.binomial(n, 0.11, sims)\npool = (a + b) / (2 * n)\nz = (b - a) / n / np.sqrt(pool * (1 - pool) * 2 / n)\ndiff = (b - a) / n * 100\nresult = round(diff[z > 1.96].mean(), 2)",
+    "hints": [
+      "Оцінка ефекту: `(b - a) / n * 100`.",
+      "Оберіть значущі: `diff[z > 1.96]`.",
+      "Візьміть `.mean()` і округліть до 2 знаків."
+    ],
+    "explanation": "У середньому близько +2,7 п. п. за справжніх +1: значущість відбирає випадково завищені оцінки."
+  }
+]

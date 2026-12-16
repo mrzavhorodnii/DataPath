@@ -1,0 +1,242 @@
+---
+title: "GROUP BY і HAVING"
+section: "1.4 Агрегація"
+order: 13
+minutes: 70
+level: 2
+summary: "Як згортати рядки в групи за одним або кількома ключами, чим HAVING відрізняється від WHERE і як уникати типових помилок групування та розмноження рядків."
+prerequisites:
+  - sql/aggregate-functions
+related:
+  - sql/execution-order
+---
+
+## Навіщо це аналітику
+
+Без `GROUP BY` ви отримуєте одну цифру на всю таблицю: загальна виручка, загальна кількість замовлень. Але бізнес питає «у розрізі»: за місяцями, за країнами, за каналами, за категоріями. Групування перетворює загальну цифру на таблицю «ключ — метрика», і саме з неї починається будь-який звіт.
+
+<Intuition>
+
+Уявіть, що ви висипали на стіл чеки і розкладаєте їх по стосиках: в один стосик — чеки однієї платформи, в інший — іншої. Далі за кожним стосиком рахуєте підсумок. `GROUP BY` — це розкладання по стосиках, а агрегатні функції — підрахунок підсумку в кожному.
+
+</Intuition>
+
+## Як це виглядає
+
+<GroupByAnimator />
+
+Змініть стовпець групування на `promo_code` і подивіться, як усі `NULL` зберуться в одну групу: для `GROUP BY` порожні значення «рівні» одне одному (хоча в `WHERE` `NULL = NULL` не істинно). Потім виберіть `COUNT(promo_code)` і переконайтеся, що в групі без промокоду він дає 0, а `COUNT(*)` — кількість рядків.
+
+## Групування за одним і кількома ключами
+
+Кожне унікальне поєднання значень ключів — окрема група.
+
+<SqlSandbox
+  code={`SELECT platform,
+       status,
+       count(*) AS orders
+FROM orders
+GROUP BY platform, status
+ORDER BY platform, status;`}
+/>
+
+Правило: у списку `SELECT` можуть бути **лише** ключі групування та агрегати. Решта стовпців неоднозначні: у групі багато значень, і база не знає, яке показати.
+
+<SqlSandbox
+  expectError
+  code={`SELECT platform, status, count(*)
+FROM orders
+GROUP BY platform;`}
+/>
+
+Стовпець `status` не входить до `GROUP BY` і не загорнутий в агрегат, тому PostgreSQL повертає помилку. Розв’язання — додати його до `GROUP BY` або застосувати агрегатну функцію (`min(status)`, `count(DISTINCT status)`).
+
+## Групування за виразом
+
+Ключем може бути будь-який вираз: місяць, день тижня, вікова група, довжина тексту, результат `CASE`. Динаміка замовлень за місяцями — ключ `date_trunc('month', …)`:
+
+<SqlSandbox
+  code={`SELECT date_trunc('month', ordered_at)::date AS month,
+       count(*)                               AS orders
+FROM orders
+WHERE ordered_at >= '2025-07-01'
+GROUP BY 1
+ORDER BY 1;`}
+/>
+
+А так виглядають замовлення за днями тижня — ключ `extract(isodow …)`:
+
+<SqlSandbox
+  code={`SELECT extract(isodow FROM ordered_at)::int AS weekday,
+       count(*)                             AS orders
+FROM orders
+GROUP BY 1
+ORDER BY 1;`}
+/>
+
+Групувати можна й результат `CASE`. Ось скільки користувачів у кожній віковій групі:
+
+<SqlSandbox
+  code={`SELECT CASE
+         WHEN age IS NULL           THEN 'немає даних'
+         WHEN age < 14 OR age > 100 THEN 'некоректний'
+         WHEN age < 25              THEN '14–24'
+         WHEN age < 35              THEN '25–34'
+         WHEN age < 45              THEN '35–44'
+         ELSE '45+'
+       END      AS age_group,
+       count(*) AS users
+FROM users
+GROUP BY 1
+ORDER BY users DESC;`}
+/>
+
+## Групування і зерно даних
+
+Таблиця `order_items` — один рядок на позицію. Згрупуємо її за товаром: скільки разів товар купували (позицій), скільки штук продано і яку виручку він приніс.
+
+<SqlSandbox
+  code={`SELECT product_id,
+       count(*)                                          AS lines,
+       sum(quantity)                                     AS units,
+       count(DISTINCT order_id)                          AS orders,
+       round(sum(quantity * unit_price - discount))      AS revenue
+FROM order_items
+GROUP BY product_id
+ORDER BY revenue DESC
+LIMIT 10;`}
+/>
+
+Зверніть увагу: `count(*)` рахує **позиції**, а `count(DISTINCT order_id)` — різні замовлення, у яких траплявся товар. Для одного товару ці числа зазвичай близькі (товар рідко трапляється двічі в одному замовленні), а для таблиці загалом відрізняються сильно. Сума замовлення в таблиці ніде не зберігається, але її легко отримати групуванням за `order_id`:
+
+<SqlSandbox
+  code={`SELECT order_id,
+       count(*)                                      AS lines,
+       round(sum(quantity * unit_price - discount))  AS order_total
+FROM order_items
+GROUP BY order_id
+ORDER BY order_id
+LIMIT 10;`}
+/>
+
+Зерно результату тут — замовлення: один рядок на кожен `order_id`. Як із таких сум отримати **середній чек**, ми побачимо в уроках про підзапити і CTE: спершу рахуютьь суми замовлень, а потім усереднюють їх.
+
+<Mistake title="count(*) рахує рядки, а не «об’єкти»">
+
+Щоразу, коли ви рахуєте «скільки замовлень» за таблицею з кількома рядками на замовлення (`order_items`, `events`, `subscriptions`), запитуйте себе: «Що означає один рядок?» Якщо потрібна кількість замовлень, рахуйте `count(DISTINCT order_id)`.
+
+</Mistake>
+
+## HAVING: фільтр груп
+
+`HAVING` відбирає групи після агрегації. Умова може використовувати агрегатні функції.
+
+<SqlSandbox
+  code={`SELECT country,
+       count(*)              AS users
+FROM users
+GROUP BY country
+HAVING count(*) >= 200
+ORDER BY users DESC;`}
+/>
+
+Практичне правило: **усе, що можна перевірити за одним рядком, ставте в `WHERE`**, а в `HAVING` — лише умови на агрегати. Фільтр у `WHERE` спрацьовує до групування і економить роботу.
+
+<SqlSandbox
+  code={`-- Товари, які принесли більше 5 млн гривень, без дешевих позицій (ціна до 500)
+SELECT product_id,
+       round(sum(quantity * unit_price - discount)) AS revenue
+FROM order_items
+WHERE unit_price >= 500
+GROUP BY product_id
+HAVING sum(quantity * unit_price - discount) > 5000000
+ORDER BY revenue DESC;`}
+/>
+
+<Tip title="GROUP BY 1, 2 і псевдоніми">
+
+PostgreSQL дозволяє в `GROUP BY` посилатися на номер стовпця (`GROUP BY 1`) або на псевдонім із `SELECT`. Це зручно, але не переноситься в деякі інші СУБД, а номери «їдуть» при змінах списку вибору. У довгоживучих запитах краще писати вираз або псевдонім явно.
+
+</Tip>
+
+## Зерно і деталізація
+
+Кожен запит із групуванням має **зерно** (grain): що означає один рядок результату. «Рядок = країна», «рядок = країна × місяць», «рядок = користувач». Перш ніж писати запит, проговоріть зерно вголос. Це захищає від найчастішої помилки: з’єднати таблиці різної деталізації і отримати завищені суми.
+
+<RealWork>
+
+Багато регулярних звітів — це просто `GROUP BY` за календарним періодом і одним-двома вимірами з кількома агрегатами. Навчіться писати такі запити швидко і без помилок: це 60% щоденної аналітики.
+
+</RealWork>
+
+<Interview>
+
+«Виведіть країни, де більше 100 користувачів» (`HAVING count(*) > 100`), «Знайдіть дублі за email» (`GROUP BY email HAVING count(*) > 1`), «Для кожного користувача порахуйте кількість замовлень» — три найчастіші задачі на групування. Стежте за різницею `WHERE` і `HAVING`: інтерв’юер майже завжди перевіряє саме її.
+
+</Interview>
+
+## Практика
+
+<SqlExercise id="sql-group-orders-by-status" />
+
+<SqlExercise id="sql-group-monthly-orders" />
+
+<SqlExercise id="sql-group-countries-having" />
+
+<SqlExercise id="sql-group-order-totals" />
+
+<SqlExercise id="sql-group-weekday" />
+
+<SqlExercise id="sql-group-category-revenue" />
+
+<SqlExercise id="sql-group-loyal-buyers" />
+
+## Перевірте себе
+
+<Quiz
+  id="group-by-having"
+  questions={[
+    {
+      question: "Що поверне `SELECT country, city, count(*) FROM users GROUP BY country`?",
+      options: ["Дані за країнами, а місто вибереться випадково з першого рядка кожної групи", "Помилку: `city` не входить до `GROUP BY` і не агрегується", "Дані за містами", "Порожній результат"],
+      answer: 1,
+      explanation: "У списку `SELECT` допускаються лише ключі групування та агрегати. Для стовпця `city` у групі багато значень, і база не знає, яке показати.",
+    },
+    {
+      question: "Куди правильніше поставити умову `status = 'completed'` під час розрахунку виручки за платформами?",
+      options: ["У `WHERE`", "У `HAVING`", "У `GROUP BY`", "У `ORDER BY`"],
+      answer: 0,
+      explanation: "Умова перевіряється за кожним рядком і не залежить від агрегатів, тому її місце в `WHERE`: рядки відсікаються до групування.",
+    },
+    {
+      question: "Скільки груп дасть `GROUP BY promo_code`, якщо в стовпці три різних промокоди і багато порожніх значень?",
+      options: ["3", "Стільки ж, скільки рядків", "4", "Порожні значення викличуть помилку"],
+      answer: 2,
+      explanation: "Для `GROUP BY` усі NULL вважаються «однаковими» і утворюють одну окрему групу: три коди та ще одна група NULL — чотири.",
+    },
+    {
+      question: "Яку умову потрібно помістити в `HAVING`?",
+      options: ["`country = 'Україна'`", "`age > 18`", "`status <> 'cancelled'`", "`count(*) >= 100`"],
+      answer: 3,
+      explanation: "У `HAVING` пишуть умови на агрегати і результати групування. Решта — за рядками — іде в `WHERE`.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="group-by-having-cards"
+  cards={[
+    { front: "Що допустимо в SELECT при GROUP BY?", back: "Лише ключі групування та агрегатні функції." },
+    { front: "WHERE чи HAVING?", back: "Умова за рядком — `WHERE` (до групування). Умова за агрегатом — `HAVING` (після)." },
+    { front: "Як GROUP BY поводиться з NULL?", back: "Усі NULL потрапляють в одну спільну групу." },
+    { front: "Що таке «зерно» результату?", back: "Те, що означає один рядок результату: «країна», «країна × місяць», «користувач». Його потрібно знати до того, як писати запит." },
+  ]}
+/>
+
+## Підсумки
+
+- `GROUP BY` розкладає рядки по групах; у `SELECT` залишаються лише ключі групування та агрегати.
+- Ключем може бути вираз: місяць, вікова група, результат `CASE`.
+- `WHERE` фільтрує рядки до групування, `HAVING` — групи після неї і вміє використовувати агрегати.
+- Усі NULL ключа утворюють одну спільну групу.
+- Визначте зерно результату заздалегідь: `count(*)` рахує рядки таблиці, а кількість замовлень за таблицею позицій — це `count(DISTINCT order_id)`.

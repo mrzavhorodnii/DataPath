@@ -1,0 +1,30 @@
+{
+  "rows": {
+    "users": 5000,
+    "products": 300,
+    "orders": 29960,
+    "order_items": 53465,
+    "events": 201872,
+    "subscriptions": 739,
+    "marketing_spend": 3655,
+    "ab_test_results": 5800,
+    "employees": 118
+  },
+  "bytes": {
+    "users": 363607,
+    "products": 35797,
+    "orders": 1644518,
+    "order_items": 1320645,
+    "events": 17727645,
+    "subscriptions": 39338,
+    "marketing_spend": 128892,
+    "ab_test_results": 360299,
+    "employees": 12882,
+    "zip": 3159515
+  },
+  "period": {
+    "from": "2024-01-01",
+    "to": "2025-12-31"
+  },
+  "eventsFrom": "2025-07-01"
+}

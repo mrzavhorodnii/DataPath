@@ -1,0 +1,160 @@
+[
+  {
+    "id": "pd-rolling-ma7",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: rolling",
+    "title": "Ковзне середнє за 7 днів",
+    "statement": "Порахуйте кількість завершених замовлень за днями (з нульовими днями, `resample(\"D\")`) і ковзне середнє за 7 днів. Збережіть у `result` його значення на **останній день** даних, округлене до 1 знака.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "daily = orders[orders[\"status\"] == \"completed\"].set_index(\"ordered_at\").resample(\"D\").size()\nresult = round(float(daily.rolling(7).mean().iloc[-1]), 1)",
+    "hints": [
+      "Замовлення за днями: `set_index(\"ordered_at\").resample(\"D\").size()`.",
+      "Ковзне середнє: `rolling(7).mean()`.",
+      "Останнє значення — `.iloc[-1]`."
+    ],
+    "explanation": "`resample(\"D\")` створює безперервний ряд днів, тому `rolling(7)` справді охоплює сім календарних днів."
+  },
+  {
+    "id": "pd-rolling-expanding-total",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: rolling",
+    "title": "Накопичена кількість замовлень",
+    "statement": "Порахуйте накопичену (від початку даних) кількість завершених замовлень за днями і збережіть у `result` значення на 30 червня 2025 року (ціле число).",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "daily = orders[orders[\"status\"] == \"completed\"].set_index(\"ordered_at\").resample(\"D\").size()\nresult = int(daily.expanding().sum().loc[\"2025-06-30\"])",
+    "hints": [
+      "Денний ряд замовлень — `resample(\"D\").size()`.",
+      "Накопичення від початку ряду — `expanding().sum()` (або `cumsum()`).",
+      "Значення за дату — `.loc[\"2025-06-30\"]`."
+    ],
+    "explanation": "`expanding().sum()` і `cumsum()` дають однаковий результат. Накопичені значення зручно порівнювати з планом."
+  },
+  {
+    "id": "pd-rolling-group-ma3",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: rolling",
+    "title": "Ковзне за платформами",
+    "statement": "Для завершених замовлень порахуйте кількість замовлень за місяцями і платформами та ковзне середнє за 3 місяці всередині кожної платформи (`min_periods=1`). Збережіть у `result` значення ковзного середнього для платформи `ios` за **останній** місяць даних, округлене до 1 знака.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "done = orders[orders[\"status\"] == \"completed\"]\nm = done.groupby([done[\"ordered_at\"].dt.to_period(\"M\").astype(str).rename(\"month\"), \"platform\"]).size().rename(\"orders\").reset_index()\nm = m.sort_values([\"platform\", \"month\"])\nm[\"ma3\"] = m.groupby(\"platform\")[\"orders\"].transform(lambda s: s.rolling(3, min_periods=1).mean())\nresult = round(float(m[m[\"platform\"] == \"ios\"][\"ma3\"].iloc[-1]), 1)",
+    "hints": [
+      "Таблиця «місяць × платформа»: `groupby([\"month\", \"platform\"]).size()`.",
+      "Ковзне вікно всередині платформи — `groupby(\"platform\")[\"orders\"].transform(lambda s: s.rolling(3, min_periods=1).mean())`.",
+      "Перед вікном відсортуйте за `platform`, `month`; візьміть останній рядок `ios`."
+    ],
+    "explanation": "Вікно всередині групи — це `PARTITION BY platform ORDER BY month ROWS BETWEEN 2 PRECEDING AND CURRENT ROW` з SQL."
+  },
+  {
+    "id": "pd-rolling-peak-week",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: rolling",
+    "title": "Піковий тиждень",
+    "statement": "Для завершених замовлень знайдіть **семиденне вікно з найбільшою кількістю замовлень** (`rolling(7).sum()` за денним рядом). Збережіть у `result` список із двох елементів: максимальну суму за вікно (ціле число) і дату останнього дня вікна у форматі `РРРР-ММ-ДД`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "daily = orders[orders[\"status\"] == \"completed\"].set_index(\"ordered_at\").resample(\"D\").size()\nw = daily.rolling(7).sum()\nresult = [int(w.max()), w.idxmax().strftime(\"%Y-%m-%d\")]",
+    "hints": [
+      "Тижнева сума — `daily.rolling(7).sum()`.",
+      "Максимум — `.max()`, дата максимуму — `.idxmax()`.",
+      "Дату форматуйте `strftime(\"%Y-%m-%d\")`."
+    ],
+    "explanation": "`idxmax()` повертає мітку індексу максимуму — тут це останній день вікна. Для вікна, що починається в цю дату, потрібно зсунути на 6 днів назад."
+  },
+  {
+    "id": "pd-rank-dense-books",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: rank і накопичення",
+    "title": "Dense-ранги книг",
+    "statement": "Для категорії «Книги» порахуйте `DENSE_RANK` за спаданням ціни (`rank(method=\"dense\", ascending=False)`). Збережіть у `result` таблицю `name`, `price`, `dense_rank` для товарів з рангом не більше 3, відсортовану за рангом, потім за `name`.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "b = products[products[\"category\"] == \"Книги\"].copy()\nb[\"dense_rank\"] = b[\"price\"].rank(method=\"dense\", ascending=False).astype(int)\nresult = b[b[\"dense_rank\"] <= 3][[\"name\", \"price\", \"dense_rank\"]].sort_values([\"dense_rank\", \"name\"]).reset_index(drop=True)",
+    "hints": [
+      "Оберіть книги: `products[products[\"category\"] == \"Книги\"]`.",
+      "`rank(method=\"dense\", ascending=False)` дає місця без пропусків.",
+      "Залиште ранги ≤ 3 і відсортуйте."
+    ],
+    "explanation": "Dense-ранг нумерує рівні цін підряд: однакові ціни ділять місце, наступне значення отримує наступний номер.",
+    "ordered": true
+  },
+  {
+    "id": "pd-cumsum-running-revenue",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: rank і накопичення",
+    "title": "Накопичена виручка",
+    "statement": "Порахуйте виручку завершених замовлень за місяцями і накопичену виручку від початку даних. Збережіть у `result` накопичену виручку на кінець червня 2025 року (місяць `2025-06`), округлену до цілих.",
+    "datasets": [
+      "orders",
+      "order_items"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "done = orders[orders[\"status\"] == \"completed\"][[\"id\", \"ordered_at\"]]\nitems = (order_items.merge(done, left_on=\"order_id\", right_on=\"id\")\n         .assign(revenue=lambda d: d[\"quantity\"] * d[\"unit_price\"] - d[\"discount\"]))\nm = items.groupby(items[\"ordered_at\"].dt.to_period(\"M\").astype(str))[\"revenue\"].sum()\nresult = int(round(m.cumsum().loc[\"2025-06\"]))",
+    "hints": [
+      "Спочатку виручка позиції: `quantity × unit_price − discount`.",
+      "За місяцями: `groupby(ordered_at.dt.to_period(\"M\").astype(str))[\"revenue\"].sum()`.",
+      "Накопичення — `cumsum()`; значення за місяць — `.loc[\"2025-06\"]`."
+    ],
+    "explanation": "Накопичена виручка — основа графіка «факт до плану». Ряд попередньо впорядковано за місяцями.",
+    "altSolution": "done = orders[(orders[\"status\"] == \"completed\") & (orders[\"ordered_at\"] < \"2025-07-01\")]\nit = order_items[order_items[\"order_id\"].isin(done[\"id\"])]\nresult = int(round((it[\"quantity\"] * it[\"unit_price\"] - it[\"discount\"]).sum()))"
+  },
+  {
+    "id": "pd-diff-days-between-orders",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: rank і накопичення",
+    "title": "Середня пауза між замовленнями",
+    "statement": "Для завершених замовлень порахуйте для кожного користувача різницю в днях між послідовними замовленнями (порядок: `ordered_at`, `id`). Збережіть у `result` середню паузу в днях за всіма такими різницями, округлену до 1 знака (перші замовлення без попередніх не враховуються).",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "o = orders[orders[\"status\"] == \"completed\"].sort_values([\"user_id\", \"ordered_at\", \"id\"])\ngap = o.groupby(\"user_id\")[\"ordered_at\"].diff().dt.total_seconds() / 86400\nresult = round(float(gap.mean()), 1)",
+    "hints": [
+      "Упорядкуйте замовлення: користувач, дата, `id`.",
+      "Різниця всередині користувача — `groupby(\"user_id\")[\"ordered_at\"].diff()`.",
+      "Переведіть у дні і усередніть; `NaN` перших замовлень ігноруються."
+    ],
+    "explanation": "Тут паузи рахуються у дробових днях (за часом замовлення). `diff()` всередині `groupby` не переходить між користувачами."
+  },
+  {
+    "id": "pd-cumshare-category-pareto",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: rank і накопичення",
+    "title": "Парето за категоріями",
+    "statement": "Порахуйте виручку завершених замовлень за категоріями товарів і накопичену частку за спаданням виручки. Збережіть у `result` таблицю `category`, `revenue` (округліть до цілих), `cum_pct` (накопичена частка у відсотках, 1 знак).",
+    "datasets": [
+      "orders",
+      "order_items",
+      "products"
+    ],
+    "starter": "import pandas as pd\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\ndone = orders[orders[\"status\"] == \"completed\"][[\"id\", \"ordered_at\"]]\nitems = (order_items.merge(done, left_on=\"order_id\", right_on=\"id\")\n         .assign(revenue=lambda d: d[\"quantity\"] * d[\"unit_price\"] - d[\"discount\"]))\nm = items.merge(products[[\"id\", \"category\"]], left_on=\"product_id\", right_on=\"id\", suffixes=(\"\", \"_p\"))\ncat = m.groupby(\"category\")[\"revenue\"].sum().sort_values(ascending=False)\nresult = pd.DataFrame({\"category\": cat.index, \"revenue\": cat.round(0).values, \"cum_pct\": (cat.cumsum() / cat.sum() * 100).round(1).values})",
+    "hints": [
+      "Виручка за категоріями: з’єднайте позиції з товарами і згрупуйте.",
+      "Відсортуйте за спаданням і порахуйте `cumsum() / sum() * 100`.",
+      "Зберіть таблицю `pd.DataFrame({...})` із трьох стовпців."
+    ],
+    "explanation": "Накопичена частка показує, які категорії дають основну частину виручки (правило Парето).",
+    "ordered": true
+  }
+]

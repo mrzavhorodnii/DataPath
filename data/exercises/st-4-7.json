@@ -1,0 +1,72 @@
+[
+  {
+    "id": "st-bonferroni-risk",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: пастки A/B",
+    "title": "Ризик хибної знахідки серед 20 метрик",
+    "statement": "Перевіряються 20 незалежних метрик, ефекту немає в жодній, α = 5%. Знайдіть ймовірність хоча б одного хибного спрацьовування: (а) без поправки (`1 − (1 − α)^k`), (б) з поправкою Бонферроні, коли кожну метрику порівнюють із `α / k`. Збережіть у `result` словник `{\"raw\": ..., \"bonferroni\": ...}`, значення округліть до 4 знаків.",
+    "datasets": [],
+    "starter": "alpha, k = 0.05, 20\n\n# Ваш код\nresult = ...\n",
+    "solution": "alpha, k = 0.05, 20\nresult = {\"raw\": round(1 - (1 - alpha) ** k, 4), \"bonferroni\": round(1 - (1 - alpha / k) ** k, 4)}",
+    "hints": [
+      "Без поправки: `1 - (1 - alpha) ** k`.",
+      "З поправкою поріг — `alpha / k`.",
+      "Складіть словник і округліть значення до 4 знаків."
+    ],
+    "explanation": "64% проти 4,9%: поправка Бонферроні повертає загальний ризик хибної знахідки до ≈ 5%."
+  },
+  {
+    "id": "st-srm-banner",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: пастки A/B",
+    "title": "SRM-перевірка банера",
+    "statement": "Для експерименту `free_shipping_banner` перевірте рівність розмірів груп A і B критерієм `stats.chisquare`. Збережіть у `result` p-value, округлене до 5 знаків.",
+    "datasets": [
+      "ab_test_results"
+    ],
+    "starter": "from scipy import stats\n\nbn = ab_test_results[ab_test_results[\"experiment\"] == \"free_shipping_banner\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "from scipy import stats\n\nbn = ab_test_results[ab_test_results[\"experiment\"] == \"free_shipping_banner\"]\nsizes = bn[\"group_name\"].value_counts().sort_index()\nresult = round(stats.chisquare(sizes.values)[1], 5)",
+    "hints": [
+      "`bn[\"group_name\"].value_counts().sort_index()` — розміри груп.",
+      "`stats.chisquare(sizes.values)` перевіряє «порівну».",
+      "Другий елемент результату — p-value; округліть до 5 знаків."
+    ],
+    "explanation": "p = 0,00074: перекіс груп не випадковий — результатам не можна довіряти."
+  },
+  {
+    "id": "st-simpson-total",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: пастки A/B",
+    "title": "Парадокс Сімпсона: загальна конверсія",
+    "statement": "У таблиці `df` — кількість користувачів і конверсій груп A і B у двох сегментах. Збережіть у `result` словник `{\"A\": ..., \"B\": ...}` — **загальну** конверсію кожної групи (за сумою обох сегментів) у відсотках, округлену до 1 знака.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\ndf = pd.DataFrame({\n    \"сегмент\": [\"лояльні\", \"лояльні\", \"нові\", \"нові\"],\n    \"група\": [\"A\", \"B\", \"A\", \"B\"],\n    \"користувачів\": [800, 200, 200, 800],\n    \"конверсій\": [320, 90, 10, 64],\n})\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ndf = pd.DataFrame({\n    \"сегмент\": [\"лояльні\", \"лояльні\", \"нові\", \"нові\"],\n    \"група\": [\"A\", \"B\", \"A\", \"B\"],\n    \"користувачів\": [800, 200, 200, 800],\n    \"конверсій\": [320, 90, 10, 64],\n})\nt = df.groupby(\"група\")[[\"користувачів\", \"конверсій\"]].sum()\nresult = {g: round(t.loc[g, \"конверсій\"] / t.loc[g, \"користувачів\"] * 100, 1) for g in t.index}",
+    "hints": [
+      "Просумуйте `користувачів` і `конверсій` за `група`.",
+      "Конверсія = конверсії / користувачі × 100.",
+      "Складіть словник за групами."
+    ],
+    "explanation": "A = 33,0%, B = 15,4% — хоча в кожному сегменті B краще. Причина: різний склад груп."
+  },
+  {
+    "id": "st-novelty-window",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: пастки A/B",
+    "title": "Ефект новизни: середній ефект за вікно",
+    "statement": "Справжній ефект за днями: `effect = 1 + 4·exp(−day/5)` (п. п.), де `day` — номер дня (1, 2, …). Знайдіть середній ефект за перші 7, 14 і 28 днів. Збережіть у `result` список із трьох чисел, округлених до 2 знаків.",
+    "datasets": [],
+    "starter": "import numpy as np\n\ndays = np.arange(1, 29)\neffect = 1 + 4 * np.exp(-days / 5)\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\ndays = np.arange(1, 29)\neffect = 1 + 4 * np.exp(-days / 5)\nresult = [round(effect[:w].mean(), 2) for w in (7, 14, 28)]",
+    "hints": [
+      "`effect[:7]` — перші 7 значень.",
+      "Середнє: `.mean()`.",
+      "Список через генератор `for w in (7, 14, 28)`."
+    ],
+    "explanation": "2,94 → 2,21 → 1,64 п. п.: чим коротший тест, тим сильніше він завищує ефект новизни."
+  }
+]

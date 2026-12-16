@@ -1,0 +1,77 @@
+[
+  {
+    "id": "m5-sessions-per-user",
+    "type": "python",
+    "level": 2,
+    "topic": "Метрики: залученість",
+    "title": "Сесії на користувача за платформами",
+    "statement": "У `events` у кожної сесії є `platform`. За грудень 2025 порахуйте за платформами кількість сесій (`nunique` за `session_id`), кількість користувачів і сесії на користувача (округліть до 1 знаку). Збережіть у `result` таблицю `platform`, `sessions`, `users`, `sessions_per_user`, відсортовану за `platform`.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "dec = events[(events[\"event_ts\"] >= \"2025-12-01\") & (events[\"event_ts\"] < \"2026-01-01\")]\ng = dec.groupby(\"platform\").agg(sessions=(\"session_id\", \"nunique\"), users=(\"user_id\", \"nunique\")).reset_index()\ng[\"sessions_per_user\"] = (g[\"sessions\"] / g[\"users\"]).round(1)\nresult = g.sort_values(\"platform\").reset_index(drop=True)",
+    "hints": [
+      "Залиште події грудня та згрупуйте за `platform`.",
+      "`agg(sessions=(\"session_id\", \"nunique\"), users=(\"user_id\", \"nunique\"))`.",
+      "Сесії на користувача = `sessions / users`, округліть до 1 знаку."
+    ],
+    "explanation": "Частота використання на різних платформах порівнянна: близько 17 сесій на людину на місяць.",
+    "ordered": true
+  },
+  {
+    "id": "m5-median-duration",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: залученість",
+    "title": "Медіана і середнє тривалості",
+    "statement": "У `s` — сесії грудня 2025 з часом `started` і `finished`. Порахуйте тривалість у секундах і збережіть у `result` словник `{\"median\": ..., \"mean\": ...}`: медіана і середнє, округлені до цілого.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "import pandas as pd\n\ndec = events[(events[\"event_ts\"] >= \"2025-12-01\") & (events[\"event_ts\"] < \"2026-01-01\")]\ns = dec.groupby(\"session_id\").agg(user_id=(\"user_id\", \"first\"), started=(\"event_ts\", \"min\"), finished=(\"event_ts\", \"max\"))\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ndec = events[(events[\"event_ts\"] >= \"2025-12-01\") & (events[\"event_ts\"] < \"2026-01-01\")]\ns = dec.groupby(\"session_id\").agg(user_id=(\"user_id\", \"first\"), started=(\"event_ts\", \"min\"), finished=(\"event_ts\", \"max\"))\ndur = (s[\"finished\"] - s[\"started\"]).dt.total_seconds()\nresult = {\"median\": round(dur.median()), \"mean\": round(dur.mean())}",
+    "hints": [
+      "Тривалість: `(s[\"finished\"] - s[\"started\"]).dt.total_seconds()`.",
+      "`median()` і `mean()` — методи Series.",
+      "Округліть обидві величини."
+    ],
+    "explanation": "Середнє (110 с) вдвічі більше за медіану (45 с): розподіл скошений вправо."
+  },
+  {
+    "id": "m5-adoption-cart",
+    "type": "python",
+    "level": 2,
+    "topic": "Метрики: залученість",
+    "title": "Adoption кошика",
+    "statement": "За грудень 2025 знайдіть частку активних користувачів (MAU за `events`), які додавали товар до кошика (`event_type == 'add_to_cart'`). Збережіть у `result` відсоток, округлений до 1 знаку.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "dec = events[(events[\"event_ts\"] >= \"2025-12-01\") & (events[\"event_ts\"] < \"2026-01-01\")]\nmau = dec[\"user_id\"].nunique()\ncart = dec[dec[\"event_type\"] == \"add_to_cart\"][\"user_id\"].nunique()\nresult = round(cart / mau * 100, 1)",
+    "hints": [
+      "MAU — унікальні `user_id` усіх подій грудня.",
+      "Користувачі функції — унікальні `user_id` серед `add_to_cart`.",
+      "Adoption = користувачі функції / MAU × 100."
+    ],
+    "explanation": "90,3% місячної аудиторії додавали товари до кошика."
+  },
+  {
+    "id": "m5-sql-views-per-session",
+    "type": "sql",
+    "level": 3,
+    "topic": "Метрики: залученість",
+    "title": "Глибина сесії",
+    "statement": "За грудень 2025 порахуйте за сесіями кількість переглядів товару (`event_type = 'view_item'`), потім знайдіть середню кількість переглядів на сесію, округлену до 2 знаків. Поверніть один стовпець `views_per_session`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH s AS (\n  SELECT session_id, count(*) FILTER (WHERE event_type = 'view_item') AS views\n  FROM events\n  WHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01'\n  GROUP BY session_id\n)\nSELECT round(avg(views), 2) AS views_per_session FROM s;",
+    "hints": [
+      "Спочатку порахуйте перегляди за `session_id` через `count(*) FILTER (WHERE …)`.",
+      "Сесії без переглядів теж мають увійти (у них 0) — тому фільтруйте всередині `count`, а не в `WHERE`.",
+      "Далі `avg(views)` за підзапитом і `round(…, 2)`."
+    ],
+    "explanation": "Фільтр всередині агрегату зберігає сесії без переглядів (з нулем) у знаменнику; фільтр у WHERE їх втратив би і завищив середнє."
+  }
+]

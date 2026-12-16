@@ -1,0 +1,222 @@
+---
+title: "math, statistics, json і csv"
+section: "2.4 Модулі та стандартна бібліотека"
+order: 11
+minutes: 50
+level: 2
+summary: "Як рахувати описову статистику без Pandas (math, statistics, random), читати й записувати JSON і CSV, і коли достатньо стандартної бібліотеки."
+prerequisites:
+  - python/datetime-collections
+---
+
+## Навіщо це аналітику
+
+Pandas — потужний інструмент, але для маленьких завдань він надлишковий, а іноді його просто немає під рукою (скрипт на сервері, лямбда-функція). Стандартна бібліотека вміє рахувати середнє й медіану, читати CSV і розбирати JSON. Знання цих модулів також допомагає зрозуміти, що робить Pandas «під капотом».
+
+<Intuition>
+
+`statistics` — статистичний калькулятор, `json` — перекладач між текстом і структурами Python (словники, списки), `csv` — читач таблиць по рядках. Усі три працюють зі звичайними списками і словниками, які ви вже знаєте.
+
+</Intuition>
+
+## math
+
+У `math` лежать функції, яких немає серед вбудованих: корінь, логарифми, округлення вгору (`ceil`) і вниз (`floor`), точні порівняння. Зверніть увагу на третій рядок прикладу: `floor` завжди йде вниз, `ceil` вгору, а `round` округлює до найближчого числа.
+
+<PythonSandbox
+  code={`import math
+
+print(math.sqrt(2), math.pow(2, 10), 2 ** 10)
+print(math.floor(-2.5), math.ceil(-2.5), round(-2.5))
+print(math.log(100, 10), math.log2(8), math.exp(1))
+print(math.isclose(0.1 + 0.2, 0.3))
+print(math.prod([2, 3, 4]), math.factorial(5), math.comb(5, 2))
+print(math.inf > 10**100, math.isnan(float("nan")))`}
+/>
+
+## statistics
+
+Модуль `statistics` рахує середнє, медіану, моду, дисперсію і квантилі. Медіана стійка до викидів — на відміну від середнього:
+
+<PythonSandbox
+  code={`import statistics as st
+
+orders = [120, 90, 150, 110, 95, 8000]     # один викид
+
+print("mean  :", st.mean(orders))
+print("median:", st.median(orders))
+print("stdev :", round(st.stdev(orders), 1))      # вибіркове
+print("pstdev:", round(st.pstdev(orders), 1))     # генеральне
+
+print(st.mode(["ios", "android", "ios"]))
+print(st.quantiles([1, 2, 3, 4, 5, 6, 7, 8], n=4))     # квартилі`}
+/>
+
+Розрізняйте `stdev`/`variance` (для вибірки, ділять на n-1) і `pstdev`/`pvariance` (для всієї сукупності, ділять на n). Pandas за замовчуванням рахує вибіркове стандартне відхилення (`ddof=1`), а NumPy — генеральне (`ddof=0`): типова причина «розбіжності» цифр.
+
+## random
+
+Випадкові числа потрібні для симуляцій і вибірок. `seed` робить результат відтворюваним:
+
+<PythonSandbox
+  code={`import random
+
+random.seed(42)
+print(random.random())                      # число від 0 до 1
+print(random.randint(1, 6))                 # ціле, обидві межі включено
+print(random.choice(["ios", "android", "web"]))
+print(random.sample(range(100), 5))         # 5 унікальних без повторів
+users = list(range(10))
+random.shuffle(users)
+print(users)`}
+/>
+
+## JSON
+
+JSON — текстовий формат обміну даними, майже повністю збіжний зі словниками й списками Python. Важливо розрізняти: поки дані не розібрані, це просто **рядок**, і `text["tags"]` викличе помилку. Функції: `json.loads(рядок)` → об’єкт, `json.dumps(об’єкт)` → рядок. Літера `s` означає string; `load` і `dump` без неї працюють з файлами. Довгий текст зручно записувати в потрійних лапках `"""…"""`: такий рядок може займати кілька рядків коду.
+
+<PythonSandbox
+  code={`import json
+
+text = '{"user_id": 1215, "tags": ["mobile", "promo"], "vip": true, "coupon": null}'
+event = json.loads(text)
+print(event["tags"][0], event["vip"], event["coupon"])    # true → True, null → None
+
+event["score"] = 4.5
+print(json.dumps(event, ensure_ascii=False))
+print(json.dumps(event, ensure_ascii=False, indent=2, sort_keys=True))`}
+/>
+
+Відповідності типів: `true/false` ↔ `True/False`, `null` ↔ `None`, об’єкт ↔ `dict`, масив ↔ `list`. Параметр `ensure_ascii=False` зберігає кирилицю читабельною.
+
+## CSV
+
+CSV — таблиця у вигляді тексту: перший рядок містить заголовки, значення розділені комами. Модуль `csv` читає її по рядках, а `DictReader` повертає кожен рядок словником, де ключі — заголовки. Для читання йому потрібен файл, тому в прикладі використовуємо текст у пам’яті: `io.StringIO(text)` поводиться як відкритий файл. З реальними файлами познайомимося в наступному уроці. Читач можна обійти лише один раз, тому результат часто одразу перетворюють на список через `list(...)`:
+
+<PythonSandbox
+  code={`import csv
+import io
+
+data = """order_id,channel,amount
+1,email,450
+2,organic,1200.50
+3,email,90
+"""
+
+rows = list(csv.DictReader(io.StringIO(data)))
+print(rows[0])
+
+# значення приходять рядками: приводимо типи самі
+total = sum(float(r["amount"]) for r in rows)
+print(total)
+
+out = io.StringIO()
+writer = csv.writer(out)
+writer.writerow(["channel", "orders"])
+writer.writerows([["email", 2], ["organic", 1]])
+print(out.getvalue())`}
+/>
+
+<Mistake title="CSV зберігає все як текст">
+
+`csv` не знає типів: «450» і «email» для нього однаково рядки. Числа і дати потрібно приводити самому. Pandas (`read_csv`) робить це автоматично і вміє працювати з роздільниками, кодуваннями та пропусками; тому для справжніх таблиць використовуйте його, а `csv` залиште для невеликих скриптів.
+
+</Mistake>
+
+<Tip title="регулярні вирази">
+
+Для пошуку і заміни за шаблоном є модуль `re`: `re.findall(r"\d+", text)` дістає всі числа з рядка, `re.sub(r"\s+", " ", text)` згортає пробіли. Докладніше — в уроці про рядки в Pandas.
+
+</Tip>
+
+<RealWork>
+
+Типове завдання: відповідь API прийшла як JSON-рядок — `json.loads`, дістати потрібні поля, скласти у список словників і передати в `pd.DataFrame`. Так пов’язані стандартна бібліотека і Pandas: структури Python перетворюються на таблицю одним рядком.
+
+</RealWork>
+
+<Interview>
+
+«Середнє чи медіана?» — для скошених даних (суми замовлень) медіана стійкіша. «Чим `stdev` відрізняється від `pstdev`?» — дільником n-1 проти n. «Як перетворити JSON-рядок на словник?» — `json.loads`.
+
+</Interview>
+
+## Практика
+
+Усі завдання розв’язуються лише тим, що вже пройдено до цього уроку. Завдання розбиті за рівнями: ідіть згори вниз.
+
+### Рівень 1: новий прийом
+
+Один прийом із цього уроку, майже без зв’язку з іншими темами.
+
+<PandasExercise id="py-stat-mean-median" />
+
+<PandasExercise id="py-json-read-field" />
+
+### Рівень 2: разом із пройденим
+
+Прийом з уроку потрібно поєднати з тим, що ви вже знаєте з попередніх уроків.
+
+<PandasExercise id="py-stat-sample-stdev" />
+
+<PandasExercise id="py-json-extract" />
+
+<PandasExercise id="py-json-dumps" />
+
+<PandasExercise id="py-csv-parse-total" />
+
+### Рівень 3: самостійне завдання
+
+Завдання цілком: план розв’язання придумуєте самі. Нових тем тут немає, лише те, що вже пройдено.
+
+<PandasExercise id="py-csv-json-report" />
+
+## Перевірте себе
+
+<Quiz
+  id="python-stdlib-stats"
+  questions={[
+    {
+      question: "Яка функція краще описує «типове» замовлення, якщо є рідкісні дуже великі?",
+      options: ["`statistics.mean` за всіма замовленнями", "`statistics.median`", "`max`", "`sum`"],
+      answer: 1,
+      explanation: "Медіана стійка до викидів, а середнє зсувається в бік великих значень.",
+    },
+    {
+      question: "У що перетворюється `null` з JSON після `json.loads`?",
+      options: ["`0`", "`\"null\"`", "`False`", "`None`"],
+      answer: 3,
+      explanation: "Відповідності: `null` → `None`, `true`/`false` → `True`/`False`.",
+    },
+    {
+      question: "Яких типів значення повертає `csv.DictReader`?",
+      options: ["Числа і дати автоматично, решта — рядками", "Лише рядки: типи потрібно приводити самостійно", "Лише цілі числа", "Булеві значення"],
+      answer: 1,
+      explanation: "Модуль `csv` нічого не знає про типи: усе надходить рядками.",
+    },
+    {
+      question: "Навіщо викликають `random.seed(42)`?",
+      options: ["Щоб пришвидшити генерацію", "Щоб отримати великі числа", "Щоб випадкові числа повторювалися під час кожного запуску", "Щоб назавжди вимкнути випадковість: після seed всі числа стають однаковими"],
+      answer: 2,
+      explanation: "Фіксоване початкове значення робить послідовність відтворюваною: важливо для налагодження і звітів.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="python-stdlib-stats-cards"
+  cards={[
+    { front: "Середнє і медіана", back: "`statistics.mean`, `statistics.median`; за викидів медіана надійніша." },
+    { front: "stdev і pstdev", back: "`stdev` — вибіркове (ділить на n-1, як Pandas), `pstdev` — генеральне (на n, як NumPy за замовчуванням)." },
+    { front: "JSON", back: "`json.loads(s)` → об’єкт, `json.dumps(obj, ensure_ascii=False)` → рядок; `null` ↔ `None`." },
+    { front: "CSV", back: "`csv.DictReader` читає рядки словниками; усі значення — рядки." },
+  ]}
+/>
+
+## Підсумки
+
+- `math` і `statistics` покривають базові розрахунки; для скошених даних використовуйте медіану, а не середнє.
+- Вибіркове (`stdev`) і генеральне (`pstdev`) відхилення відрізняються дільником: стежте за `ddof` у Pandas і NumPy.
+- `random.seed` робить випадковість відтворюваною.
+- `json.loads`/`dumps` перекладають між текстом і словниками/списками; `null` ↔ `None`.
+- `csv` читає таблиці по рядках і все повертає рядками; для справжніх таблиць зручніший Pandas.

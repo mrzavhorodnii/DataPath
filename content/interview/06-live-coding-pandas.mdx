@@ -1,0 +1,316 @@
+---
+title: "Live-coding на Pandas: сучасні патерни, пастки і тренажер"
+section: "7.2 Кейси і live-coding"
+order: 6
+minutes: 35
+level: 2
+summary: "5-кроковий ритуал Pandas live-coding, 10 сучасних патернів (named agg, validate merge, merge_asof, transform, rolling, explode/json, assign/pipe, пам’ять) і тренажер."
+prerequisites:
+  - pandas/merge
+  - pandas/window-groups
+  - pandas/features-pipelines
+related:
+  - pandas/groupby-agg
+  - pandas/concat-asof
+  - pandas/rolling
+  - pandas/pivot-melt
+  - pandas/strings-json
+  - pandas/io-performance
+---
+
+## Навіщо це аналітику
+
+Якщо SQL перевіряє базове володіння даними, то live-coding на Pandas показує, **наскільки чисто й безпечно ви працюєте з «брудними» вивантаженнями** у Python. Інтерв’юера насторожують три речі: цикли `iterrows()` там, де потрібна векторизація; сліпий `merge()` без перевірки кратності ключів; і тиха втрата `NaN` у `groupby`.
+
+Сучасний Pandas (2.x/3.x із Copy-on-Write) заохочує декларативний стиль — читабельні ланцюжки, явні перевірки ключів і акуратну роботу з типами. Нижче — 10 патернів з курсу Pandas, які закривають майже будь-яке завдання на дзвінку.
+
+<Intuition>
+
+Ставтеся до DataFrame як до SQL-таблиці в пам’яті, а не як до списку списків Python. Щойно рука тягнеться написати `for idx, row in df.iterrows():`, зупиніться — у 99% випадків у Pandas уже є векторний метод, який у 50–200 разів швидший і в 3 рази коротший.
+
+</Intuition>
+
+## 5-кроковий ритуал на співбесіді з Python/Pandas
+
+1. **Оглянути дані (30 сек):** `df.shape`, `df.dtypes`, `df.isna().mean()`, унікальність ключів (`df["id"].is_unique`).
+2. **Уточнити правила (30 сек):** чи включати `NaN` у групування, що робити з нулями і пропусками дат, чи потрібен плоский індекс у відповіді.
+3. **Розбити на етапи (1 хв):** фільтрація → збагачення (`merge`) → групування/вікна → фінальний формат стовпців і сортування.
+4. **Написати векторний код без мутації вихідних таблиць:** `.loc`, `.assign()`, `.pipe()`, `validate="..."` у `merge`.
+5. **Звірити контрольну суму (1 хв):** чи не «схудла» таблиця після `groupby` і чи не розмножилася після `merge`.
+
+## Антипатерни, за які знижують оцінку
+
+<CodeCompare>
+<Bad note="Повільний iterrows, небезпечне ланцюгове присвоєння (ламається при Copy-on-Write) і сліпий merge без перевірки кратності ключів.">
+
+```python
+# Антипатерн 1: цикл замість векторизації
+totals = []
+for _, row in items.iterrows():
+    totals.append(row["qty"] * row["price"] - row["discount"])
+items["amount"] = totals
+
+# Антипатерн 2: ланцюгове присвоєння (chained assignment)
+orders[orders["status"] == "cancelled"]["amount"] = 0
+
+# Антипатерн 3: сліпий merge (якщо в users є дубль — рядки розмножаться)
+merged = orders.merge(users, left_on="user_id", right_on="id")
+```
+
+</Bad>
+<Good note="Векторні обчислення, .assign()/.loc без ланцюгового присвоєння і захищений merge з validate='m:1'.">
+
+```python
+# 1. Векторний розрахунок без мутації вихідної таблиці
+items = items.assign(
+    amount=lambda d: d["qty"] * d["price"] - d["discount"]
+)
+
+# 2. Один виклик .loc замість подвійних квадратних дужок
+orders.loc[orders["status"] == "cancelled", "amount"] = 0
+
+# 3. Явна перевірка зв’язку many-to-one: при дублях упаде одразу з помилкою
+merged = orders.merge(
+    users[["id", "city"]],
+    left_on="user_id",
+    right_on="id",
+    how="left",
+    validate="m:1",
+)
+```
+
+</Good>
+</CodeCompare>
+
+## 10 сучасних патернів Pandas для live-coding
+
+### 1. Іменований `groupby(..., dropna=False).agg(...)`
+
+За замовчуванням Pandas **викидає** `NaN` із ключів групування. Додавайте `dropna=False` і плоскі назви стовпців:
+
+```python
+summary = (
+    orders.groupby("promo_code", dropna=False, as_index=False)
+    .agg(
+        orders_cnt=("id", "size"),
+        buyers=("user_id", "nunique"),
+        completed_rate=("is_completed", "mean"),
+    )
+)
+```
+
+### 2. Безпечний `merge` з `validate` і `indicator`
+
+Щоб одразу побачити «осиротілі» замовлення без пари в довіднику, додайте `indicator=True`:
+
+```python
+checked = orders.merge(
+    users[["id", "segment"]],
+    left_on="user_id",
+    right_on="id",
+    how="left",
+    validate="m:1",
+    indicator=True,
+)
+unmatched = checked.loc[checked["_merge"] == "left_only"]
+```
+
+### 3. `pd.merge_asof` — найближча ціна або тариф на момент замовлення
+
+Класичне завдання рівня Middle (урок [concat і merge_asof](/pandas/concat-asof)): обидві таблиці обов’язково відсортовані за часом:
+
+```python
+orders_with_price = pd.merge_asof(
+    orders.sort_values("ordered_at"),
+    price_history.sort_values("effective_from"),
+    left_on="ordered_at",
+    right_on="effective_from",
+    by="product_id",
+    direction="backward",
+)
+```
+
+### 4. Віконні частки та відхилення через `transform`
+
+`transform` повертає Series рівно тієї самої довжини, що й вихідний DataFrame — прямий аналог `OVER (PARTITION BY ...)`:
+
+```python
+df = df.assign(
+    cat_total=lambda d: d.groupby("category")["revenue"].transform("sum"),
+    cat_share=lambda d: d["revenue"] / d.groupby("category")["revenue"].transform("sum"),
+    diff_from_mean=lambda d: d["revenue"] - d.groupby("category")["revenue"].transform("mean"),
+)
+```
+
+### 5. Топ-N у кожній групі (`head` або `rank`)
+
+```python
+# Варіант A: швидко взяти строго 3 верхні рядки в кожній категорії
+top3 = (
+    prod_rev.sort_values(["category", "revenue"], ascending=[True, False])
+    .groupby("category", as_index=False)
+    .head(3)
+)
+
+# Варіант B: зберегти стовпець рангу
+prod_rev["rank"] = prod_rev.groupby("category")["revenue"].rank(method="first", ascending=False).astype(int)
+```
+
+### 6. Відновлення календаря (`resample` / `reindex`) + `rolling("7D")`
+
+Якщо якогось дня не було замовлень, звичайне `rolling(7)` порахує 7 непорожніх рядків, а не 7 календарних днів. Відновіть календар через `resample("D")` або `date_range`:
+
+```python
+daily = (
+    orders.set_index("ordered_at")
+    .resample("D")["id"]
+    .size()
+    .rename("orders")
+    .to_frame()
+)
+daily["ma7"] = daily["orders"].rolling("7D", min_periods=1).mean().round(1)
+```
+
+### 7. Зведені таблиці і частки за рядками (`pivot_table` / `crosstab`)
+
+```python
+# Частка статусів усередині кожної платформи (сума по рядку = 100%)
+share = pd.crosstab(orders["platform"], orders["status"], normalize="index").mul(100).round(1)
+
+# Виручка платформа × категорія з заповненням порожніх клітинок нулем
+piv = orders.pivot_table(index="platform", columns="category", values="revenue", aggfunc="sum", fill_value=0)
+```
+
+### 8. Розбір списків і вкладеного JSON (`explode` + `json_normalize`)
+
+```python
+# Розгорнути список тегів у окремі рядки
+tags = products[["id", "tags"]].explode("tags")
+
+# Розгорнути вкладений JSON зі стовпця payload
+flat = pd.json_normalize(events["payload"])
+```
+
+### 9. Чисті пайплайни `.assign().pipe()` без побічних ефектів
+
+```python
+def add_net_amount(df: pd.DataFrame) -> pd.DataFrame:
+    return df.assign(net=lambda d: d["quantity"] * d["unit_price"] - d["discount"])
+
+report = (
+    order_items
+    .pipe(add_net_amount)
+    .groupby("product_id", as_index=False)
+    .agg(revenue=("net", "sum"), lines=("order_id", "size"))
+)
+```
+
+### 10. Контроль пам’яті (`category`, `downcast`, читання потрібних стовпців)
+
+На великих вивантаженнях інтерв’юери часто питають: *«Що зробите, якщо CSV на 2 ГБ не влізе в пам’ять?»*. Три відповіді: читати лише потрібні колонки (`usecols`) або формат Parquet, перевести повторювані рядки в `category`, стиснути числа через `pd.to_numeric(..., downcast="integer")` / `float32`, або обробляти батчами (`chunksize`).
+
+<Mistake title="Рахувати середній чек (AOV) як mean() за рядками order_items">
+
+У таблиці `order_items` в одного замовлення кілька позицій. `items.groupby("platform")["amount"].mean()` поверне середній чек **рядка позиції**, а не замовлення! Спершу підсумуйте позиції до `order_id` або діліть `sum(amount)` на `nunique(order_id)`.
+
+</Mistake>
+
+<Tip title="Проговорюйте відмінності Pandas від SQL">
+
+Фраза *«додам `dropna=False`, бо на відміну від SQL Pandas мовчки викидає `NaN` із ключа»* або *«поставлю `validate='m:1'`, щоб зловити неочікувані дублі в довіднику»* миттєво показує рівень Middle — інтерв’юер бачить, що ви обпікалися на реальних продакшн-даних.
+
+</Tip>
+
+<RealWork>
+
+Працюючи з датами на співбесіді, обов’язково уточнюйте межу періоду для ковзних вікон і `pct_change()`: як і в SQL, спершу рахуйте зростання або `rolling`, і лише потім обрізайте цільовий місяць зрізом `.loc["2025-12-01":]`.
+
+</RealWork>
+
+<Interview>
+
+Типове усне питання після live-coding: *«Чим `groupby().agg()` відрізняється від `groupby().transform()`?»*. Коротка відповідь: `agg` стискає кожну групу в один рядок (як `GROUP BY`), а `transform` повертає результат тієї самої довжини, що й вихідна таблиця (як віконна функція `OVER (PARTITION BY ...)`), що дозволяє одразу ділити рядок на підсумок його групи.
+
+</Interview>
+
+<Checkpoint
+  title="Чому розійшлися дві суми?"
+  question="У таблиці orders 10 000 замовлень, виручка по всій таблиці — 15 млн ₴. Після orders.merge(users, left_on='user_id', right_on='id') сума виручки стала 16,2 млн ₴. Що сталося і який параметр зловив би баг одразу?"
+  answer="У таблиці users є дублікати за стовпцем id, тож частина замовлень розмножилася під час з’єднання. Параметр validate='m:1' (або 'many_to_one') у merge() одразу викинув би MergeError і зупинив розрахунок до спотворення цифр."
+/>
+
+## Тренажер live-coding на Pandas
+
+Розв’язуйте завдання на справжньому Python прямо в браузері під таймер — тренуйтеся писати чистий векторний код з першого разу:
+
+<LiveCoding kind="python" />
+
+## Перевірте себе
+
+<Quiz
+  id="interview-pandas"
+  questions={[
+    {
+      question: "Навіщо в `orders.merge(users, left_on=\"user_id\", right_on=\"id\", how=\"left\", validate=\"m:1\")` потрібен параметр `validate=\"m:1\"`?",
+      options: [
+        "Щоб прискорити з’єднання в десять разів за рахунок автоматичного побудування індексу B-tree",
+        "Щоб викинути помилку, якщо в правій таблиці `users` є дублікати ключа `id`",
+        "Щоб автоматично видалити повторювані рядки з обох таблиць перед виконанням злиття",
+        "Щоб замінити всі пропущені значення після з’єднання на одиницю замість `NaN`",
+      ],
+      answer: 1,
+      explanation: "Параметр `validate=\"m:1\"` перевіряє унікальність ключа в правій таблиці і захищає від тихого розмноження рядків та завищення сум.",
+    },
+    {
+      question: "Який метод підходить, щоб додати до кожного рядка замовлення частку цього замовлення у виручці своєї категорії?",
+      options: [
+        "`groupby(\"category\")[\"revenue\"].transform(\"sum\")`",
+        "`groupby(\"category\")[\"revenue\"].agg(\"sum\")` з прямим діленням на вихідний стовпець",
+        "`pivot_table(index=\"category\", values=\"revenue\", aggfunc=\"sum\")` без зворотного злиття",
+        "Цикл `for i, row in df.iterrows():` з пошуком суми по всій таблиці на кожній ітерації",
+      ],
+      answer: 0,
+      explanation: "`transform(\"sum\")` повертає Series з тим самим індексом і довжиною, що й вихідний DataFrame, — аналог віконної суми `SUM() OVER (PARTITION BY category)`.",
+    },
+    {
+      question: "Що обов’язково потрібно зробити перед викликом `pd.merge_asof(orders, prices, on=\"ts\", by=\"product_id\")`?",
+      options: [
+        "Перетворити всі часові мітки у рядковий формат `YYYY-MM-DD` без годин і хвилин",
+        "Видалити стовпець `product_id` з обох таблиць, бо `merge_asof` працює без групування",
+        "Відсортувати обидві таблиці за стовпцем часу `ts` за зростанням",
+        "Перевірити, що кількість рядків у таблицях `orders` і `prices` строго збігається",
+      ],
+      answer: 2,
+      explanation: "`pd.merge_asof` використовує алгоритм злиття двох відсортованих послідовностей і потребує попереднього сортування обох таблиць за ключем часу.",
+    },
+    {
+      question: "Чому запис `df[df[\"status\"] == \"cancelled\"][\"amount\"] = 0` вважається антипатерном у сучасному Pandas?",
+      options: [
+        "У Pandas взагалі заборонено фільтрувати DataFrame за рядковими значеннями через `==`",
+        "Метод квадратних дужок не підтримує присвоєння цілого числа `0` у стовпці float",
+        "Така умова автоматично видаляє всі рядки зі скасованими замовленнями з вихідної таблиці",
+        "Це ланцюгове присвоєння: воно змінює копію і при Copy-on-Write не оновлює вихідний `df`",
+      ],
+      answer: 3,
+      explanation: "При Copy-on-Write зріз `df[mask]` повертає незалежну копію, тож зміни губляться; коректний спосіб — один виклик `df.loc[mask, \"amount\"] = 0`.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="interview-pandas-cards"
+  cards={[
+    { front: "Захист від дублів у `merge`", back: "`validate=\"m:1\"` перевіряє унікальність ключа довідника; `indicator=True` показує рядки без пари." },
+    { front: "Коли потрібен `pd.merge_asof`", back: "З’єднання за найближчим попереднім часом (ціна товару або тариф на момент замовлення); обидві таблиці сортують за часом." },
+    { front: "`agg` проти `transform`", back: "`agg` стискає групу в 1 рядок (`GROUP BY`); `transform` зберігає кількість рядків вихідної таблиці (`OVER PARTITION BY`)." },
+    { front: "Безпечне присвоєння за маскою", back: "`df.loc[mask, \"col\"] = value` або `.assign(...)` замість ланцюгового `df[mask][\"col\"] = value`." },
+    { front: "Як зменшити витрати пам’яті DataFrame", back: "Читати Parquet або `usecols`, рядкові категорії перевести в `category`, числа стиснути через `downcast` / `float32`." },
+  ]}
+/>
+
+## Підсумки
+
+- На Pandas live-coding починайте зі швидкої діагностики (`shape`, `dtypes`, `isna().mean()`, унікальність ключів) і плану обробки вголос.
+- Уникайте `iterrows()`, ланцюгового присвоєння і сліпого `merge()`: використовуйте векторні операції, `.loc`/`.assign()`, `validate="m:1"` і `dropna=False` у `groupby`.
+- Десять робочих патернів — від named `agg` і `transform` до `merge_asof`, `resample` + `rolling("7D")`, `explode`/`json_normalize` і контролю пам’яті — покривають типові завдання Junior і Middle.
+- Закріплюйте швидкість у тренажері live-coding з Pandas під реальний таймер.

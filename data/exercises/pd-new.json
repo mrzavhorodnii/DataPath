@@ -1,0 +1,258 @@
+[
+  {
+    "id": "pd-new-pipe-pipeline",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: ознаки і пайплайни",
+    "title": "Чистий пайплайн через pipe",
+    "statement": "Складіть ланцюжок для таблиці `order_items`: додайте стовпець `revenue = quantity × unit_price − discount`, винесіть фільтрацію позицій з виручкою від 5 000 ₴ у функцію `only_large(df)` і застосуйте її через `.pipe(only_large)`. Потім згрупуйте за `product_id` і збережіть у `result` таблицю `product_id`, `orders` (кількість унікальних `order_id`), `revenue` (сума виручки, округліть до цілих) для топ-3 товарів за спаданням `revenue`.",
+    "datasets": [
+      "order_items"
+    ],
+    "starter": "# Ваш код\ndef only_large(df):\n    ...\n\nresult = ...\n",
+    "solution": "def only_large(df):\n    return df[df[\"revenue\"] >= 5000]\n\nresult = (\n    order_items\n    .assign(revenue=lambda d: d[\"quantity\"] * d[\"unit_price\"] - d[\"discount\"])\n    .pipe(only_large)\n    .groupby(\"product_id\")\n    .agg(orders=(\"order_id\", \"nunique\"), revenue=(\"revenue\", \"sum\"))\n    .round({\"revenue\": 0})\n    .reset_index()\n    .sort_values([\"revenue\", \"product_id\"], ascending=[False, True])\n    .head(3)\n    .reset_index(drop=True)\n)",
+    "hints": [
+      "В `assign` використовуйте `lambda d: d[\"quantity\"] * d[\"unit_price\"] - d[\"discount\"]`.",
+      "Функція `only_large(df)` приймає DataFrame і повертає `df[df[\"revenue\"] >= 5000]`; підключіть її через `.pipe(only_large)`.",
+      "Після `groupby(\"product_id\").agg(...)` округліть `revenue`, викличте `reset_index()`, відсортуйте за спаданням `revenue` і візьміть `head(3)`."
+    ],
+    "explanation": "`.pipe()` вбудовує власну функцію в лінійний ланцюжок методів: кроки читаються згори вниз без проміжних змінних `df1`, `df2`, `df3` і без зміни вихідної таблиці.",
+    "ordered": true
+  },
+  {
+    "id": "pd-new-merge-anti-products",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: merge",
+    "title": "Користувачі без виконаних замовлень через merge",
+    "statement": "Скільки користувачів із `users` не мають жодного **завершеного** (`status == \"completed\"`) замовлення? Згорніть завершені замовлення до одного рядка на `user_id` через `groupby`, потім зробіть `left` `merge` з `indicator=True` і збережіть число користувачів без пари у `result`.",
+    "datasets": [
+      "users",
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "buyers = orders[orders[\"status\"] == \"completed\"].groupby(\"user_id\", as_index=False).size()\nm = users.merge(buyers, left_on=\"id\", right_on=\"user_id\", how=\"left\", indicator=True, validate=\"one_to_one\")\nresult = int((m[\"_merge\"] == \"left_only\").sum())",
+    "hints": [
+      "Спочатку відфільтруйте `orders[orders[\"status\"] == \"completed\"]` і згорніть до унікальних покупців: `.groupby(\"user_id\", as_index=False).size()`.",
+      "З’єднайте `users` з отриманою таблицею: `how=\"left\"`, `indicator=True`, `validate=\"one_to_one\"`.",
+      "Порахуйте кількість рядків, де `m[\"_merge\"] == \"left_only\"`."
+    ],
+    "explanation": "Попереднє згортання правої таблиці до унікального ключа робить з’єднання безпечним (`validate=\"one_to_one\"`), а `_merge == \"left_only\"` дає точний аналог `LEFT JOIN ... WHERE ... IS NULL`.",
+    "altSolution": "done_users = orders.loc[orders[\"status\"] == \"completed\", \"user_id\"]\nresult = int((~users[\"id\"].isin(done_users)).sum())"
+  },
+  {
+    "id": "pd-new-asof-toy",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: concat і merge_asof",
+    "title": "Актуальна ціна на день замовлення",
+    "statement": "У таблиці `prices` записано дні зміни ціни (`changed_day`, `price`), а в `sales` — замовлення (`order_day`, `order_id`). За допомогою `pd.merge_asof` підставте до кожного замовлення останню відому ціну, що діяла **не пізніше** дня замовлення (`direction=\"backward\"`). Збережіть у `result` таблицю зі стовпцями `order_id`, `price` у порядку `order_id`.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\nprices = pd.DataFrame({\n    \"changed_day\": [1, 10, 20],\n    \"price\": [100, 120, 150],\n})\nsales = pd.DataFrame({\n    \"order_id\": [1, 2, 3, 4],\n    \"order_day\": [5, 10, 18, 25],\n})\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nprices = pd.DataFrame({\n    \"changed_day\": [1, 10, 20],\n    \"price\": [100, 120, 150],\n})\nsales = pd.DataFrame({\n    \"order_id\": [1, 2, 3, 4],\n    \"order_day\": [5, 10, 18, 25],\n})\nm = pd.merge_asof(\n    sales.sort_values(\"order_day\"),\n    prices.sort_values(\"changed_day\"),\n    left_on=\"order_day\",\n    right_on=\"changed_day\",\n    direction=\"backward\",\n)\nresult = m[[\"order_id\", \"price\"]].sort_values(\"order_id\").reset_index(drop=True)",
+    "hints": [
+      "Перед `pd.merge_asof` обидві таблиці мають бути відсортовані за ключем (`order_day` і `changed_day`).",
+      "Вкажіть `left_on=\"order_day\"`, `right_on=\"changed_day\"` і `direction=\"backward\"`.",
+      "Замовлення в день 10 збігається з днем зміни ціни — `backward` включає точний збіг і бере 120."
+    ],
+    "explanation": "`pd.merge_asof` з’єднує таблиці не за точною рівністю ключів, а за найближчим попереднім (або наступним) значенням упорядкованого стовпця — числом чи датою. Це класичний інструмент для історичних цін, курсів валют і підписок.",
+    "ordered": true
+  },
+  {
+    "id": "pd-new-asof-subscriptions",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: concat і merge_asof",
+    "title": "Замовлення з активною підпискою",
+    "statement": "Скільки **завершених** замовлень у `orders` було зроблено в момент, коли у користувача діяла підписка з `subscriptions`? З’єднайте таблиці через `pd.merge_asof` за часом (`ordered_at` і `started_at`) всередині кожного `user_id` (`by=\"user_id\"`, `direction=\"backward\"`). Підписка вважається активною, якщо `started_at` знайдено і (`ended_at` порожня **або** `ordered_at <= ended_at`). Збережіть кількість замовлень у `result`.",
+    "datasets": [
+      "orders",
+      "subscriptions"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ndone = orders[orders[\"status\"] == \"completed\"][[\"id\", \"user_id\", \"ordered_at\"]].sort_values(\"ordered_at\")\nsubs = subscriptions[[\"user_id\", \"started_at\", \"ended_at\"]].sort_values(\"started_at\")\nm = pd.merge_asof(done, subs, left_on=\"ordered_at\", right_on=\"started_at\", by=\"user_id\", direction=\"backward\")\nactive = m[\"started_at\"].notna() & (m[\"ended_at\"].isna() | (m[\"ordered_at\"] <= m[\"ended_at\"]))\nresult = int(active.sum())",
+    "hints": [
+      "Відсортуйте завершені замовлення за `ordered_at`, а підписки — за `started_at` (вимога `merge_asof`).",
+      "Параметр `by=\"user_id\"` шукає найближчу попередню підписку саме того самого користувача.",
+      "Перевірте, що підписка ще не закінчилася: `m[\"ended_at\"].isna() | (m[\"ordered_at\"] <= m[\"ended_at\"])`."
+    ],
+    "explanation": "Звичайний `merge` за `user_id` розмножив би замовлення користувачів із кількома підписками, а `merge_asof` за один прохід підбирає найближчу підписку, розпочату до замовлення. Із 25 711 завершених замовлень 2 655 (10,3%) зроблено з активною підпискою."
+  },
+  {
+    "id": "pd-new-explode-tags",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: рядки і JSON",
+    "title": "Розгорнути списки тегів через explode",
+    "statement": "У стовпці `tags` таблиці `items` лежать списки тегів кожного товару. Розгорніть списки в окремі рядки через `explode()` і збережіть у `result` словник `{тег: скільки разів зустрічається}`.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\nitems = pd.DataFrame({\n    \"id\": [1, 2, 3],\n    \"tags\": [[\"sale\", \"new\"], [\"sale\", \"hit\"], [\"new\"]],\n})\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nitems = pd.DataFrame({\n    \"id\": [1, 2, 3],\n    \"tags\": [[\"sale\", \"new\"], [\"sale\", \"hit\"], [\"new\"]],\n})\nresult = items[\"tags\"].explode().value_counts().to_dict()",
+    "hints": [
+      "Метод `.explode()` перетворює кожен елемент списку на окремий рядок.",
+      "Після `explode()` порахуйте частоти через `.value_counts()`.",
+      "Переведіть результат у словник методом `.to_dict()`."
+    ],
+    "explanation": "`explode()` — стандартний спосіб перетворити стовпець зі списками на довгу таблицю, придатну для `value_counts` і `groupby`."
+  },
+  {
+    "id": "pd-new-events-json-versions",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: рядки і JSON",
+    "title": "Версії застосунку з JSON-поля events.properties",
+    "statement": "У `events` у подій `app_open` стовпець `properties` зберігає JSON-рядок з полем `app_version`. Спочатку приберіть повні дублі подій (однакові у всіх стовпцях, крім `id`), відберіть `event_type == \"app_open\"`, розберіть JSON (`json.loads` + `pd.json_normalize`) і порахуйте кількість подій для кожної `app_version`. Збережіть у `result` таблицю `app_version`, `opens`, відсортовану за `app_version`.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "import json\nimport pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import json\nimport pandas as pd\n\ncols = [c for c in events.columns if c != \"id\"]\nopens = events.drop_duplicates(subset=cols).query(\"event_type == 'app_open'\")\nprops = pd.json_normalize(opens[\"properties\"].map(json.loads))\nresult = (\n    props.groupby(\"app_version\")\n    .size()\n    .reset_index(name=\"opens\")\n    .sort_values(\"app_version\")\n    .reset_index(drop=True)\n)",
+    "hints": [
+      "Видаліть дублі за всіма стовпцями, крім `id`, потім відфільтруйте `event_type == \"app_open\"`.",
+      "Перетворіть JSON-рядки на словники через `opens[\"properties\"].map(json.loads)` і передайте в `pd.json_normalize(...)`.",
+      "Згрупуйте отриману таблицю за `app_version`, порахуйте `.size()` і відсортуйте."
+    ],
+    "explanation": "Логи застосунків майже завжди складають гнучкі атрибути в JSON-стовпець. Зв’язка `map(json.loads)` + `pd.json_normalize` перетворює його на звичайні стовпці DataFrame за два рядки."
+  },
+  {
+    "id": "pd-new-calendar-reindex",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: дати і часові ряди",
+    "title": "Відновити календар з нульовими днями",
+    "statement": "Дано ряд `daily` із кількістю замовлень, але частина днів у ньому пропущена (замовлень не було). Побудуйте повний календар від `2025-03-01` до `2025-03-07` включно через `pd.date_range`, відновіть пропущені дні нулями за допомогою `reindex(..., fill_value=0)` і збережіть у `result` середню кількість замовлень на день за цей тиждень (округліть до 2 знаків).",
+    "datasets": [],
+    "starter": "import pandas as pd\n\ndaily = pd.Series(\n    [10, 14, 20, 12],\n    index=pd.to_datetime([\"2025-03-01\", \"2025-03-02\", \"2025-03-05\", \"2025-03-07\"]),\n)\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ndaily = pd.Series(\n    [10, 14, 20, 12],\n    index=pd.to_datetime([\"2025-03-01\", \"2025-03-02\", \"2025-03-05\", \"2025-03-07\"]),\n)\ncalendar = pd.date_range(\"2025-03-01\", \"2025-03-07\", freq=\"D\")\nfull = daily.reindex(calendar, fill_value=0)\nresult = round(float(full.mean()), 2)",
+    "hints": [
+      "Календар на кожен день тижня: `pd.date_range(\"2025-03-01\", \"2025-03-07\", freq=\"D\")`.",
+      "Вирівняйте ряд за календарем: `daily.reindex(calendar, fill_value=0)`.",
+      "Середнє за 7 днів — `round(float(full.mean()), 2)` (без відновлення календаря вийшло б 14.0 замість 8.0)."
+    ],
+    "explanation": "Без відновлення нульових днів середнє рахується лише за днями із замовленнями (56 / 4 = 14) і завищує реальну денну швидкість продажів (56 / 7 = 8)."
+  },
+  {
+    "id": "pd-new-crosstab-shares",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: зведені таблиці",
+    "title": "Частки статусів за платформами через crosstab",
+    "statement": "За допомогою `pd.crosstab` з `normalize=\"index\"` порахуйте частку кожного статусу замовлення (`status`) всередині кожної платформи (`platform`), округліть до 3 знаків. Збережіть у `result` таблицю зі стовпцями `platform`, `cancelled`, `completed`, `returned`, відсортовану за `platform`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nct = pd.crosstab(orders[\"platform\"], orders[\"status\"], normalize=\"index\").round(3)\nresult = ct[[\"cancelled\", \"completed\", \"returned\"]].reset_index()\nresult.columns.name = None",
+    "hints": [
+      "Викличте `pd.crosstab(orders[\"platform\"], orders[\"status\"], normalize=\"index\")`.",
+      "Округліть `.round(3)` і поверніть індекс у стовпець через `.reset_index()`.",
+      "Порядок стовпців: `[\"platform\", \"cancelled\", \"completed\", \"returned\"]`."
+    ],
+    "explanation": "`pd.crosstab(..., normalize=\"index\")` в один рядок будує таблицю спряженості, де сума в кожному рядку дорівнює 1. Це найшвидший спосіб порівняти структуру категорій між групами.",
+    "ordered": true
+  },
+  {
+    "id": "pd-new-memory-category",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: пам’ять і продуктивність",
+    "title": "Економія пам’яті через category",
+    "statement": "Виміряйте обсяг пам’яті таблиці `events` через `memory_usage(deep=True).sum()`. Потім у копії переведіть стовпці `event_type` і `platform` у тип `category` і знову виміряйте пам’ять. Збережіть у `result` відсоток економії пам’яті `(before - after) / before * 100`, округлений до 1 знака.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "before = events.memory_usage(deep=True).sum()\nopt = events.copy()\nopt[\"event_type\"] = opt[\"event_type\"].astype(\"category\")\nopt[\"platform\"] = opt[\"platform\"].astype(\"category\")\nafter = opt.memory_usage(deep=True).sum()\nresult = round(float((before - after) / before * 100), 1)",
+    "hints": [
+      "`deep=True` обов’язковий для рядкових (`object`) стовпців: без нього Pandas показує лише розмір вказівників.",
+      "Зробіть копію `events.copy()` і застосуйте `.astype(\"category\")` до `event_type` і `platform`.",
+      "Відсоток економії: `(before - after) / before * 100`, округліть до 1 знака."
+    ],
+    "explanation": "Лише два повторювані текстові стовпці в `events` займають більше третини пам’яті таблиці. Переведення в `category` замінює сотні тисяч копій рядків на компактні цілі коди і економить ~35% оперативної пам’яті."
+  },
+  {
+    "id": "pd-new-case-price-diff",
+    "type": "python",
+    "level": 2,
+    "topic": "Кейс: наскрізний аналіз ShopFlow",
+    "title": "Історична ціна проти каталогу",
+    "statement": "У `order_items` зберігається фактична ціна продажу `unit_price`, а в `products` — поточна ціна каталогу `price`. З’єднайте завершені позиції з `products` (через `validate=\"many_to_one\"`) і порахуйте, на скільки відсотків виручка за ціною каталогу (`quantity × price − discount`) відрізняється від реальної (`quantity × unit_price − discount`): `(catalog_rev - real_rev) / real_rev * 100`, округліть до 1 знака. Збережіть число у `result`.",
+    "datasets": [
+      "orders",
+      "order_items",
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "done = orders[orders[\"status\"] == \"completed\"][[\"id\"]]\nm = (\n    order_items\n    .merge(done, left_on=\"order_id\", right_on=\"id\", validate=\"many_to_one\")\n    .merge(products[[\"id\", \"price\"]], left_on=\"product_id\", right_on=\"id\", suffixes=(\"\", \"_p\"), validate=\"many_to_one\")\n)\nreal_rev = (m[\"quantity\"] * m[\"unit_price\"] - m[\"discount\"]).sum()\ncatalog_rev = (m[\"quantity\"] * m[\"price\"] - m[\"discount\"]).sum()\nresult = round(float((catalog_rev - real_rev) / real_rev * 100), 1)",
+    "hints": [
+      "Відберіть завершені замовлення і з’єднайте `order_items` спочатку з ними, потім із `products[[\"id\", \"price\"]]`.",
+      "Порахуйте дві суми: з `unit_price` і з каталожною `price` (обидві за відрахуванням `discount`).",
+      "Відносна розбіжність у відсотках: `(catalog_rev - real_rev) / real_rev * 100`."
+    ],
+    "explanation": "Підстановка поточної ціни з довідника замість історичної `unit_price` спотворює ретроспективну виручку: ціни з часом змінювалися. Завжди беріть ціну з таблиці фактів."
+  },
+  {
+    "id": "pd-new-case-sub-check",
+    "type": "python",
+    "level": 2,
+    "topic": "Кейс: наскрізний аналіз ShopFlow",
+    "title": "Середній чек підписників і звичайних замовлень",
+    "statement": "Згорніть `order_items` до суми кожного замовлення (`order_total`), приєднайте до завершених замовлень і через `pd.merge_asof` визначте, чи діяла у покупця підписка (`has_sub`: `started_at` знайдено і `ended_at` порожня або `ordered_at <= ended_at`). Збережіть у `result` таблицю `has_sub`, `orders`, `avg_check` (середній чек, округліть до цілих), відсортовану за `has_sub` (`False`, потім `True`).",
+    "datasets": [
+      "orders",
+      "order_items",
+      "subscriptions"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nper_order = (\n    order_items\n    .assign(revenue=lambda d: d[\"quantity\"] * d[\"unit_price\"] - d[\"discount\"])\n    .groupby(\"order_id\", as_index=False)[\"revenue\"]\n    .sum()\n    .rename(columns={\"revenue\": \"order_total\"})\n)\ndone = (\n    orders[orders[\"status\"] == \"completed\"][[\"id\", \"user_id\", \"ordered_at\"]]\n    .merge(per_order, left_on=\"id\", right_on=\"order_id\", validate=\"one_to_one\")\n    .sort_values(\"ordered_at\")\n)\nsubs = subscriptions[[\"user_id\", \"started_at\", \"ended_at\"]].sort_values(\"started_at\")\nm = pd.merge_asof(done, subs, left_on=\"ordered_at\", right_on=\"started_at\", by=\"user_id\", direction=\"backward\")\nm[\"has_sub\"] = m[\"started_at\"].notna() & (m[\"ended_at\"].isna() | (m[\"ordered_at\"] <= m[\"ended_at\"]))\nresult = (\n    m.groupby(\"has_sub\")\n    .agg(orders=(\"id\", \"size\"), avg_check=(\"order_total\", \"mean\"))\n    .round({\"avg_check\": 0})\n    .reset_index()\n    .sort_values(\"has_sub\")\n    .reset_index(drop=True)\n)",
+    "hints": [
+      "Спочатку згорніть `order_items` до одного рядка на `order_id`, потім приєднайте до завершених замовлень з `validate=\"one_to_one\"`.",
+      "Відсортуйте замовлення за `ordered_at`, підписки — за `started_at` і виконайте `pd.merge_asof(..., by=\"user_id\", direction=\"backward\")`.",
+      "Створіть булеву ознаку `has_sub` і згрупуйте за нею."
+    ],
+    "explanation": "Агрегація до `merge` захищає від розмноження замовлень, а `merge_asof` точно відновлює статус підписки саме на дату покупки, а не «взагалі за весь час».",
+    "ordered": true
+  },
+  {
+    "id": "pd-new-case-android-release",
+    "type": "python",
+    "level": 3,
+    "topic": "Кейс: наскрізний аналіз ShopFlow",
+    "title": "Діагностика релізу застосунку за логами JSON",
+    "statement": "Очистіть `events` від повних дублів (без урахування `id`). З подій `app_open` витягніть `app_version` з JSON-стовпця `properties`, потім для кожної сесії (`session_id`) визначте платформу, версію застосунку і два прапорці: чи дійшла сесія до `checkout` і до `purchase`. Серед сесій, що дійшли до `checkout`, порахуйте конверсію в `purchase` у відсотках (`conv_pct`, округліть до 1 знака) за парами `platform` і `app_version`. Збережіть у `result` таблицю `platform`, `app_version`, `checkouts`, `conv_pct`, відсортовану за `platform`, потім за `app_version`.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "import json\nimport pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import json\nimport pandas as pd\n\ncols = [c for c in events.columns if c != \"id\"]\nev = events.drop_duplicates(subset=cols)\nopens = ev[ev[\"event_type\"] == \"app_open\"].reset_index(drop=True)\nprops = pd.json_normalize(opens[\"properties\"].map(json.loads))\nses_ver = (\n    pd.concat([opens[[\"session_id\", \"platform\"]], props[[\"app_version\"]]], axis=1)\n    .drop_duplicates(\"session_id\")\n)\nses_flags = (\n    ev.assign(\n        is_checkout=ev[\"event_type\"] == \"checkout\",\n        is_purchase=ev[\"event_type\"] == \"purchase\",\n    )\n    .groupby(\"session_id\", as_index=False)\n    .agg(checkout=(\"is_checkout\", \"any\"), purchase=(\"is_purchase\", \"any\"))\n)\nsv = ses_ver.merge(ses_flags, on=\"session_id\", validate=\"one_to_one\")\nresult = (\n    sv[sv[\"checkout\"]]\n    .groupby([\"platform\", \"app_version\"], as_index=False)\n    .agg(checkouts=(\"session_id\", \"size\"), conv_pct=(\"purchase\", \"mean\"))\n    .assign(conv_pct=lambda d: (d[\"conv_pct\"] * 100).round(1))\n    .sort_values([\"platform\", \"app_version\"])\n    .reset_index(drop=True)\n)",
+    "hints": [
+      "Після `drop_duplicates` виділіть `app_open`, скиньте індекс (`reset_index(drop=True)`) і склейте з `pd.json_normalize(opens[\"properties\"].map(json.loads))` за `axis=1`.",
+      "Прапорці `checkout` і `purchase` по сесіях зручно порахувати через булеві стовпці й `.groupby(\"session_id\").agg(... \"any\")`.",
+      "З’єднайте дві таблиці рівня сесії (`validate=\"one_to_one\"`), відфільтруйте `checkout` і згрупуйте за `[\"platform\", \"app_version\"]`."
+    ],
+    "explanation": "Результат одразу показує першопричину інциденту: на Android у версії 4.2.0 конверсія з оформлення в покупку падає до 27,1% (проти 52,1% у 4.1.0 і 58,9% у 4.2.1), тоді як на iOS у 4.2.0 вона тримається на рівні 52,4%.",
+    "ordered": true
+  },
+  {
+    "id": "pd-new-case-clean-mart",
+    "type": "python",
+    "level": 3,
+    "topic": "Кейс: наскрізний аналіз ShopFlow",
+    "title": "Наскрізна вітрина: виручка за очищеними містами",
+    "statement": "Зберіть вітрину виручки завершених замовлень за очищеними назвами міст: нормалізуйте `users.city` (`strip`, `lower`, стиснути пробіли `\\s+` і замінити `ї` на `і`), пропуски замініть на `\"не вказано\"`; згорніть `order_items` до суми замовлення (`quantity × unit_price − discount`), з’єднайте із завершеними замовленнями і користувачами з перевірками `validate`. Знайдіть топ-5 міст за сумарною виручкою (`revenue`, округліть до цілих) і збережіть у `result` таблицю `city`, `orders`, `revenue` за спаданням виручки.",
+    "datasets": [
+      "users",
+      "orders",
+      "order_items"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "clean_users = users[[\"id\", \"city\"]].assign(\n    city=lambda d: (\n        d[\"city\"]\n        .str.strip()\n        .str.lower()\n        .str.replace(r\"\\s+\", \" \", regex=True)\n        .str.replace(\"ї\", \"і\", regex=False)\n        .fillna(\"не вказано\")\n    )\n)\nper_order = (\n    order_items\n    .assign(revenue=lambda d: d[\"quantity\"] * d[\"unit_price\"] - d[\"discount\"])\n    .groupby(\"order_id\", as_index=False)[\"revenue\"]\n    .sum()\n)\nresult = (\n    orders[orders[\"status\"] == \"completed\"][[\"id\", \"user_id\"]]\n    .merge(per_order, left_on=\"id\", right_on=\"order_id\", validate=\"one_to_one\")\n    .merge(clean_users, left_on=\"user_id\", right_on=\"id\", suffixes=(\"\", \"_u\"), validate=\"many_to_one\")\n    .groupby(\"city\", as_index=False)\n    .agg(orders=(\"id\", \"size\"), revenue=(\"revenue\", \"sum\"))\n    .round({\"revenue\": 0})\n    .sort_values([\"revenue\", \"city\"], ascending=[False, True])\n    .head(5)\n    .reset_index(drop=True)\n)",
+    "hints": [
+      "Спочатку підготуйте чистий довідник `clean_users` з нормалізованим `city` і `fillna(\"не вказано\")`.",
+      "Згорніть `order_items` до рівня замовлення (`groupby(\"order_id\")`), щоб при `merge` із замовленнями не було вибуху рядків.",
+      "Зберіть ланцюжок `merge` з `validate=\"one_to_one\"` і `validate=\"many_to_one\"`, потім згрупуйте за `city` і візьміть топ-5."
+    ],
+    "explanation": "Це еталонний робочий пайплайн: нормалізація текстового ключа перед групуванням, агрегація дочірньої таблиці до з’єднання, перевірки `validate` і чистий читабельний код без зміни вихідних даних.",
+    "ordered": true
+  }
+]

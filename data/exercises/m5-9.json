@@ -1,0 +1,83 @@
+[
+  {
+    "id": "m5-drop-decomp",
+    "type": "python",
+    "level": 2,
+    "topic": "Метрики: діагностика",
+    "title": "Розкладання падіння: замовлення і чек",
+    "statement": "У `t` — позиції виконаних замовлень травня–червня 2025 із сумою `amount` і місяцем `month`. Збережіть у `result` словник `{\"revenue_pct\": ..., \"orders_pct\": ..., \"aov_pct\": ...}` — зміну виручки, кількості замовлень (`nunique` за `order_id`) і середнього чека в червні до травня, у відсотках з 1 знаком.",
+    "datasets": [
+      "orders",
+      "order_items"
+    ],
+    "starter": "import pandas as pd\n\no = orders[orders[\"status\"] == \"completed\"][[\"id\", \"ordered_at\", \"platform\"]]\no = o[(o[\"ordered_at\"] >= \"2025-05-01\") & (o[\"ordered_at\"] < \"2025-07-01\")]\nt = order_items.assign(amount=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"]).merge(o, left_on=\"order_id\", right_on=\"id\")\nt[\"month\"] = t[\"ordered_at\"].dt.strftime(\"%Y-%m\")\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\no = orders[orders[\"status\"] == \"completed\"][[\"id\", \"ordered_at\", \"platform\"]]\no = o[(o[\"ordered_at\"] >= \"2025-05-01\") & (o[\"ordered_at\"] < \"2025-07-01\")]\nt = order_items.assign(amount=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"]).merge(o, left_on=\"order_id\", right_on=\"id\")\nt[\"month\"] = t[\"ordered_at\"].dt.strftime(\"%Y-%m\")\ng = t.groupby(\"month\").agg(revenue=(\"amount\", \"sum\"), orders=(\"order_id\", \"nunique\"))\ng[\"aov\"] = g[\"revenue\"] / g[\"orders\"]\nmay, jun = g.loc[\"2025-05\"], g.loc[\"2025-06\"]\nresult = {\"revenue_pct\": round((jun[\"revenue\"] / may[\"revenue\"] - 1) * 100, 1), \"orders_pct\": round((jun[\"orders\"] / may[\"orders\"] - 1) * 100, 1), \"aov_pct\": round((jun[\"aov\"] / may[\"aov\"] - 1) * 100, 1)}",
+    "hints": [
+      "Згрупуйте за `month`: виручка і кількість замовлень.",
+      "Середній чек = виручка / замовлення.",
+      "Зміна = `jun / may - 1`, у відсотках."
+    ],
+    "explanation": "Виручка −14,9% = замовлення −11,1% і середній чек −4,2%."
+  },
+  {
+    "id": "m5-drop-platform",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: діагностика",
+    "title": "Внесок платформ у падіння",
+    "statement": "У `t` — позиції виконаних замовлень травня–червня 2025 із сумою `amount`, `platform` і `month`. Знайдіть за платформами зміну виручки (червень − травень, округліть до цілого) і внесок у загальне падіння `delta / сума delta × 100` (1 знак). Збережіть у `result` таблицю `platform`, `delta`, `share_of_drop_pct`, відсортовану за `delta` за зростанням.",
+    "datasets": [
+      "orders",
+      "order_items"
+    ],
+    "starter": "import pandas as pd\n\no = orders[orders[\"status\"] == \"completed\"][[\"id\", \"ordered_at\", \"platform\"]]\no = o[(o[\"ordered_at\"] >= \"2025-05-01\") & (o[\"ordered_at\"] < \"2025-07-01\")]\nt = order_items.assign(amount=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"]).merge(o, left_on=\"order_id\", right_on=\"id\")\nt[\"month\"] = t[\"ordered_at\"].dt.strftime(\"%Y-%m\")\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\no = orders[orders[\"status\"] == \"completed\"][[\"id\", \"ordered_at\", \"platform\"]]\no = o[(o[\"ordered_at\"] >= \"2025-05-01\") & (o[\"ordered_at\"] < \"2025-07-01\")]\nt = order_items.assign(amount=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"]).merge(o, left_on=\"order_id\", right_on=\"id\")\nt[\"month\"] = t[\"ordered_at\"].dt.strftime(\"%Y-%m\")\np = t.pivot_table(index=\"platform\", columns=\"month\", values=\"amount\", aggfunc=\"sum\")\np[\"delta\"] = p[\"2025-06\"] - p[\"2025-05\"]\np[\"share_of_drop_pct\"] = (100 * p[\"delta\"] / p[\"delta\"].sum()).round(1)\np[\"delta\"] = p[\"delta\"].round()\nresult = p[[\"delta\", \"share_of_drop_pct\"]].reset_index().sort_values(\"delta\").reset_index(drop=True)",
+    "hints": [
+      "`pivot_table(index=\"platform\", columns=\"month\", values=\"amount\", aggfunc=\"sum\")` — виручка за платформами і місяцями.",
+      "Δ = червень − травень; загальне падіння — сума Δ за платформами.",
+      "Внесок у падіння = Δ / ΣΔ × 100; відсортуйте за Δ."
+    ],
+    "explanation": "Android дає 81% падіння, iOS зріс і вносить від’ємний внесок (−7%).",
+    "ordered": true
+  },
+  {
+    "id": "m5-drop-android-electronics",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: діагностика",
+    "title": "Поглиблення: Android × Електроніка",
+    "statement": "Для виконаних замовлень знайдіть за місяцями квітень–липень 2025 (`YYYY-MM`) кількість замовлень (`nunique` за `order_id`), у яких є позиція категорії «Електроніка» (`products.category`) і платформа замовлення — `android`. Збережіть у `result` таблицю `month`, `orders`, відсортовану за місяцем.",
+    "datasets": [
+      "orders",
+      "order_items",
+      "products"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\no = orders[(orders[\"status\"] == \"completed\") & (orders[\"platform\"] == \"android\") & (orders[\"ordered_at\"] >= \"2025-04-01\") & (orders[\"ordered_at\"] < \"2025-08-01\")][[\"id\", \"ordered_at\"]]\nt = order_items.merge(o, left_on=\"order_id\", right_on=\"id\").merge(products[[\"id\", \"category\"]], left_on=\"product_id\", right_on=\"id\", suffixes=(\"\", \"_p\"))\nt = t[t[\"category\"] == \"Електроніка\"].copy()\nt[\"month\"] = t[\"ordered_at\"].dt.strftime(\"%Y-%m\")\nresult = t.groupby(\"month\")[\"order_id\"].nunique().rename(\"orders\").reset_index()",
+    "hints": [
+      "Відберіть виконані замовлення `android` квітня–липня і з’єднайте з позиціями та товарами.",
+      "Залиште категорію «Електроніка».",
+      "Кількість замовлень за місяцями — `nunique` за `order_id`."
+    ],
+    "explanation": "Кількість таких замовлень впала з 124 у травні до 67 у червні (−46%) і залишилася низькою в липні.",
+    "ordered": true
+  },
+  {
+    "id": "m5-sql-drop-category",
+    "type": "sql",
+    "level": 2,
+    "topic": "Метрики: діагностика",
+    "title": "Падіння за категоріями",
+    "statement": "Для виконаних замовлень травня та червня 2025 порахуйте виручку за категоріями товарів (`products.category`): `may`, `jun` (округліть до цілого) і зміну у відсотках `pct_change` (1 знак). Поверніть `category`, `may`, `jun`, `pct_change`; відсортуйте за `pct_change` за зростанням.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH t AS (\n  SELECT p.category,\n         date_trunc('month', o.ordered_at)::date AS month,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  JOIN products p ON p.id = i.product_id\n  WHERE o.status = 'completed' AND o.ordered_at >= '2025-05-01' AND o.ordered_at < '2025-07-01'\n  GROUP BY 1, 2\n)\nSELECT category,\n       round(sum(revenue) FILTER (WHERE month = '2025-05-01')) AS may,\n       round(sum(revenue) FILTER (WHERE month = '2025-06-01')) AS jun,\n       round(100.0 * (sum(revenue) FILTER (WHERE month = '2025-06-01') / sum(revenue) FILTER (WHERE month = '2025-05-01') - 1), 1) AS pct_change\nFROM t\nGROUP BY category\nORDER BY pct_change;",
+    "hints": [
+      "Спочатку виручка за категорією і місяцем.",
+      "Травень і червень у різних стовпцях: `sum(revenue) FILTER (WHERE month = …)`.",
+      "Зміна = червень / травень − 1, у відсотках; сортування за нею."
+    ],
+    "explanation": "Найбільше просіли «Дім і кухня» (−22%) та «Електроніка» (−21%), зросли «Спорт» і «Дітям».",
+    "ordered": true
+  }
+]

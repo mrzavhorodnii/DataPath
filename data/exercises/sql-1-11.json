@@ -1,0 +1,993 @@
+[
+  {
+    "id": "sql-iv-second-salary",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: вибірка й агрегація",
+    "title": "Друга за розміром зарплата",
+    "statement": "Класика співбесід. Знайдіть **другу за розміром** зарплату серед усіх співробітників (`employees`). Виведіть одне значення `second_salary`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT DISTINCT salary AS second_salary\nFROM employees\nORDER BY salary DESC\nOFFSET 1 LIMIT 1;",
+    "hints": [
+      "Потрібні унікальні значення зарплат: `SELECT DISTINCT salary`.",
+      "Відсортуйте за спаданням: `ORDER BY salary DESC`.",
+      "Пропустіть один рядок і візьміть один: `OFFSET 1 LIMIT 1`."
+    ],
+    "explanation": "Якщо в кількох співробітників максимальна зарплата, «друга» все одно строго менша: `DISTINCT` спершу згортає однакові значення. Так само розв’язується задача про третю, четверту і будь-яку n-ту зарплату — змінюється лише `OFFSET`.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT max(salary) AS second_salary\nFROM employees\nWHERE salary < (SELECT max(salary) FROM employees);"
+  },
+  {
+    "id": "sql-iv-third-salary",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: вибірка й агрегація",
+    "title": "Третя унікальна зарплата",
+    "statement": "Знайдіть **третю за розміром унікальну** зарплату (`employees`). Виведіть одне значення `third_salary`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT DISTINCT salary AS third_salary\nFROM employees\nORDER BY salary DESC\nOFFSET 2 LIMIT 1;",
+    "hints": [
+      "Потрібні унікальні значення: `SELECT DISTINCT salary`.",
+      "Відсортуйте за спаданням: `ORDER BY salary DESC`.",
+      "Пропустіть два рядки і візьміть один: `OFFSET 2 LIMIT 1`."
+    ],
+    "explanation": "`DISTINCT` + `OFFSET` — найкоротше розв’язання. Для n-ї зарплати змінюється лише значення `OFFSET`: n − 1.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT DISTINCT salary AS third_salary\nFROM (\n  SELECT salary, dense_rank() OVER (ORDER BY salary DESC) AS r\n  FROM employees\n) t\nWHERE r = 3;"
+  },
+  {
+    "id": "sql-iv-popular-cities",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: вибірка й агрегація",
+    "title": "Великі міста після очищення",
+    "statement": "Назви міст у `users` записані неохайно (пробіли, регістр). Нормалізуйте їх через `lower(trim(city))` і виведіть міста (без `NULL`), у яких **більше 100 користувачів**: `city_clean`, `users`. Відсортуйте за `users` за спаданням, потім за `city_clean`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT lower(trim(city)) AS city_clean,\n       count(*) AS users\nFROM users\nWHERE city IS NOT NULL\nGROUP BY lower(trim(city))\nHAVING count(*) > 100\nORDER BY users DESC, city_clean;",
+    "hints": [
+      "Нормалізація: `lower(trim(city))`, групувати треба за тим самим виразом.",
+      "Умова на агрегат записується в `HAVING`, а не в `WHERE`.",
+      "`HAVING count(*) > 100`, потім сортування."
+    ],
+    "explanation": "`HAVING` фільтрує групи після агрегації. Нормалізація перед групуванням склеює варіанти написання одного міста.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-dept-avg-salary",
+    "type": "sql",
+    "level": 1,
+    "topic": "Практикум: вибірка й агрегація",
+    "title": "Відділи з високою середньою зарплатою",
+    "statement": "Виведіть відділи, у яких **середня зарплата перевищує 200000**: `department`, `avg_salary` (округліть до цілих). Відсортуйте за `avg_salary` за спаданням.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT department,\n       round(avg(salary)) AS avg_salary\nFROM employees\nGROUP BY department\nHAVING avg(salary) > 200000\nORDER BY avg_salary DESC;",
+    "hints": [
+      "Групуйте співробітників за `department`.",
+      "Середнє — `avg(salary)`, умова на нього — в `HAVING`.",
+      "Для виведення округліть: `round(avg(salary))`."
+    ],
+    "explanation": "Умову на агрегат не можна записати в `WHERE`: вона виконується до групування.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-null-profile",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: вибірка й агрегація",
+    "title": "Профіль пропусків",
+    "statement": "Одним рядком виведіть: `total` — кількість користувачів, `no_city` — без міста, `no_gender` — без статі, `no_age` — без віку (`NULL`).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS total,\n       count(*) FILTER (WHERE city IS NULL) AS no_city,\n       count(*) FILTER (WHERE gender IS NULL) AS no_gender,\n       count(*) FILTER (WHERE age IS NULL) AS no_age\nFROM users;",
+    "hints": [
+      "Перевірка пропуску — `IS NULL`, а не `= NULL`.",
+      "Умовний підрахунок — `count(*) FILTER (WHERE …)`.",
+      "Чотири агрегати в одному `SELECT` без `GROUP BY`."
+    ],
+    "explanation": "`count(city)` пропускає NULL, тому різницю `count(*) - count(city)` теж можна використати. `FILTER` зрозуміліший.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-signups-quarter",
+    "type": "sql",
+    "level": 1,
+    "topic": "Практикум: вибірка й агрегація",
+    "title": "Реєстрації за кварталами",
+    "statement": "Виведіть кількість реєстрацій за кварталами 2025 року: `quarter` (перше число кварталу, `date_trunc('quarter', …)::date`) і `users`. Відсортуйте за `quarter`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT date_trunc('quarter', registered_at)::date AS quarter,\n       count(*) AS users\nFROM users\nWHERE registered_at >= '2025-01-01' AND registered_at < '2026-01-01'\nGROUP BY 1\nORDER BY 1;",
+    "hints": [
+      "Квартал дає `date_trunc('quarter', registered_at)`.",
+      "Рік обмежте діапазоном `>= '2025-01-01' AND < '2026-01-01'`.",
+      "Групуйте за обчисленим кварталом."
+    ],
+    "explanation": "Діапазон за «чистим» стовпцем — SARGable-умова; `date_trunc` використовується лише в `SELECT` і `GROUP BY`.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-cancel-rate",
+    "type": "sql",
+    "level": 1,
+    "topic": "Практикум: вибірка й агрегація",
+    "title": "Частка скасованих замовлень",
+    "statement": "Порахуйте частку замовлень зі статусом `cancelled` серед **усіх** замовлень у відсотках з одним знаком: `cancel_pct`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT round(100.0 * count(*) FILTER (WHERE status = 'cancelled') / count(*), 1) AS cancel_pct\nFROM orders;",
+    "hints": [
+      "Чисельник — скасовані замовлення: `count(*) FILTER (WHERE status = 'cancelled')`.",
+      "Знаменник — усі замовлення: `count(*)`.",
+      "Помножте на `100.0`, щоб ділення було дробовим, і округліть."
+    ],
+    "explanation": "Цілочисельне ділення `count / count` дало б 0: множення на `100.0` приводить результат до `numeric`.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-weekday-orders",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: вибірка й агрегація",
+    "title": "Замовлення за днями тижня",
+    "statement": "Для завершених замовлень виведіть за днями тижня: `isodow` (`extract(isodow FROM ordered_at)::int`, 1 — понеділок) і `orders`. Відсортуйте за `isodow`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT extract(isodow FROM ordered_at)::int AS isodow,\n       count(*) AS orders\nFROM orders\nWHERE status = 'completed'\nGROUP BY 1\nORDER BY 1;",
+    "hints": [
+      "День тижня: `extract(isodow FROM ordered_at)`; приведіть до `int`.",
+      "Фільтр за статусом — у `WHERE`.",
+      "Групування і сортування за першим стовпцем."
+    ],
+    "explanation": "`isodow` нумерує дні з понеділка (1) до неділі (7); `dow` вважає неділю нулем.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-promo-usage",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: вибірка й агрегація",
+    "title": "Використання промокодів",
+    "statement": "Для завершених замовлень із промокодом виведіть `promo_code` і `orders`. Відсортуйте за `orders` за спаданням, потім за `promo_code`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT promo_code, count(*) AS orders\nFROM orders\nWHERE status = 'completed' AND promo_code IS NOT NULL\nGROUP BY promo_code\nORDER BY orders DESC, promo_code;",
+    "hints": [
+      "Відсійте замовлення без промокоду: `promo_code IS NOT NULL`.",
+      "Фільтр за статусом — `status = 'completed'`.",
+      "Групування за `promo_code` і сортування."
+    ],
+    "explanation": "`NULL` у `promo_code` означає «без промокоду»; без явного фільтра він утворив би окрему групу.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-channel-cpc",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: вибірка й агрегація",
+    "title": "Ціна кліку за каналами",
+    "statement": "За таблицею `marketing_spend` виведіть за каналами: `channel`, `spend` (сума витрат, округліть до цілих), `clicks` (сума кліків), `cpc` (`spend / clicks`, 2 знаки). Відсортуйте за `cpc`, потім за `channel`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT channel,\n       round(sum(spend)) AS spend,\n       sum(clicks) AS clicks,\n       round(sum(spend) / sum(clicks), 2) AS cpc\nFROM marketing_spend\nGROUP BY channel\nORDER BY cpc, channel;",
+    "hints": [
+      "Підсумуйте `spend` і `clicks` за каналом.",
+      "CPC рахується від **сум**, а не як середнє щоденних CPC.",
+      "`round(sum(spend) / sum(clicks), 2)`."
+    ],
+    "explanation": "Відношення сум ≠ середнє відношень: зважена метрика рахується від сумарних чисельника і знаменника.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-age-groups",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: вибірка й агрегація",
+    "title": "Вікові групи",
+    "statement": "Розбийте користувачів на вікові групи: `'немає даних'` — вік `NULL` або поза 14–100 (у даних є 0, 150, 999), `'до 25'` — 14–24, `'25-34'`, `'35-44'`, `'45+'` — 45–100. Виведіть `age_group` і `users`. Відсортуйте за `users` за спаданням, потім за `age_group`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT CASE WHEN age IS NULL OR age NOT BETWEEN 14 AND 100 THEN 'немає даних'\n            WHEN age < 25 THEN 'до 25'\n            WHEN age < 35 THEN '25-34'\n            WHEN age < 45 THEN '35-44'\n            ELSE '45+' END AS age_group,\n       count(*) AS users\nFROM users\nGROUP BY 1\nORDER BY users DESC, age_group;",
+    "hints": [
+      "Спершу відсійте сміття: `age IS NULL OR age NOT BETWEEN 14 AND 100`.",
+      "`CASE` перевіряє умови зверху вниз, спрацьовує перша підхожа.",
+      "Групуйте за номером стовпця з `CASE`."
+    ],
+    "explanation": "Порядок гілок у `CASE` важливий: спершу відсікаємо некоректні значення, інакше 999 потрапив би в «45+».",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-city-cleanup",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: вибірка й агрегація",
+    "title": "Скільки міст насправді",
+    "statement": "Виведіть одним рядком: `raw_cities` — кількість різних значень `city` як є і `clean_cities` — кількість різних після `lower(trim(city))` (NULL не рахуємо).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(DISTINCT city) AS raw_cities,\n       count(DISTINCT lower(trim(city))) AS clean_cities\nFROM users;",
+    "hints": [
+      "`count(DISTINCT стовпець)` пропускає NULL.",
+      "Другий підрахунок — за виразом `lower(trim(city))`.",
+      "Обидва агрегати — в одному `SELECT`."
+    ],
+    "explanation": "Різниця між «сирими» і очищеними значеннями показує масштаб проблеми якості даних.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-peak-hours",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: вибірка й агрегація",
+    "title": "Години пік",
+    "statement": "Для завершених замовлень знайдіть три години доби з найбільшою кількістю замовлень: `hour` (`extract(hour FROM ordered_at)::int`), `orders`. За рівності — менша година.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT extract(hour FROM ordered_at)::int AS hour,\n       count(*) AS orders\nFROM orders\nWHERE status = 'completed'\nGROUP BY 1\nORDER BY orders DESC, hour\nLIMIT 3;",
+    "hints": [
+      "Година доби: `extract(hour FROM ordered_at)`.",
+      "Групування за годиною, `count(*)`.",
+      "`ORDER BY orders DESC, hour LIMIT 3`."
+    ],
+    "explanation": "`extract` повертає число; приведення до `int` робить вивід чистим.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-unsold-products",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: JOIN і підзапити",
+    "title": "Товари без повернень",
+    "statement": "Скільки товарів **жодного разу не повертали**, тобто в них немає жодної позиції в замовленнях зі статусом `returned`? Виведіть одне число `never_returned`. Використовуйте `NOT EXISTS`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS never_returned\nFROM products p\nWHERE NOT EXISTS (\n  SELECT 1\n  FROM order_items i\n  JOIN orders o ON o.id = i.order_id\n  WHERE i.product_id = p.id AND o.status = 'returned'\n);",
+    "hints": [
+      "Зовнішній запит за `products p`, умова `NOT EXISTS (…)`.",
+      "У підзапиті з’єднайте `order_items` з `orders` і зв’яжіть з `p.id`.",
+      "Фільтр `o.status = 'returned'` — усередині підзапиту, а не у зовнішньому запиті."
+    ],
+    "explanation": "Статус перевіряється всередині підзапиту: нас цікавить, чи є в товару хоча б одна позиція в поверненому замовленні. Якщо винести умову назовні або з’єднати таблиці звичайним `JOIN`, товари без повернень загубляться, бо в них немає потрібних рядків.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT count(*) AS never_returned\nFROM products p\nLEFT JOIN (\n  SELECT DISTINCT i.product_id\n  FROM order_items i\n  JOIN orders o ON o.id = i.order_id\n  WHERE o.status = 'returned'\n) r ON r.product_id = p.id\nWHERE r.product_id IS NULL;"
+  },
+  {
+    "id": "sql-iv-no-first-month-order",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: JOIN і підзапити",
+    "title": "Без замовлення в перший місяць",
+    "statement": "Скільки користувачів, зареєстрованих у 2025 році, **не** зробили жодного замовлення (будь-якого статусу) у перші 30 днів після реєстрації? Виведіть `users_without_first_month_order`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS users_without_first_month_order\nFROM users u\nLEFT JOIN orders o\n  ON o.user_id = u.id\n AND o.ordered_at < u.registered_at + interval '30 days'\nWHERE u.registered_at >= '2025-01-01' AND u.registered_at < '2026-01-01'\n  AND o.id IS NULL;",
+    "hints": [
+      "Це анти-з’єднання: користувачі, у яких немає відповідного замовлення.",
+      "Умова «у перші 30 днів» стосується замовлення, яке шукаємо, — її місце в `ON`, а не в `WHERE`.",
+      "`LEFT JOIN orders o ON o.user_id = u.id AND o.ordered_at < u.registered_at + interval '30 days'`, потім `WHERE o.id IS NULL` і фільтр за датою реєстрації."
+    ],
+    "explanation": "Якщо умову на дату замовлення поставити в `WHERE`, рядки без пари (де `o.ordered_at` — NULL) відсіються, і відповідь стане 0. В `ON` умова обмежує, які замовлення вважаються «парою», а користувачі без такої пари лишаються з NULL — саме їх і рахуємо.",
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT count(*) AS users_without_first_month_order\nFROM users u\nWHERE u.registered_at >= '2025-01-01' AND u.registered_at < '2026-01-01'\n  AND NOT EXISTS (\n    SELECT 1 FROM orders o\n    WHERE o.user_id = u.id\n      AND o.ordered_at < u.registered_at + interval '30 days'\n  );"
+  },
+  {
+    "id": "sql-iv-above-manager",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: JOIN і підзапити",
+    "title": "Зарплата майже як у керівника",
+    "statement": "Знайдіть співробітників, чия зарплата становить **не менше 90%** від зарплати їхнього безпосереднього керівника: `full_name`, `salary`, `manager_salary`. Відсортуйте за `full_name`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT e.full_name, e.salary, m.salary AS manager_salary\nFROM employees e\nJOIN employees m ON m.id = e.manager_id\nWHERE e.salary >= 0.9 * m.salary\nORDER BY e.full_name;",
+    "hints": [
+      "Потрібно з’єднати таблицю `employees` сама з собою: співробітник `e` і керівник `m`.",
+      "Умова з’єднання: `m.id = e.manager_id`.",
+      "Фільтр: `e.salary >= 0.9 * m.salary`."
+    ],
+    "explanation": "Самоз’єднання — стандартний спосіб працювати з ієрархією «співробітник — керівник». У генерального директора керівника немає, тому при `INNER JOIN` він не потрапить у результат. Умова в `WHERE` може порівнювати стовпці двох екземплярів таблиці.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-top-dept-payroll",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: JOIN і підзапити",
+    "title": "Відділ із найбільшим фондом зарплат",
+    "statement": "Знайдіть відділ з найбільшим сумарним фондом зарплат: `department`, `total_salary`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT department, sum(salary) AS total_salary\nFROM employees\nGROUP BY department\nORDER BY total_salary DESC, department\nLIMIT 1;",
+    "hints": [
+      "Згрупуйте співробітників за `department` і просумуйте `salary`.",
+      "Відсортуйте за сумою за спаданням.",
+      "Візьміть перший рядок: `LIMIT 1`."
+    ],
+    "explanation": "За можливої нічиєї додавайте тай-брейкер в `ORDER BY`. Якщо потрібні всі лідери-«нічиї», доведеться використати інші прийоми — ранжування в розділі про віконні функції.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-both-years",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: JOIN і підзапити",
+    "title": "Купували і в 2024, і в 2025",
+    "statement": "Скільки користувачів зробили завершені замовлення **і в 2024, і в 2025** році? Виведіть `loyal_users`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS loyal_users\nFROM (\n  SELECT user_id\n  FROM orders\n  WHERE status = 'completed'\n  GROUP BY user_id\n  HAVING count(DISTINCT extract(year FROM ordered_at)) = 2\n) t;",
+    "hints": [
+      "Потрібно рахувати унікальні роки покупок на користувача.",
+      "`count(DISTINCT extract(year FROM ordered_at))` в `HAVING`.",
+      "Умова `= 2` (у даних лише 2024 і 2025 роки)."
+    ],
+    "explanation": "Альтернатива — `INTERSECT` двох множин користувачів. Розв’язання через `HAVING` розширюється на будь-яку кількість умов.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-category-share",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: JOIN і підзапити",
+    "title": "Частки категорій у виручці",
+    "statement": "Порахуйте виручку завершених замовлень за категоріями товарів: `category`, `revenue` (округліть до цілих) і `share_pct` — частка категорії в загальній виручці у відсотках з одним знаком. Відсортуйте за `revenue` за спаданням.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH by_category AS (\n  SELECT p.category,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM order_items i\n  JOIN orders o   ON o.id = i.order_id\n  JOIN products p ON p.id = i.product_id\n  WHERE o.status = 'completed'\n  GROUP BY p.category\n)\nSELECT category,\n       round(revenue) AS revenue,\n       round(100.0 * revenue / (SELECT sum(revenue) FROM by_category), 1) AS share_pct\nFROM by_category\nORDER BY revenue DESC;",
+    "hints": [
+      "Спершу порахуйте виручку за категоріями в CTE: з’єднання `order_items`, `orders`, `products`, завершені замовлення, групування за `p.category`.",
+      "Загальний підсумок — скалярний підзапит за CTE: `(SELECT sum(revenue) FROM by_category)`.",
+      "Частка: `100.0 * revenue / загальний_підсумок`, округлена до одного знака."
+    ],
+    "explanation": "CTE дозволяє порахувати виручку категорій один раз і використати її двічі: у самому звіті та в знаменнику частки. Пізніше той самий результат можна буде отримати віконною функцією без другого звернення до CTE.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "WITH by_category AS (\n  SELECT p.category,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM order_items i\n  JOIN orders o   ON o.id = i.order_id\n  JOIN products p ON p.id = i.product_id\n  WHERE o.status = 'completed'\n  GROUP BY p.category\n)\nSELECT category,\n       round(revenue) AS revenue,\n       round(100.0 * revenue / sum(revenue) OVER (), 1) AS share_pct\nFROM by_category\nORDER BY revenue DESC;"
+  },
+  {
+    "id": "sql-iv-electronics-not-books",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: JOIN і підзапити",
+    "title": "Електроніка, але не книги",
+    "statement": "Скільки користувачів купували товари категорії «Електроніка» (завершені замовлення), але **ніколи не купували** «Книги»? Виведіть `users`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS users\nFROM (\n  SELECT o.user_id\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  JOIN products p    ON p.id = i.product_id\n  WHERE o.status = 'completed'\n  GROUP BY o.user_id\n  HAVING bool_or(p.category = 'Електроніка')\n     AND NOT bool_or(p.category = 'Книги')\n) t;",
+    "hints": [
+      "Згрупуйте за користувачем і перевірте наявність категорій усередині групи.",
+      "`bool_or(p.category = 'Електроніка')` — чи був товар категорії.",
+      "`NOT bool_or(p.category = 'Книги')` — не було жодного такого товару."
+    ],
+    "explanation": "Умовні агрегати `bool_or` / `FILTER` у `HAVING` розв’язують «є A, але немає B» без самоз’єднань.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT count(*) AS users\nFROM (\n  SELECT o.user_id\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  JOIN products p    ON p.id = i.product_id\n  WHERE o.status = 'completed' AND p.category = 'Електроніка'\n  EXCEPT\n  SELECT o.user_id\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  JOIN products p    ON p.id = i.product_id\n  WHERE o.status = 'completed' AND p.category = 'Книги'\n) t;"
+  },
+  {
+    "id": "sql-iv-above-category-avg-count",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: JOIN і підзапити",
+    "title": "Товари дорожчі за середню ціну категорії",
+    "statement": "Для кожної категорії порахуйте кількість товарів, ціна яких **вища за середню ціну цієї категорії**: `category`, `above_avg`. Відсортуйте за `category`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT p.category, count(*) AS above_avg\nFROM products p\nWHERE p.price > (\n  SELECT avg(p2.price)\n  FROM products p2\n  WHERE p2.category = p.category\n)\nGROUP BY p.category\nORDER BY p.category;",
+    "hints": [
+      "Середню ціну категорії дає кореляційний підзапит: усередині умова `p2.category = p.category`.",
+      "Підзапит стоїть у `WHERE`: `p.price > (SELECT avg(...) ...)`.",
+      "Далі `count(*)` із групуванням за категорією."
+    ],
+    "explanation": "Кореляційний підзапит логічно перераховується для кожного товару. Пізніше ми побачимо віконну функцію, яка розв’язує ту саму задачу без повторного читання таблиці.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-last-order-cancelled",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: JOIN і підзапити",
+    "title": "Останнє замовлення скасовано",
+    "statement": "Скільки користувачів мають **останнє за часом** замовлення зі статусом `cancelled`? (За однакового часу беріть замовлення з більшим `id`.) Виведіть `users`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS users\nFROM (\n  SELECT DISTINCT ON (user_id) user_id, status\n  FROM orders\n  ORDER BY user_id, ordered_at DESC, id DESC\n) t\nWHERE status = 'cancelled';",
+    "hints": [
+      "Потрібне останнє замовлення кожного користувача: `DISTINCT ON (user_id)`.",
+      "Сортування всередині: `ORDER BY user_id, ordered_at DESC, id DESC`.",
+      "Потім відфільтруйте за статусом зовні."
+    ],
+    "explanation": "`DISTINCT ON` — короткий запис «перший рядок кожної групи» в PostgreSQL. В інших СУБД цю задачу розв’язують віконними функціями, які ми розберемо пізніше.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT count(*) AS users\nFROM (\n  SELECT status,\n         row_number() OVER (PARTITION BY user_id ORDER BY ordered_at DESC, id DESC) AS rn\n  FROM orders\n) t\nWHERE rn = 1 AND status = 'cancelled';"
+  },
+  {
+    "id": "sql-iv-orders-above-avg",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: JOIN і підзапити",
+    "title": "Замовлення дорожчі за середнє",
+    "statement": "Скільки завершених замовлень мають суму **більшу за середню суму** завершеного замовлення? Виведіть `big_orders`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH order_totals AS (\n  SELECT o.id, sum(i.quantity * i.unit_price - i.discount) AS total\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id\n)\nSELECT count(*) AS big_orders\nFROM order_totals\nWHERE total > (SELECT avg(total) FROM order_totals);",
+    "hints": [
+      "Спершу CTE із сумою за кожним замовленням.",
+      "Середнє по замовленнях — скалярний підзапит `(SELECT avg(total) FROM order_totals)`.",
+      "Порівняйте і порахуйте `count(*)`."
+    ],
+    "explanation": "CTE використовується двічі: для списку і для середнього. Замовлень вище за середнє менше половини: розподіл скошений вправо.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT count(*) FILTER (WHERE total > avg_total) AS big_orders\nFROM (\n  SELECT total, avg(total) OVER () AS avg_total\n  FROM (\n    SELECT o.id, sum(i.quantity * i.unit_price - i.discount) AS total\n    FROM orders o\n    JOIN order_items i ON i.order_id = o.id\n    WHERE o.status = 'completed'\n    GROUP BY o.id\n  ) order_totals\n) t;"
+  },
+  {
+    "id": "sql-iv-product-pairs",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: JOIN і підзапити",
+    "title": "Пари товарів в одному замовленні",
+    "statement": "Знайдіть 5 найчастіших пар **різних** товарів, куплених в одному завершеному замовленні: `product_a`, `product_b` (id, причому `product_a < product_b`) і `together` — кількість замовлень з цією парою. Сортування: `together` за спаданням, потім `product_a`, `product_b`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT a.product_id AS product_a,\n       b.product_id AS product_b,\n       count(*) AS together\nFROM order_items a\nJOIN order_items b ON b.order_id = a.order_id AND a.product_id < b.product_id\nJOIN orders o ON o.id = a.order_id\nWHERE o.status = 'completed'\nGROUP BY a.product_id, b.product_id\nORDER BY together DESC, product_a, product_b\nLIMIT 5;",
+    "hints": [
+      "З’єднайте `order_items` саму з собою за `order_id`.",
+      "Умова `a.product_id < b.product_id` прибирає пари з самим собою і дзеркальні дублі.",
+      "Додайте `orders` для фільтра за статусом і згрупуйте за парою."
+    ],
+    "explanation": "Строга нерівність в умові самоз’єднання — прийом для підрахунку невпорядкованих пар (аналіз кошика).",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-subs-and-orders",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: JOIN і підзапити",
+    "title": "Підписники з покупками",
+    "statement": "Скільки **різних** користувачів мають принаймні одну підписку і при цьому не менше 5 завершених замовлень? Виведіть `users`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS users\nFROM (\n  SELECT user_id\n  FROM orders\n  WHERE status = 'completed'\n  GROUP BY user_id\n  HAVING count(*) >= 5\n) o\nWHERE EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = o.user_id);",
+    "hints": [
+      "Спершу знайдіть користувачів із 5+ завершеними замовленнями (`HAVING count(*) >= 5`).",
+      "Наявність підписки перевірте через `EXISTS`.",
+      "`EXISTS` не розмножує рядки, на відміну від `JOIN` (у користувача може бути кілька підписок)."
+    ],
+    "explanation": "`EXISTS` зручний для перевірки існування: він не створює дублів, якщо пов’язаних рядків кілька.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-days-to-first-order",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: JOIN і підзапити",
+    "title": "Скільки днів до першої покупки",
+    "statement": "Для користувачів, які зробили принаймні одне завершене замовлення, знайдіть **середню кількість днів** між реєстрацією і першим завершеним замовленням: `avg_days` (округліть до 1 знака, рахуйте як `перше_замовлення::date - реєстрація::date`).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT round(avg(f.first_order::date - u.registered_at::date), 1) AS avg_days\nFROM users u\nJOIN (\n  SELECT user_id, min(ordered_at) AS first_order\n  FROM orders\n  WHERE status = 'completed'\n  GROUP BY user_id\n) f ON f.user_id = u.id;",
+    "hints": [
+      "Перше замовлення користувача — `min(ordered_at)` із групуванням за `user_id`.",
+      "З’єднайте з `users` і віднімайте дати: `first_order::date - registered_at::date`.",
+      "Усередніть і округліть."
+    ],
+    "explanation": "Різниця двох дат у PostgreSQL — ціле число днів. Попередня агрегація дає один рядок на користувача перед з’єднанням.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-all-categories",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: JOIN і підзапити",
+    "title": "Купували в усіх категоріях",
+    "statement": "Скільки користувачів купували (у завершених замовленнях) товари **всіх** категорій каталогу? Виведіть `users`. Кількість категорій не вписуйте вручну.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS users\nFROM (\n  SELECT o.user_id\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  JOIN products p    ON p.id = i.product_id\n  WHERE o.status = 'completed'\n  GROUP BY o.user_id\n  HAVING count(DISTINCT p.category) = (SELECT count(DISTINCT category) FROM products)\n) t;",
+    "hints": [
+      "Це «реляційний поділ»: кількість категорій користувача має дорівнювати кількості всіх категорій.",
+      "`count(DISTINCT p.category)` на користувача в `HAVING`.",
+      "Загальна кількість категорій — скалярний підзапит `(SELECT count(DISTINCT category) FROM products)`."
+    ],
+    "explanation": "Порівняння з підрахунком загальної кількості — стандартне розв’язання задач «купував усе» / «знає всі технології».",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-channel-roas",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: JOIN і підзапити",
+    "title": "Окупність каналів",
+    "statement": "Зіставте витрати і виручку за каналами. Для каналів із `marketing_spend` виведіть: `channel`, `spend` (сумарні витрати, округліть до цілих), `revenue` (сумарна виручка завершених замовлень користувачів, у яких `acquisition_channel` дорівнює цьому каналу, округліть до цілих) і `roas` (`revenue / spend`, 2 знаки). Відсортуйте за `roas` за спаданням, потім за `channel`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH spend AS (\n  SELECT channel, sum(spend) AS spend\n  FROM marketing_spend\n  GROUP BY channel\n),\nrevenue AS (\n  SELECT u.acquisition_channel AS channel,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  JOIN users u       ON u.id = o.user_id\n  WHERE o.status = 'completed'\n  GROUP BY u.acquisition_channel\n)\nSELECT s.channel,\n       round(s.spend) AS spend,\n       round(r.revenue) AS revenue,\n       round(r.revenue / s.spend, 2) AS roas\nFROM spend s\nJOIN revenue r USING (channel)\nORDER BY roas DESC, s.channel;",
+    "hints": [
+      "Порахуйте витрати за каналами і виручку за каналами залучення у двох окремих CTE.",
+      "Агрегуйте **до** з’єднання, інакше суми розмножаться.",
+      "З’єднайте CTE за назвою каналу і поділіть виручку на витрати."
+    ],
+    "explanation": "Дві незалежні агрегації з’єднуються за спільним ключем. Пряме з’єднання сирих таблиць розмножило б рядки і спотворило суми.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-hired-before-manager",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: JOIN і підзапити",
+    "title": "Прийшов раніше за керівника",
+    "statement": "Знайдіть співробітників, найнятих **раніше** за свого безпосереднього керівника. Виведіть `employee`, `manager`, `hired_at`, `manager_hired_at`; відсортуйте за `hired_at`, потім за `employee`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT e.full_name AS employee,\n       m.full_name AS manager,\n       e.hired_at,\n       m.hired_at AS manager_hired_at\nFROM employees e\nJOIN employees m ON m.id = e.manager_id\nWHERE e.hired_at < m.hired_at\nORDER BY e.hired_at, employee;",
+    "hints": [
+      "Керівник — це рядок тієї самої таблиці `employees`: потрібне самоз’єднання.",
+      "З’єднайте `employees e` з `employees m` за `m.id = e.manager_id`.",
+      "Порівняйте дати найму в `WHERE`: `e.hired_at < m.hired_at`."
+    ],
+    "explanation": "Самоз’єднання ставить поруч рядок співробітника і рядок його керівника, після чого їхні стовпці можна порівнювати як звичайні. Псевдоніми `e` і `m` обов’язкові: без них не зрозуміло, чия дата мається на увазі.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-multi-category-orders",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: JOIN і підзапити",
+    "title": "Замовлення з трьох категорій",
+    "statement": "Скільки завершених замовлень містять товари **не менш ніж із трьох різних категорій**? Виведіть `orders`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS orders\nFROM (\n  SELECT o.id\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  JOIN products p    ON p.id = i.product_id\n  WHERE o.status = 'completed'\n  GROUP BY o.id\n  HAVING count(DISTINCT p.category) >= 3\n) t;",
+    "hints": [
+      "Згрупуйте за замовленням: `GROUP BY o.id`.",
+      "Кількість різних категорій: `count(DISTINCT p.category)`.",
+      "Умова — в `HAVING`, підсумок — `count(*)` зовнішнього запиту."
+    ],
+    "explanation": "Дворівневий підрахунок: спершу відбираємо замовлення за умовою на групу, потім їх рахуємо.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-cum-signups",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: вікна, патерни й оптимізація",
+    "title": "Накопичувальні реєстрації",
+    "statement": "Виведіть кількість реєстрацій за місяцями 2025 року і накопичену кількість користувачів **від початку даних**: `month`, `new_users`, `total_users`. Відсортуйте за `month`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH m AS (\n  SELECT date_trunc('month', registered_at)::date AS month, count(*) AS new_users\n  FROM users\n  GROUP BY 1\n),\ncum AS (\n  SELECT month, new_users,\n         sum(new_users) OVER (ORDER BY month) AS total_users\n  FROM m\n)\nSELECT month, new_users, total_users\nFROM cum\nWHERE month >= '2025-01-01' AND month < '2026-01-01'\nORDER BY month;",
+    "hints": [
+      "Спершу кількість реєстрацій за місяцями (CTE).",
+      "Накопичення — `sum(new_users) OVER (ORDER BY month)` за всіма місяцями, у другому CTE.",
+      "Фільтр за 2025 роком — у зовнішньому запиті, поверх готового накопичення."
+    ],
+    "explanation": "`WHERE` в одному `SELECT` з вікном виконується раніше за вікно і обнулив би накопичення в січні 2025. Тому накопичення рахується в другому CTE за всіма місяцями, а 2025 рік відбирається зовні: у січні 2025 `total_users` уже включає всіх зареєстрованих у 2024.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "WITH m AS (\n  SELECT date_trunc('month', registered_at)::date AS month, count(*) AS new_users\n  FROM users\n  GROUP BY 1\n)\nSELECT m.month,\n       m.new_users,\n       (SELECT count(*) FROM users u WHERE u.registered_at < m.month + interval '1 month') AS total_users\nFROM m\nWHERE m.month >= '2025-01-01' AND m.month < '2026-01-01'\nORDER BY m.month;"
+  },
+  {
+    "id": "sql-iv-top3-per-category",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: вікна, патерни й оптимізація",
+    "title": "Топ-3 товари в кожній категорії",
+    "statement": "Для кожної категорії знайдіть три товари з найбільшою виручкою завершених замовлень: `category`, `name`, `revenue` (округліть до цілих), `rn` (місце в категорії). Тай-брейкер — менший `id`. Відсортуйте за `category`, `rn`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH rev AS (\n  SELECT p.id, p.category, p.name, sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM order_items i\n  JOIN orders o   ON o.id = i.order_id\n  JOIN products p ON p.id = i.product_id\n  WHERE o.status = 'completed'\n  GROUP BY p.id, p.category, p.name\n),\nranked AS (\n  SELECT *, row_number() OVER (PARTITION BY category ORDER BY revenue DESC, id) AS rn\n  FROM rev\n)\nSELECT category, name, round(revenue) AS revenue, rn\nFROM ranked\nWHERE rn <= 3\nORDER BY category, rn;",
+    "hints": [
+      "Спершу виручка за товарами (CTE).",
+      "Нумерація всередині категорії: `row_number() OVER (PARTITION BY category ORDER BY revenue DESC, id)`.",
+      "Відберіть `rn <= 3` зовні."
+    ],
+    "explanation": "«Топ-N у групі» — найчастіша віконна задача. Тай-брейкер потрібен для відтворюваності при рівній виручці.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-top-earner-dept",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: вікна, патерни й оптимізація",
+    "title": "Найвища зарплата у відділі",
+    "statement": "Для кожного відділу виведіть співробітника з найбільшою зарплатою: `department`, `full_name`, `salary`. Якщо зарплати рівні, беріть співробітника з меншим `id`. Відсортуйте за `department`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT department, full_name, salary\nFROM (\n  SELECT department, full_name, salary,\n         row_number() OVER (PARTITION BY department ORDER BY salary DESC, id) AS rn\n  FROM employees\n) t\nWHERE rn = 1\nORDER BY department;",
+    "hints": [
+      "Нумерація всередині відділу: `row_number() OVER (PARTITION BY department ORDER BY salary DESC, id)`.",
+      "Віконну функцію не можна фільтрувати в `WHERE` того самого `SELECT`.",
+      "Загорніть у підзапит і залиште `rn = 1`."
+    ],
+    "explanation": "Якщо потрібні всі співробітники з максимальною зарплатою за рівності, використовуйте `RANK() = 1`.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-above-dept-avg",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: вікна, патерни й оптимізація",
+    "title": "Зарплата вища за середню у відділі",
+    "statement": "Для кожного відділу порахуйте, скільки співробітників отримують **більше за середню зарплату свого відділу**: `department`, `above_avg`. Показуйте лише відділи, де такі є. Відсортуйте за `department`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT department, count(*) AS above_avg\nFROM (\n  SELECT department, salary,\n         avg(salary) OVER (PARTITION BY department) AS dept_avg\n  FROM employees\n) t\nWHERE salary > dept_avg\nGROUP BY department\nORDER BY department;",
+    "hints": [
+      "Середня по відділу поруч із кожним рядком: `avg(salary) OVER (PARTITION BY department)`.",
+      "Порівняння — зовні, у підзапиті.",
+      "Потім `GROUP BY department`; відділи без таких співробітників просто не потраплять."
+    ],
+    "explanation": "Віконна функція зберігає всі рядки: кожен співробітник видно разом із середньою зарплатою свого відділу. У відділі з однієї людини зарплата не може бути вищою за середню.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-mom-orders",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: вікна, патерни й оптимізація",
+    "title": "Зростання замовлень до попереднього місяця",
+    "statement": "За 2025 рік порахуйте кількість завершених замовлень за місяцями: `month`, `orders`, `prev_orders` (попередній місяць), `growth_pct` (зростання у відсотках, 1 знак). У січня `prev_orders` — грудень 2024. Відсортуйте за `month`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH monthly AS (\n  SELECT date_trunc('month', ordered_at)::date AS month, count(*) AS orders\n  FROM orders\n  WHERE status = 'completed'\n  GROUP BY 1\n)\nSELECT month, orders, prev_orders,\n       round(100.0 * (orders - prev_orders) / prev_orders, 1) AS growth_pct\nFROM (\n  SELECT month, orders, lag(orders) OVER (ORDER BY month) AS prev_orders\n  FROM monthly\n) t\nWHERE month >= '2025-01-01'\nORDER BY month;",
+    "hints": [
+      "Замовлення за місяцями — у CTE.",
+      "Попередній місяць: `lag(orders) OVER (ORDER BY month)`.",
+      "Фільтр за 2025 роком — зовні вікна."
+    ],
+    "explanation": "`LAG` дивиться на попередній рядок, а не на попередній місяць; у безперервному ряду це одне й те саме.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "WITH monthly AS (\n  SELECT date_trunc('month', ordered_at)::date AS month, count(*) AS orders\n  FROM orders\n  WHERE status = 'completed'\n  GROUP BY 1\n)\nSELECT m.month, m.orders, p.orders AS prev_orders,\n       round(100.0 * (m.orders - p.orders) / p.orders, 1) AS growth_pct\nFROM monthly m\nLEFT JOIN monthly p ON p.month = m.month - interval '1 month'\nWHERE m.month >= '2025-01-01'\nORDER BY m.month;"
+  },
+  {
+    "id": "sql-iv-median-gap",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: вікна, патерни й оптимізація",
+    "title": "Медіанна пауза між замовленнями",
+    "statement": "Знайдіть **медіану** кількості днів між послідовними завершеними замовленнями одного користувача: `median_days` (округліть до 1 знака). Пари рахуйте всередині користувача в порядку `ordered_at, id`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH gaps AS (\n  SELECT ordered_at::date - lag(ordered_at::date) OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS gap\n  FROM orders\n  WHERE status = 'completed'\n)\nSELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY gap)::numeric, 1) AS median_days\nFROM gaps\nWHERE gap IS NOT NULL;",
+    "hints": [
+      "Паузи: `дата - lag(дата) OVER (PARTITION BY user_id ORDER BY ordered_at, id)`.",
+      "Перше замовлення користувача дає NULL — відфільтруйте.",
+      "Медіана: `percentile_cont(0.5) WITHIN GROUP (ORDER BY gap)`."
+    ],
+    "explanation": "Медіана стійка до рідкісних довгих пауз, які тягнуть середнє вгору.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-three-month-streak",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: вікна, патерни й оптимізація",
+    "title": "Серія з трьох місяців поспіль",
+    "statement": "Скільки користувачів робили завершені замовлення **щонайменше три місяці поспіль** (у календарних місяцях)? Виведіть `users`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH user_months AS (\n  SELECT DISTINCT user_id, date_trunc('month', ordered_at)::date AS month\n  FROM orders\n  WHERE status = 'completed'\n),\nnumbered AS (\n  SELECT user_id,\n         (extract(year FROM month) * 12 + extract(month FROM month))::int\n           - row_number() OVER (PARTITION BY user_id ORDER BY month)::int AS island\n  FROM user_months\n)\nSELECT count(DISTINCT user_id) AS users\nFROM (\n  SELECT user_id, island\n  FROM numbered\n  GROUP BY user_id, island\n  HAVING count(*) >= 3\n) t;",
+    "hints": [
+      "Зведіть замовлення до унікальних пар «користувач — місяць».",
+      "Номер місяця мінус номер рядка в партиції користувача дає ідентифікатор «острова».",
+      "Згрупуйте за `(user_id, island)`, залиште `count(*) >= 3` і порахуйте унікальних користувачів."
+    ],
+    "explanation": "Класика «gaps and islands»: всередині серії послідовних значень різниця «значення − номер рядка» постійна.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-latest-subscription",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: вікна, патерни й оптимізація",
+    "title": "Тариф останньої підписки",
+    "statement": "У користувачів може бути кілька підписок. Для кожного користувача візьміть **останню** за `started_at` (за рівності — більша `id`) і порахуйте, скільки користувачів на кожному тарифі: `plan`, `users`. Відсортуйте за `users` за спаданням, потім за `plan`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT plan, count(*) AS users\nFROM (\n  SELECT DISTINCT ON (user_id) user_id, plan\n  FROM subscriptions\n  ORDER BY user_id, started_at DESC, id DESC\n) t\nGROUP BY plan\nORDER BY users DESC, plan;",
+    "hints": [
+      "Остання підписка на користувача: `DISTINCT ON (user_id)` із сортуванням `started_at DESC, id DESC`.",
+      "Або `row_number() OVER (PARTITION BY user_id ORDER BY started_at DESC, id DESC) = 1`.",
+      "Потім `GROUP BY plan`."
+    ],
+    "explanation": "Спочатку треба вибрати один рядок на користувача, і лише потім агрегувати: інакше тариф порахується за всіма підписками.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT plan, count(*) AS users\nFROM (\n  SELECT user_id, plan,\n         row_number() OVER (PARTITION BY user_id ORDER BY started_at DESC, id DESC) AS rn\n  FROM subscriptions\n) t\nWHERE rn = 1\nGROUP BY plan\nORDER BY users DESC, plan;"
+  },
+  {
+    "id": "sql-iv-category-pareto",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: вікна, патерни й оптимізація",
+    "title": "Парето за категоріями",
+    "statement": "Побудуйте накопичувальну частку виручки категорій (завершені замовлення): `category`, `revenue` (округліть до цілих), `cum_pct` — накопичена частка у відсотках з одним знаком за сортуванням за виручкою за спаданням. Відсортуйте за `revenue` за спаданням.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH rev AS (\n  SELECT p.category, sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM order_items i\n  JOIN orders o   ON o.id = i.order_id\n  JOIN products p ON p.id = i.product_id\n  WHERE o.status = 'completed'\n  GROUP BY p.category\n)\nSELECT category,\n       round(revenue) AS revenue,\n       round(100.0 * sum(revenue) OVER (ORDER BY revenue DESC, category) / sum(revenue) OVER (), 1) AS cum_pct\nFROM rev\nORDER BY revenue DESC, category;",
+    "hints": [
+      "Виручка за категоріями — у CTE.",
+      "Накопичена сума: `sum(revenue) OVER (ORDER BY revenue DESC, category)`.",
+      "Діліть на загальний підсумок `sum(revenue) OVER ()` і помножте на 100."
+    ],
+    "explanation": "Дві віконні суми в одному виразі: з сортуванням (накопичення) і без (підсумок).",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-ma7-revenue",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: вікна, патерни й оптимізація",
+    "title": "Ковзне середнє виручки за 7 днів",
+    "statement": "Порахуйте виручку завершених замовлень за днями і її ковзне середнє за 7 днів (включно з поточним). Виведіть дні **з 25 по 31 грудня 2025**: `day`, `revenue` (округліть до цілих), `ma7` (округліть до цілих). Відсортуйте за `day`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH daily AS (\n  SELECT o.ordered_at::date AS day, sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY 1\n),\nsmoothed AS (\n  SELECT day, revenue,\n         avg(revenue) OVER (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS ma7\n  FROM daily\n)\nSELECT day, round(revenue) AS revenue, round(ma7) AS ma7\nFROM smoothed\nWHERE day >= '2025-12-25' AND day < '2026-01-01'\nORDER BY day;",
+    "hints": [
+      "Виручка за днями — у CTE.",
+      "Рамка: `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW`, вікно — у другому CTE за всіма днями.",
+      "Фільтр за датами — у зовнішньому запиті, щоб у 25 грудня було 6 попередніх днів."
+    ],
+    "explanation": "Вікно рахується за всім рядом днів, а дати 25–31 грудня відбираються зовні: так у рамку 25 грудня потрапляють 19–24 грудня. Рамка за рядками дорівнює 7 дням, лише якщо в ряду немає пропущених дат.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "WITH daily AS (\n  SELECT o.ordered_at::date AS day, sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY 1\n),\nnumbered AS (\n  SELECT day, revenue, row_number() OVER (ORDER BY day) AS rn\n  FROM daily\n)\nSELECT a.day, round(a.revenue) AS revenue, round(avg(b.revenue)) AS ma7\nFROM numbered a\nJOIN numbered b ON b.rn BETWEEN a.rn - 6 AND a.rn\nWHERE a.day >= '2025-12-25' AND a.day < '2026-01-01'\nGROUP BY a.day, a.revenue\nORDER BY a.day;"
+  },
+  {
+    "id": "sql-iv-reactivation",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: вікна, патерни й оптимізація",
+    "title": "Повернення після довгої паузи",
+    "statement": "Скільки завершених замовлень було зроблено **після паузи понад 90 днів** від попереднього завершеного замовлення того самого користувача? Виведіть `reactivations`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS reactivations\nFROM (\n  SELECT ordered_at::date - lag(ordered_at::date) OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS gap\n  FROM orders\n  WHERE status = 'completed'\n) t\nWHERE gap > 90;",
+    "hints": [
+      "Пауза: `дата - lag(дата) OVER (PARTITION BY user_id ORDER BY ordered_at, id)`.",
+      "Умова на паузу — зовні (віконні функції не можна фільтрувати в `WHERE`).",
+      "`WHERE gap > 90` і `count(*)`."
+    ],
+    "explanation": "Для першого замовлення `LAG` дає NULL, і порівняння `NULL > 90` невідоме — рядок не зараховується.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-revenue-quartiles",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: вікна, патерни й оптимізація",
+    "title": "Межі квартилів клієнтів",
+    "statement": "Розбийте покупців (завершені замовлення) на 4 групи за виручкою: `ntile(4) OVER (ORDER BY revenue DESC, user_id)`. Для кожної групи виведіть `quartile`, `users`, `min_revenue` і `max_revenue` (округліть до цілих). Відсортуйте за `quartile`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH per_user AS (\n  SELECT o.user_id, sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.user_id\n),\nq AS (\n  SELECT revenue, ntile(4) OVER (ORDER BY revenue DESC, user_id) AS quartile\n  FROM per_user\n)\nSELECT quartile,\n       count(*) AS users,\n       round(min(revenue)) AS min_revenue,\n       round(max(revenue)) AS max_revenue\nFROM q\nGROUP BY quartile\nORDER BY quartile;",
+    "hints": [
+      "Виручка за користувачами — у CTE.",
+      "`ntile(4) OVER (ORDER BY revenue DESC, user_id)` дає номер квартиля.",
+      "Для кожної групи — `count`, `min`, `max` виручки."
+    ],
+    "explanation": "Межі квартилів показують пороги сегментів: скільки треба витратити, щоб потрапити у верхню чверть.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-growing-orders",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: вікна, патерни й оптимізація",
+    "title": "Замовлення дорожче за попереднє",
+    "statement": "Для кожного користувача порівняйте суму замовлення з сумою його **попереднього завершеного** замовлення. Скільки замовлень виявилися **дорожчими за попереднє**? Виведіть `bigger_orders`. Порядок замовлень — `ordered_at, id`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH totals AS (\n  SELECT o.id, o.user_id, o.ordered_at, sum(i.quantity * i.unit_price - i.discount) AS total\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id, o.user_id, o.ordered_at\n)\nSELECT count(*) AS bigger_orders\nFROM (\n  SELECT total, lag(total) OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS prev_total\n  FROM totals\n) t\nWHERE total > prev_total;",
+    "hints": [
+      "Спершу сума кожного замовлення (CTE з групуванням за замовленням).",
+      "Попередня сума: `lag(total) OVER (PARTITION BY user_id ORDER BY ordered_at, id)`.",
+      "Порівняння `total > prev_total` — зовні вікна."
+    ],
+    "explanation": "`LAG` на рівні замовлень, а не позицій, тому суми позицій спершу згортають у замовлення.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-not-in-trap",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: вікна, патерни й оптимізація",
+    "title": "Пастка NOT IN з NULL",
+    "statement": "У `events.product_id` трапляються `NULL` (наприклад, у подій `app_open`). Скільки товарів з `products` **жодного разу не траплялися** в подіях за перший тиждень грудня 2025 (з 1 по 7 грудня включно)? Розв’яжіть через `NOT EXISTS`. Для порівняння запустіть варіант з `NOT IN (SELECT product_id FROM events WHERE …)`: він поверне 0 через `NULL`. Виведіть `never_seen`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS never_seen\nFROM products p\nWHERE NOT EXISTS (\n  SELECT 1\n  FROM events e\n  WHERE e.product_id = p.id\n    AND e.event_ts >= '2025-12-01'\n    AND e.event_ts <  '2025-12-08'\n);",
+    "hints": [
+      "`NOT EXISTS` порівнює через `=` і не ламається через NULL.",
+      "Підзапит: `SELECT 1 FROM events e WHERE e.product_id = p.id AND …` з умовою на тиждень (напіввідкритий інтервал до 8 грудня).",
+      "Порахуйте товари, для яких підзапит порожній: `count(*)` у зовнішньому запиті."
+    ],
+    "explanation": "`x NOT IN (…, NULL)` ніколи не буває істинним: порівняння з NULL дає «невідомо», тому варіант з `NOT IN` повертає 0, хоча два товари за цей тиждень справді не траплялися. `NOT EXISTS` перевіряє наявність пов’язаного рядка і від цієї пастки вільний. Якщо все ж потрібен `NOT IN`, додайте в підзапит `AND product_id IS NOT NULL`.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT count(*) AS never_seen\nFROM products\nWHERE id NOT IN (\n  SELECT product_id\n  FROM events\n  WHERE product_id IS NOT NULL\n    AND event_ts >= '2025-12-01' AND event_ts < '2025-12-08'\n);"
+  },
+  {
+    "id": "sql-iv-window-latest-products",
+    "type": "sql",
+    "level": 3,
+    "topic": "Практикум: вікна, патерни й оптимізація",
+    "title": "Два нових товари в кожній категорії",
+    "statement": "Для кожної категорії виведіть два **найновіших** товари (за `created_at`, за рівності — більший `id`): `category`, `name`, `created_at`. Використовуйте `ROW_NUMBER`. Відсортуйте за `category`, потім за `created_at` за спаданням, `id` за спаданням.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH ranked AS (\n  SELECT category, name, created_at, id,\n         row_number() OVER (PARTITION BY category ORDER BY created_at DESC, id DESC) AS rn\n  FROM products\n)\nSELECT category, name, created_at\nFROM ranked WHERE rn <= 2\nORDER BY category, created_at DESC, id DESC;",
+    "hints": [
+      "Нумерація має починатися заново в кожній категорії.",
+      "Використовуйте `PARTITION BY category ORDER BY created_at DESC, id DESC`.",
+      "Помістіть нумерацію в CTE і залиште `rn <= 2`."
+    ],
+    "explanation": "За однакових дат порядок визначає id. Відбираємо перші два рядки кожної категорії після розрахунку вікна.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-top-products-qty",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: вибірка й агрегація",
+    "title": "Топ-5 товарів за кількістю",
+    "statement": "Знайдіть 5 товарів, проданих у найбільшій кількості за всіма позиціями замовлень: `product_id` і `qty` (сума `quantity`). За рівності — за `product_id`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT product_id,\n       sum(quantity) AS qty\nFROM order_items\nGROUP BY product_id\nORDER BY qty DESC, product_id\nLIMIT 5;",
+    "hints": [
+      "Усі потрібні дані містяться в `order_items`.",
+      "`sum(quantity)` із групуванням за `product_id`.",
+      "`ORDER BY qty DESC, product_id LIMIT 5`."
+    ],
+    "explanation": "Тай-брейкер `product_id` робить порядок відтворюваним за однакових кількостей. Назви товарів ми додамо пізніше, коли навчимося з’єднувати таблиці.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-avg-check-platform",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: вибірка й агрегація",
+    "title": "Позиції залежно від кількості",
+    "statement": "Для кожного значення `quantity` у позиціях замовлень виведіть `quantity`, `lines` (кількість позицій) і `avg_line` (середня сума позиції `quantity * unit_price - discount`, округліть до гривні). Відсортуйте за `quantity`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT quantity,\n       count(*)                                          AS lines,\n       round(avg(quantity * unit_price - discount))      AS avg_line\nFROM order_items\nGROUP BY quantity\nORDER BY quantity;",
+    "hints": [
+      "Групуйте `order_items` за `quantity`.",
+      "Кількість позицій — `count(*)`, середня сума — `avg(quantity * unit_price - discount)`.",
+      "Округліть середнє і відсортуйте за `quantity`."
+    ],
+    "explanation": "Чим більше штук у позиції, тим вища середня сума: групування за числовим стовпцем працює так само, як за категорією.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-iv-months-over-15m",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: вибірка й агрегація",
+    "title": "Місяці з великою кількістю замовлень",
+    "statement": "Виведіть місяці 2025 року, у яких оформлено **більше 1400 замовлень**: `month` (перше число місяця) і `orders`. Відсортуйте за `month`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT date_trunc('month', ordered_at)::date AS month,\n       count(*)                               AS orders\nFROM orders\nWHERE ordered_at >= '2025-01-01' AND ordered_at < '2026-01-01'\nGROUP BY 1\nHAVING count(*) > 1400\nORDER BY 1;",
+    "hints": [
+      "Динаміка за місяцями: `date_trunc('month', ordered_at)` і `count(*)`.",
+      "Поріг 1400 — умова на агрегат, отже `HAVING`.",
+      "У `HAVING` повторіть вираз `count(*)`: псевдонім там недоступний."
+    ],
+    "explanation": "Псевдонім `orders` у `HAVING` використовувати не можна: цей крок виконується до `SELECT`. Період 2025 року стоїть у `WHERE` — фільтр за рядками йде до групування.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-iv-buyers-share",
+    "type": "sql",
+    "level": 2,
+    "topic": "Практикум: вибірка й агрегація",
+    "title": "Конверсія груп експерименту",
+    "statement": "У таблиці `ab_test_results` для кожної пари `experiment` і `group_name` порахуйте `users` — кількість учасників і `conv_pct` — частку конверсій (`converted` = true) у відсотках з одним знаком. Відсортуйте за `experiment`, потім за `group_name`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT experiment,\n       group_name,\n       count(*) AS users,\n       round(100.0 * count(*) FILTER (WHERE converted) / count(*), 1) AS conv_pct\nFROM ab_test_results\nGROUP BY experiment, group_name\nORDER BY experiment, group_name;",
+    "hints": [
+      "Групування за двома стовпцями: `experiment` і `group_name`.",
+      "Конверсії — `count(*) FILTER (WHERE converted)`, учасники — `count(*)`.",
+      "Помножте на `100.0`, щоб не втратити дробову частину, і округліть до одного знака."
+    ],
+    "explanation": "Це перший крок аналізу A/B-тесту: скільки користувачів у кожній групі і яка конверсія. Значущість відмінностей рахують окремо — в уроці про A/B-тести.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  }
+]

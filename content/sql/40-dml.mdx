@@ -1,0 +1,292 @@
+---
+title: "Зміна даних: INSERT, UPDATE, DELETE, UPSERT"
+section: "1.9 Зміна даних і структура БД"
+order: 40
+minutes: 70
+level: 3
+summary: "Як додавати, оновлювати й видаляти рядки, отримувати результат через RETURNING, писати UPSERT (ON CONFLICT) і MERGE та не втратити дані через забутий WHERE."
+prerequisites:
+  - sql/practice-windows
+---
+
+## Навіщо це аналітику
+
+Досі ми лише читали дані. Але аналітик регулярно щось записує: створює таблиці з проміжними розрахунками, править довідники, завантажує ручні коригування, чистить дублікати, готує дані для експерименту. Команди `INSERT`, `UPDATE`, `DELETE` разом із `SELECT` утворюють **DML** (Data Manipulation Language). Помилка в них коштує дорожче, ніж у `SELECT`: дані змінюються, а не просто показуються.
+
+<Intuition>
+
+`SELECT` — це поглянути на склад. `INSERT` — прийняти нову поставку, `UPDATE` — переклеїти цінники, `DELETE` — списати товар. Дивитися можна скільки завгодно разів, а от списане без позначки не повернути. Тому правило аналітика: перед `UPDATE` і `DELETE` завжди виконайте `SELECT` з тим самим `WHERE` і подивіться, що саме буде зачеплено.
+
+</Intuition>
+
+Приклади цього уроку виконуються в пісочниці з **копією** невеликої бази ShopFlow: змінюйте що завгодно, кнопка «Скинути базу» поверне початковий стан.
+
+## INSERT: додати рядки
+
+Базовий вигляд: список стовпців і список значень. Стовпці, які не вказано, отримають значення за замовчуванням або `NULL`.
+
+<SqlSandbox
+  dataset="toy"
+  writable
+  code={`INSERT INTO products (id, name, category, subcategory, brand, price, cost, created_at, is_active)
+VALUES (7, 'Колонка Lumio Beat 3', 'Електроніка', 'Аудіо', 'Lumio', 3490, 1900, '2025-09-01', true)
+RETURNING id, name, price;`}
+/>
+
+`RETURNING` повертає значення вставленого рядка, зокрема обчислені базою (ідентифікатори, значення за замовчуванням). Тож окремий `SELECT` після вставки не потрібен.
+
+Можна вставити кілька рядків однією командою, перелічивши значення через кому:
+
+<SqlSandbox
+  dataset="toy"
+  writable
+  code={`INSERT INTO users (id, registered_at, country, acquisition_channel, device)
+VALUES (7, '2025-09-02 10:00', 'Україна',    'organic',  'ios'),
+       (8, '2025-09-03 11:30', 'Польща', 'referral', 'android')
+RETURNING id, country, city;`}
+/>
+
+Стовпець `city` ми не вказали, тому в нових користувачів він `NULL`. А якщо пропустити обов’язковий стовпець (`NOT NULL` без значення за замовчуванням), база відмовить, щоб захистити цілісність даних (докладніше в уроці про обмеження).
+
+## INSERT … SELECT: вставка із запиту
+
+Результат будь-якого запиту можна записати в таблицю. Так роблять архіви, вітрини, знімки даних:
+
+<SqlSandbox
+  dataset="toy"
+  writable
+  code={`-- Копії книжок як неактивні товари з новими ідентифікаторами
+INSERT INTO products (id, name, category, subcategory, brand, price, cost, created_at, is_active)
+SELECT id + 100,
+       name || ' (копія)',
+       category, subcategory, brand, price, cost, created_at,
+       false
+FROM products
+WHERE category = 'Книги'
+RETURNING id, name, is_active;`}
+/>
+
+`INSERT … SELECT` бере рядки із запиту і вставляє їх у таблицю — у нашому прикладі в ту саму таблицю, але зі зміненими значеннями. Порядок і типи стовпців запиту мають збігатися зі списком стовпців `INSERT`, тому стовпці перелічують явно. Так само завантажують дані з однієї таблиці в іншу: у вітрини, архіви, знімки.
+
+## UPDATE: змінити рядки
+
+`UPDATE` присвоює нові значення стовпцям у рядків, що підходять під `WHERE`. У правій частині можна використовувати вирази над поточними значеннями:
+
+<SqlSandbox
+  dataset="toy"
+  writable
+  code={`UPDATE products
+SET price = round(price * 1.10, 2)
+WHERE category = 'Електроніка'
+RETURNING id, name, price;`}
+/>
+
+<Mistake title="UPDATE і DELETE без WHERE">
+
+`UPDATE products SET price = 0` змінить **усі** рядки таблиці, а `DELETE FROM orders` видалить їх усі. Тому: спочатку `SELECT … WHERE …`, потім той самий `WHERE` в `UPDATE`/`DELETE`; у робочих базах виконуйте зміни всередині транзакції, де їх можна відкотити (про це урок про транзакції).
+
+</Mistake>
+
+Щоб узяти нові значення з іншої таблиці або списку, використовують `UPDATE … FROM`:
+
+<SqlSandbox
+  dataset="toy"
+  writable
+  code={`UPDATE users u
+SET city = v.city
+FROM (VALUES (6, 'Одеса'), (3, 'Краків')) AS v(id, city)
+WHERE u.id = v.id
+RETURNING u.id, u.city;`}
+/>
+
+Список `VALUES` відіграє роль тимчасової таблиці поправок; `WHERE` пов’язує її з рядками, які треба оновити.
+
+## DELETE: видалити рядки
+
+<SqlSandbox
+  dataset="toy"
+  writable
+  expectError
+  code={`DELETE FROM orders
+WHERE status = 'cancelled';`}
+/>
+
+Помилка очікувана: у скасованих замовлень є позиції в `order_items`, і зовнішній ключ забороняє залишити позиції без замовлення. Спочатку видаляють залежні рядки, потім основні. Це можна зробити однією командою через CTE з `RETURNING`:
+
+<SqlSandbox
+  dataset="toy"
+  writable
+  code={`WITH removed_items AS (
+  DELETE FROM order_items
+  WHERE order_id IN (SELECT id FROM orders WHERE status = 'cancelled')
+  RETURNING order_id
+)
+DELETE FROM orders
+WHERE id IN (SELECT order_id FROM removed_items)
+RETURNING id, status;`}
+/>
+
+Перший `DELETE` усередині `WITH` повертає ідентифікатори видалених позицій, другий використовує їх. Обидві операції виконуються як одна команда: або обидві, або жодна.
+
+## UPSERT: вставити або оновити
+
+Часто потрібно «записати рядок, а якщо він уже є, оновити». Для цього служить `INSERT … ON CONFLICT`:
+
+<SqlSandbox
+  dataset="toy"
+  writable
+  code={`INSERT INTO products (id, name, category, subcategory, brand, price, cost, created_at, is_active)
+VALUES (1, 'Смартфон Nordex Pro 12', 'Електроніка', 'Смартфони', 'Nordex', 42990, 36000, '2025-01-01', true)
+ON CONFLICT (id) DO UPDATE
+   SET price = EXCLUDED.price,
+       cost  = EXCLUDED.cost
+RETURNING id, price, cost;`}
+/>
+
+`ON CONFLICT (id)` вказує, за яким обмеженням ловити конфлікт (первинний ключ або унікальний індекс). `EXCLUDED` — псевдотаблиця зі значеннями, які ми намагалися вставити. Варіант `DO NOTHING` просто пропускає конфліктні рядки:
+
+<SqlSandbox
+  dataset="toy"
+  writable
+  code={`INSERT INTO users (id, registered_at, country, acquisition_channel, device)
+VALUES (1, now(), 'Україна', 'organic', 'ios'),
+       (9, now(), 'Україна', 'organic', 'ios')
+ON CONFLICT (id) DO NOTHING
+RETURNING id;`}
+/>
+
+Повернувся лише новий рядок з `id = 9`: користувач 1 уже існує, і вставку пропущено без помилки.
+
+## MERGE: «усі випадки» в одній команді
+
+Починаючи з PostgreSQL 15, є стандартний `MERGE`: джерело порівнюється з ціллю, і для співпалих і неспівпалих рядків задаються різні дії:
+
+<SqlSandbox
+  dataset="toy"
+  writable
+  code={`MERGE INTO products p
+USING (VALUES (1, 41000.00), (99, 100.00)) AS s(id, price)
+  ON p.id = s.id
+WHEN MATCHED THEN
+  UPDATE SET price = s.price
+WHEN NOT MATCHED THEN
+  DO NOTHING;
+
+SELECT id, price FROM products WHERE id IN (1, 99) ORDER BY id;`}
+/>
+
+Товар 1 отримав нову ціну, а рядок 99 не знайшов пари і був проігнорований. `MERGE` зручний, коли потрібно і оновлювати, і вставляти, і видаляти за результатом одного порівняння.
+
+## TRUNCATE: швидко очистити таблицю
+
+`TRUNCATE table` видаляє всі рядки одразу і значно швидше за `DELETE FROM table`, але не може бути обмежений умовою:
+
+<SqlSandbox
+  dataset="toy"
+  writable
+  code={`TRUNCATE marketing_spend;
+SELECT count(*) AS rows_left FROM marketing_spend;`}
+/>
+
+<Tip title="безпечний сценарій зміни">
+
+1. `SELECT … WHERE …` — переконайтеся, що зачеплено потрібні рядки і їх кількість.
+2. `BEGIN;` — почніть транзакцію.
+3. `UPDATE … WHERE … RETURNING …` — виконайте зміну і подивіться результат.
+4. `COMMIT;` або `ROLLBACK;` — зафіксуйте або відкотіть.
+
+</Tip>
+
+<RealWork>
+
+Аналітики рідко пишуть у «бойові» таблиці, але постійно працюють зі своїми: пісочницями, вітринами, таблицями ручних поправок. Типова робота — завантажити довідник (`INSERT`), перерахувати вітрину (`TRUNCATE` + `INSERT … SELECT` або `UPSERT`), почистити дублікати (`DELETE` з `USING` або з `row_number`). Правило «спочатку SELECT» заощаджує робочий день, витрачений на відновлення з бекапу.
+
+</RealWork>
+
+<Interview>
+
+«Як вставити рядок, якщо його немає, і оновити, якщо є?» — `INSERT … ON CONFLICT (ключ) DO UPDATE SET … = EXCLUDED.…` (у PostgreSQL) або `MERGE` (стандарт, PostgreSQL 15+). Додайте: конфлікт визначається за обмеженням унікальності, тож без первинного ключа або `UNIQUE` UPSERT неможливий.
+
+</Interview>
+
+## Практика
+
+<SqlExercise id="sql-dml-insert-returning" />
+
+<SqlExercise id="sql-dml-update-price" />
+
+<SqlExercise id="sql-dml-delete-cancelled" />
+
+<SqlExercise id="sql-dml-upsert-products" />
+
+<SqlExercise id="sql-dml-update-from" />
+
+## Перевірте себе
+
+<Quiz
+  id="dml"
+  questions={[
+    {
+      question: "Що станеться під час виконання `UPDATE products SET price = 0;` без `WHERE`?",
+      options: [
+        "Нічого, команда вимагає `WHERE`",
+        "Нульовою стане ціна першого рядка",
+        "Буде помилка синтаксису",
+        "Ціна стане нульовою у всіх товарів таблиці",
+      ],
+      answer: 3,
+      explanation: "Без `WHERE` команда зачіпає всі рядки. Тому спочатку перевіряйте умову `SELECT`-ом і працюйте в транзакції.",
+    },
+    {
+      question: "Для чого потрібен `RETURNING` в `INSERT`, `UPDATE` і `DELETE`?",
+      options: [
+        "Щоб відкотити зміну",
+        "Щоб повернути значення зачеплених рядків без окремого `SELECT`",
+        "Щоб прискорити запит",
+        "Щоб створити індекс",
+      ],
+      answer: 1,
+      explanation: "`RETURNING` повертає стовпці вставлених, змінених або видалених рядків прямо з команди.",
+    },
+    {
+      question: "Що означає `EXCLUDED` в `ON CONFLICT … DO UPDATE`?",
+      options: [
+        "Рядки, які буде видалено",
+        "Виключені стовпці",
+        "Значення, які намагалися вставити",
+        "Старі значення рядка",
+      ],
+      answer: 2,
+      explanation: "`EXCLUDED` — це рядок, який не зміг вставитися через конфлікт; його значення використовують для оновлення.",
+    },
+    {
+      question: "Чому `DELETE FROM orders WHERE status = 'cancelled'` може завершитися помилкою?",
+      options: [
+        "На ці замовлення посилаються позиції `order_items` через зовнішній ключ",
+        "У таблиці немає первинного ключа",
+        "Не можна видаляти за текстом",
+        "`DELETE` не підтримує `WHERE`",
+      ],
+      answer: 0,
+      explanation: "Зовнішній ключ забороняє залишити дочірні рядки без батька. Спочатку видаляють дочірні, потім батьківські (або використовують каскад).",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="dml-cards"
+  cards={[
+    { front: "INSERT … RETURNING", back: "Вставляє рядки і повертає їхні значення, зокрема обчислені базою." },
+    { front: "UPSERT у PostgreSQL", back: "`INSERT … ON CONFLICT (ключ) DO UPDATE SET … = EXCLUDED.…` або `DO NOTHING`." },
+    { front: "Безпечна зміна", back: "Спочатку `SELECT` з тим самим `WHERE`, далі зміна в транзакції, `COMMIT` після перевірки." },
+    { front: "TRUNCATE і DELETE", back: "`TRUNCATE` швидко очищає всю таблицю без умови; `DELETE` видаляє рядки за `WHERE`." },
+  ]}
+/>
+
+## Підсумки
+
+- `INSERT` додає рядки (зокрема з `SELECT`), `UPDATE` змінює їх за `WHERE`, `DELETE` видаляє; `RETURNING` повертає зачеплені рядки.
+- `UPDATE … FROM` і `DELETE … USING` беруть дані з інших таблиць і списків `VALUES`.
+- UPSERT: `INSERT … ON CONFLICT DO UPDATE/NOTHING`; у PostgreSQL 15+ є `MERGE`.
+- Зовнішні ключі захищають від «осиротілих» рядків: спочатку видаляйте дочірні дані.
+- Завжди спершу `SELECT` з тим самим `WHERE`; робочі зміни виконуйте в транзакції.

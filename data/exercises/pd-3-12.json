@@ -1,0 +1,81 @@
+[
+  {
+    "id": "pd-case-abc-groups",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: кейс «RFM і ABC»",
+    "title": "ABC-аналіз товарів",
+    "statement": "Проведіть ABC-аналіз товарів за виручкою завершених замовлень (`quantity × unit_price − discount`): відсортуйте товари за спаданням виручки, порахуйте накопичену частку; група A — накопичена частка ≤ 0,8, B — ≤ 0,95, C — решта. Збережіть у `result` словник `{група: кількість товарів}`.",
+    "datasets": [
+      "orders",
+      "order_items"
+    ],
+    "starter": "import numpy as np\nimport pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nimport pandas as pd\ndone = orders[orders[\"status\"] == \"completed\"][[\"id\", \"user_id\", \"ordered_at\"]]\nitems = (order_items.merge(done, left_on=\"order_id\", right_on=\"id\")\n         .assign(revenue=lambda d: d[\"quantity\"] * d[\"unit_price\"] - d[\"discount\"]))\nrev = items.groupby(\"product_id\")[\"revenue\"].sum().sort_values(ascending=False)\ncum = rev.cumsum() / rev.sum()\nabc = pd.Series(np.select([cum <= 0.80, cum <= 0.95], [\"A\", \"B\"], default=\"C\"), index=rev.index)\nresult = abc.value_counts().sort_index().to_dict()",
+    "hints": [
+      "Виручка за товарами — `groupby(\"product_id\")[\"revenue\"].sum()`, потім сортування за спаданням.",
+      "Накопичена частка — `cumsum() / sum()`.",
+      "Групи — `np.select([cum <= 0.8, cum <= 0.95], [\"A\", \"B\"], default=\"C\")`."
+    ],
+    "explanation": "Результат: 54 товари групи A, 95 — B, 151 — C. Той самий розрахунок у SQL дає ті самі числа."
+  },
+  {
+    "id": "pd-case-rfm-segments",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: кейс «RFM і ABC»",
+    "title": "RFM-сегменти",
+    "statement": "Сегментуйте покупців (завершені замовлення). Давність — днів від останнього замовлення до `2026-01-01` (`recency`), частота — кількість замовлень (`frequency`). Бали `r` і `f` — `ntile(…, 3)` за рангами: для `r` сортування `recency` за спаданням, потім `user_id` (3 — найсвіжіші); для `f` — `frequency` за зростанням, потім `user_id`. Сегменти: `r = 3` і `f = 3` — «Лояльні»; `r = 3` і `f = 1` — «Нові»; `r = 1` і `f >= 2` — «Під загрозою»; `r = 1` — «Пішли»; решта — «Середина». Збережіть у `result` словник `{сегмент: кількість клієнтів}`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "import numpy as np\nimport pandas as pd\n\ndef ntile(n_rows, n_bins):\n    sizes = [n_rows // n_bins + (1 if i < n_rows % n_bins else 0) for i in range(n_bins)]\n    return np.repeat(np.arange(1, n_bins + 1), sizes)\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nimport pandas as pd\n\ndef ntile(n_rows, n_bins):\n    sizes = [n_rows // n_bins + (1 if i < n_rows % n_bins else 0) for i in range(n_bins)]\n    return np.repeat(np.arange(1, n_bins + 1), sizes)\ndone = orders[orders[\"status\"] == \"completed\"]\ncust = done.groupby(\"user_id\").agg(last=(\"ordered_at\", \"max\"), frequency=(\"id\", \"nunique\")).reset_index()\ncust[\"recency\"] = (pd.Timestamp(\"2026-01-01\") - cust[\"last\"].dt.normalize()).dt.days\nc = cust.sort_values([\"recency\", \"user_id\"], ascending=[False, True]).reset_index(drop=True)\nc[\"r\"] = ntile(len(c), 3)\nc = c.sort_values([\"frequency\", \"user_id\"]).reset_index(drop=True)\nc[\"f\"] = ntile(len(c), 3)\nseg = np.select([(c[\"r\"] == 3) & (c[\"f\"] == 3), (c[\"r\"] == 3) & (c[\"f\"] == 1), (c[\"r\"] == 1) & (c[\"f\"] >= 2), c[\"r\"] == 1], [\"Лояльні\", \"Нові\", \"Під загрозою\", \"Пішли\"], default=\"Середина\")\nresult = pd.Series(seg).value_counts().to_dict()",
+    "hints": [
+      "Ознаки клієнта: `groupby(\"user_id\").agg(last=..., frequency=...)`; давність — різниця дат у днях.",
+      "Для кожного балу спочатку відсортуйте клієнтів з тай-брейкером `user_id`, потім присвойте `ntile(len(c), 3)`.",
+      "Сегменти — `np.select` з умовами від суворих до м’яких."
+    ],
+    "explanation": "Функція `ntile` повторює SQL-`NTILE`: рівні за розміром кошики за позиціями. Результат збігається з SQL-розрахунком: 472 «Лояльні», 365 «Нові», 749 «Під загрозою», 530 «Пішли»."
+  },
+  {
+    "id": "pd-case-top-decile",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: кейс «RFM і ABC»",
+    "title": "Частка топ-10% клієнтів",
+    "statement": "Порахуйте виручку завершених замовлень за клієнтами, візьміть верхні 10% клієнтів за виручкою (кількість клієнтів помножте на 0,1 і відкиньте дробову частину) і збережіть у `result` частку їхньої виручки в загальній виручці у відсотках з одним знаком.",
+    "datasets": [
+      "orders",
+      "order_items"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\ndone = orders[orders[\"status\"] == \"completed\"][[\"id\", \"user_id\", \"ordered_at\"]]\nitems = (order_items.merge(done, left_on=\"order_id\", right_on=\"id\")\n         .assign(revenue=lambda d: d[\"quantity\"] * d[\"unit_price\"] - d[\"discount\"]))\nrev = items.groupby(\"user_id\")[\"revenue\"].sum().sort_values(ascending=False)\ntop = int(len(rev) * 0.10)\nresult = round(float(rev.iloc[:top].sum() / rev.sum() * 100), 1)",
+    "hints": [
+      "Виручка за клієнтами — `groupby(\"user_id\")[\"revenue\"].sum()` і сортування за спаданням.",
+      "Розмір верхньої групи — `int(len(rev) * 0.10)`.",
+      "Частка — сума перших `top` значень до загальної суми."
+    ],
+    "explanation": "383 найкращих клієнти з 3837 приносять близько 38% виручки."
+  },
+  {
+    "id": "pd-case-order-stats",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: кейс «RFM і ABC»",
+    "title": "Чек: середнє, медіана, 90-й перцентиль",
+    "statement": "Порахуйте суму кожного завершеного замовлення і збережіть у `result` список із трьох чисел: середній чек, медіана і 90-й перцентиль (усі округліть до цілих).",
+    "datasets": [
+      "orders",
+      "order_items"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "done = orders[orders[\"status\"] == \"completed\"][[\"id\", \"user_id\", \"ordered_at\"]]\nitems = (order_items.merge(done, left_on=\"order_id\", right_on=\"id\")\n         .assign(revenue=lambda d: d[\"quantity\"] * d[\"unit_price\"] - d[\"discount\"]))\ntotals = items.groupby(\"order_id\")[\"revenue\"].sum()\nresult = [int(round(totals.mean())), int(round(totals.median())), int(round(totals.quantile(0.9)))]",
+    "hints": [
+      "Сума замовлення — групування позицій за `order_id`.",
+      "Середнє, медіана, перцентиль — `mean()`, `median()`, `quantile(0.9)`.",
+      "Округліть і зберіть список."
+    ],
+    "explanation": "Середній чек приблизно вдвічі вищий за медіану — розподіл скошений вправо, як у SQL-уроці про сегментацію."
+  }
+]

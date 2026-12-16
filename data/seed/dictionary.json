@@ -1,0 +1,389 @@
+[
+  {
+    "table": "users",
+    "title": "Користувачі",
+    "grain": "один користувач",
+    "description": "Усі, хто зареєструвався в магазині або застосунку, зокрема ті, хто жодного разу не купував.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "integer",
+        "description": "Первинний ключ. Номери йдуть у порядку реєстрації."
+      },
+      {
+        "name": "registered_at",
+        "type": "timestamp",
+        "description": "Момент реєстрації (за київським часом)."
+      },
+      {
+        "name": "country",
+        "type": "text",
+        "description": "Країна: Україна, Польща, Німеччина, Чехія, Молдова, Румунія, Литва, Словаччина."
+      },
+      {
+        "name": "city",
+        "type": "text",
+        "description": "Місто. Буває NULL."
+      },
+      {
+        "name": "acquisition_channel",
+        "type": "text",
+        "description": "Канал залучення: organic, paid_search, social_ads, referral, email, affiliate."
+      },
+      {
+        "name": "device",
+        "type": "text",
+        "description": "Основний пристрій: ios, android, web."
+      },
+      {
+        "name": "gender",
+        "type": "text",
+        "description": "Стать: F, M або NULL. Є нестандартні написання."
+      },
+      {
+        "name": "age",
+        "type": "integer",
+        "description": "Вік у роках. Буває NULL і неправдоподібні значення."
+      }
+    ]
+  },
+  {
+    "table": "products",
+    "title": "Товари",
+    "grain": "один товар",
+    "description": "Каталог: 7 категорій, 23 підкатегорії. Ціна — поточна, у замовленнях ціна на момент покупки зберігається в order_items.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "integer",
+        "description": "Первинний ключ."
+      },
+      {
+        "name": "name",
+        "type": "text",
+        "description": "Назва товару."
+      },
+      {
+        "name": "category",
+        "type": "text",
+        "description": "Категорія."
+      },
+      {
+        "name": "subcategory",
+        "type": "text",
+        "description": "Підкатегорія."
+      },
+      {
+        "name": "brand",
+        "type": "text",
+        "description": "Бренд (вигаданий)."
+      },
+      {
+        "name": "price",
+        "type": "numeric(10,2)",
+        "description": "Поточна роздрібна ціна, ₴."
+      },
+      {
+        "name": "cost",
+        "type": "numeric(10,2)",
+        "description": "Собівартість одиниці, ₴. У частини товарів NULL — не заповнено."
+      },
+      {
+        "name": "created_at",
+        "type": "date",
+        "description": "Дата появи товару в каталозі."
+      },
+      {
+        "name": "is_active",
+        "type": "boolean",
+        "description": "Чи продається товар зараз."
+      }
+    ]
+  },
+  {
+    "table": "orders",
+    "title": "Замовлення",
+    "grain": "одне замовлення",
+    "description": "Замовлення із застосунку і сайту. Склад замовлення — в order_items, сума в цій таблиці не зберігається.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "integer",
+        "description": "Первинний ключ. Номери йдуть у порядку часу."
+      },
+      {
+        "name": "user_id",
+        "type": "integer",
+        "description": "Зовнішній ключ → users.id."
+      },
+      {
+        "name": "ordered_at",
+        "type": "timestamp",
+        "description": "Момент оформлення (за київським часом)."
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "description": "completed — виконано, cancelled — скасовано, returned — повернуто."
+      },
+      {
+        "name": "promo_code",
+        "type": "text",
+        "description": "Застосований промокод або NULL."
+      },
+      {
+        "name": "payment_method",
+        "type": "text",
+        "description": "Спосіб оплати: card, wallet, cash, installment."
+      },
+      {
+        "name": "platform",
+        "type": "text",
+        "description": "Звідки оформлено замовлення: ios, android, web."
+      }
+    ]
+  },
+  {
+    "table": "order_items",
+    "title": "Позиції замовлень",
+    "grain": "одна позиція замовлення (товар у замовленні)",
+    "description": "Рядки замовлень. Виручка за позицією = quantity × unit_price − discount.",
+    "columns": [
+      {
+        "name": "order_id",
+        "type": "integer",
+        "description": "Зовнішній ключ → orders.id. Частина складеного первинного ключа."
+      },
+      {
+        "name": "product_id",
+        "type": "integer",
+        "description": "Зовнішній ключ → products.id. Частина складеного первинного ключа."
+      },
+      {
+        "name": "quantity",
+        "type": "integer",
+        "description": "Кількість штук."
+      },
+      {
+        "name": "unit_price",
+        "type": "numeric(10,2)",
+        "description": "Ціна за штуку на момент покупки, ₴."
+      },
+      {
+        "name": "discount",
+        "type": "numeric(10,2)",
+        "description": "Знижка на всю позицію в гривнях (не за штуку)."
+      }
+    ]
+  },
+  {
+    "table": "events",
+    "title": "Події застосунку",
+    "grain": "одна подія",
+    "description": "Продуктові події мобільного застосунку. Збираються лише з 1 липня 2025 і лише за користувачами iOS та Android; замовлення із сайту подій не залишають.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "bigint",
+        "description": "Первинний ключ. Номери йдуть у порядку часу."
+      },
+      {
+        "name": "user_id",
+        "type": "integer",
+        "description": "Зовнішній ключ → users.id."
+      },
+      {
+        "name": "session_id",
+        "type": "text",
+        "description": "Ідентифікатор сесії."
+      },
+      {
+        "name": "event_ts",
+        "type": "timestamp",
+        "description": "Момент події (за київським часом)."
+      },
+      {
+        "name": "event_type",
+        "type": "text",
+        "description": "app_open, view_item, add_to_cart, checkout, purchase."
+      },
+      {
+        "name": "product_id",
+        "type": "integer",
+        "description": "Товар, якщо подія пов’язана з товаром; інакше NULL."
+      },
+      {
+        "name": "platform",
+        "type": "text",
+        "description": "ios або android."
+      },
+      {
+        "name": "properties",
+        "type": "jsonb",
+        "description": "Додаткові параметри події у JSON; склад залежить від event_type."
+      }
+    ]
+  },
+  {
+    "table": "subscriptions",
+    "title": "Підписки",
+    "grain": "один період підписки",
+    "description": "Підписка ShopFlow Plus і Premium. У користувача може бути кілька рядків, якщо він скасовував і оформлював підписку знову.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "integer",
+        "description": "Первинний ключ."
+      },
+      {
+        "name": "user_id",
+        "type": "integer",
+        "description": "Зовнішній ключ → users.id."
+      },
+      {
+        "name": "plan",
+        "type": "text",
+        "description": "plus_monthly, plus_annual, premium_monthly."
+      },
+      {
+        "name": "started_at",
+        "type": "date",
+        "description": "Дата початку."
+      },
+      {
+        "name": "ended_at",
+        "type": "date",
+        "description": "Дата закінчення; NULL у чинних підписок."
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "description": "active, canceled (скасував користувач), expired (платіж не пройшов)."
+      },
+      {
+        "name": "mrr",
+        "type": "numeric(10,2)",
+        "description": "Щомісячний регулярний дохід за підпискою, ₴. Для річного плану — одна дванадцята ціни."
+      }
+    ]
+  },
+  {
+    "table": "marketing_spend",
+    "title": "Маркетингові витрати",
+    "grain": "один канал за один день",
+    "description": "Щоденні витрати на платні канали. У органічного трафіку витрат немає, тому його в таблиці немає.",
+    "columns": [
+      {
+        "name": "date",
+        "type": "date",
+        "description": "День. Частина складеного первинного ключа."
+      },
+      {
+        "name": "channel",
+        "type": "text",
+        "description": "paid_search, social_ads, email, affiliate, referral. Частина складеного первинного ключа."
+      },
+      {
+        "name": "spend",
+        "type": "numeric(12,2)",
+        "description": "Витрати за день, ₴."
+      },
+      {
+        "name": "impressions",
+        "type": "integer",
+        "description": "Покази (для email — надіслані листи). У referral NULL."
+      },
+      {
+        "name": "clicks",
+        "type": "integer",
+        "description": "Кліки або переходи. У referral NULL."
+      }
+    ]
+  },
+  {
+    "table": "ab_test_results",
+    "title": "Результати A/B-тестів",
+    "grain": "один користувач в одному експерименті",
+    "description": "Два експерименти: checkout_redesign і free_shipping_banner. Результати згенеровано окремо і не звіряються з таблицею orders.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "integer",
+        "description": "Первинний ключ."
+      },
+      {
+        "name": "experiment",
+        "type": "text",
+        "description": "Назва експерименту."
+      },
+      {
+        "name": "user_id",
+        "type": "integer",
+        "description": "Зовнішній ключ → users.id. Пара (experiment, user_id) унікальна."
+      },
+      {
+        "name": "group_name",
+        "type": "text",
+        "description": "A — контроль, B — тест."
+      },
+      {
+        "name": "assigned_at",
+        "type": "timestamp",
+        "description": "Момент потрапляння в експеримент."
+      },
+      {
+        "name": "converted",
+        "type": "boolean",
+        "description": "Чи зробив покупку протягом 7 днів після потрапляння в експеримент."
+      },
+      {
+        "name": "revenue",
+        "type": "numeric(10,2)",
+        "description": "Виручка за ці 7 днів, ₴. 0, якщо покупки не було."
+      }
+    ]
+  },
+  {
+    "table": "employees",
+    "title": "Співробітники",
+    "grain": "один співробітник",
+    "description": "Оргструктура компанії для ієрархічних запитів і рекурсивних CTE. Дані вигадані.",
+    "columns": [
+      {
+        "name": "id",
+        "type": "integer",
+        "description": "Первинний ключ."
+      },
+      {
+        "name": "full_name",
+        "type": "text",
+        "description": "ПІБ."
+      },
+      {
+        "name": "title",
+        "type": "text",
+        "description": "Посада."
+      },
+      {
+        "name": "department",
+        "type": "text",
+        "description": "Підрозділ."
+      },
+      {
+        "name": "manager_id",
+        "type": "integer",
+        "description": "Зовнішній ключ → employees.id; у генерального директора NULL."
+      },
+      {
+        "name": "hired_at",
+        "type": "date",
+        "description": "Дата прийняття на роботу."
+      },
+      {
+        "name": "salary",
+        "type": "numeric(10,2)",
+        "description": "Оклад на місяць, ₴."
+      }
+    ]
+  }
+]

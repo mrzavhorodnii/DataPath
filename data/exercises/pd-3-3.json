@@ -1,0 +1,307 @@
+[
+  {
+    "id": "pd-missing-drop-subset",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: пропуски",
+    "title": "Видалення за потрібними стовпцями",
+    "statement": "Скільки користувачів залишиться, якщо видалити рядки, де пропущено **вік або місто** (але ігнорувати пропуски в інших стовпцях)? Збережіть число у `result`.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = len(users.dropna(subset=[\"age\", \"city\"]))",
+    "hints": [
+      "`dropna` за замовчуванням дивиться на всі стовпці.",
+      "Обмежте перевірку параметром `subset=[\"age\", \"city\"]`.",
+      "Кількість рядків — `len(...)`."
+    ],
+    "explanation": "З `subset` рядок видаляється, якщо пропущено хоча б одне з перелічених значень (`how=\"any\"` за замовчуванням)."
+  },
+  {
+    "id": "pd-missing-fill-median",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: пропуски",
+    "title": "Заповнення медіаною",
+    "statement": "Заповніть пропуски віку медіаною віку, порахованою за **непорожніми** значеннями, і збережіть у `result` середній вік після заповнення (округліть до 2 знаків). Некоректні віки не чіпайте.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "age = users[\"age\"]\nresult = round(float(age.fillna(age.median()).mean()), 2)",
+    "hints": [
+      "Медіану `age.median()` Pandas рахує, пропускаючи `NaN`.",
+      "Пропуски заповнює `fillna(значення)`.",
+      "Середнє й округлення — `mean()` і `round(..., 2)`."
+    ],
+    "explanation": "Медіана стійка до викидів на кшталт 999. Заповнення медіаною майже не змінює середнє за непорожніми значеннями, але зберігає всі рядки."
+  },
+  {
+    "id": "pd-missing-fill-group",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: пропуски",
+    "title": "Заповнення за групою",
+    "statement": "Заповніть пропуски віку медіаною віку **тієї самої країни** (`country`). Скільки пропусків отримали значення, відмінне від загальної медіани віку за всіма користувачами? Збережіть число у `result`.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "filled = users[\"age\"].fillna(users.groupby(\"country\")[\"age\"].transform(\"median\"))\nwas_na = users[\"age\"].isna()\nresult = int((was_na & (filled != users[\"age\"].median())).sum())",
+    "hints": [
+      "Медіана за країною для кожного рядка — `groupby(\"country\")[\"age\"].transform(\"median\")`; її підставляють у `fillna`.",
+      "Запам’ятайте, де були пропуски: `users[\"age\"].isna()` до заповнення.",
+      "Порівняйте заповнені значення з `users[\"age\"].median()` і порахуйте невідповідності лише серед колишніх пропусків."
+    ],
+    "explanation": "`transform` повертає Series тієї самої довжини, тому його зручно підставляти в `fillna`. Медіани країн різняться (від 31 до 34,5 при загальній 32), тож заповнення за групою дає інші значення, ніж одна загальна медіана: у 45 пропусків значення відрізняється. Якщо заповнити все загальною медіаною, відповідь буде 0.",
+    "altSolution": "overall = users[\"age\"].median()\nmed = users.groupby(\"country\")[\"age\"].median()\nmissing = users[users[\"age\"].isna()]\nresult = int((missing[\"country\"].map(med) != overall).sum())"
+  },
+  {
+    "id": "pd-missing-flag-and-label",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: пропуски",
+    "title": "Позначка і ознака пропуску",
+    "statement": "У стовпці `gender` пропуски замініть на `\"unknown\"`. Збережіть у `result` словник `{значення: кількість}` за `gender` після заміни (значення `male`/`female` поки не об’єднуйте).",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = users[\"gender\"].fillna(\"unknown\").value_counts().to_dict()",
+    "hints": [
+      "Заповнення пропусків рядком: `fillna(\"unknown\")`.",
+      "Частоти — `value_counts()`.",
+      "Словник — `.to_dict()`."
+    ],
+    "explanation": "Окрема позначка «unknown» зберігає інформацію про те, що значення не вказано, і не змішує пропуски з іншими категоріями."
+  },
+  {
+    "id": "pd-dedup-events-count",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: дублі і типи",
+    "title": "Очищення подій від дублів",
+    "statement": "Видаліть з `events` повні дублі (однакові у всіх стовпцях, крім `id`), залишивши першу появу, і збережіть у `result` кількість рядків після очищення.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "cols = [c for c in events.columns if c != \"id\"]\nresult = len(events.drop_duplicates(subset=cols))",
+    "hints": [
+      "Ключ дубля — усі стовпці, крім `id`.",
+      "`drop_duplicates(subset=cols)` залишає першу появу.",
+      "Кількість рядків — `len`."
+    ],
+    "explanation": "Вихідна таблиця містила 201872 рядки, після очищення залишається на 512 менше."
+  },
+  {
+    "id": "pd-dedup-keep-last",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: дублі і типи",
+    "title": "Остання підписка користувача",
+    "statement": "Для кожного користувача візьміть **останню** підписку (за `started_at`, за рівності — за більшим `id`) і порахуйте кількість користувачів за тарифами. Збережіть у `result` таблицю `plan`, `users`, відсортовану за `users` за спаданням, а потім за `plan`.",
+    "datasets": [
+      "subscriptions"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "last = subscriptions.sort_values([\"user_id\", \"started_at\", \"id\"]).drop_duplicates(\"user_id\", keep=\"last\")\nresult = (last.groupby(\"plan\").size().reset_index(name=\"users\")\n              .sort_values([\"users\", \"plan\"], ascending=[False, True]).reset_index(drop=True))",
+    "hints": [
+      "Спочатку впорядкуйте підписки: користувач, дата, `id`.",
+      "`drop_duplicates(\"user_id\", keep=\"last\")` залишить останній запис кожного користувача.",
+      "Далі `groupby(\"plan\").size()` і сортування."
+    ],
+    "explanation": "Прийом «сортування + drop_duplicates(keep=last)» — аналог віконної функції `row_number() … = 1` з SQL.",
+    "ordered": true
+  },
+  {
+    "id": "pd-types-to-numeric",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: дублі і типи",
+    "title": "Числа з тексту",
+    "statement": "Дано стовпець сум `raw` у вигляді рядків із комою і сміттям. Перетворіть значення на числа (кому вважайте десятковим роздільником, нечислове — на пропуск) і збережіть у `result` суму.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\nraw = pd.Series([\"450\", \"1200,5\", \"n/a\", \"90\", \"\", \"15,25\"])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nraw = pd.Series([\"450\", \"1200,5\", \"n/a\", \"90\", \"\", \"15,25\"])\nresult = float(pd.to_numeric(raw.str.replace(\",\", \".\"), errors=\"coerce\").sum())",
+    "hints": [
+      "Кому замініть крапкою: `raw.str.replace(\",\", \".\")`.",
+      "Перетворення: `pd.to_numeric(..., errors=\"coerce\")` перетворює сміття на `NaN`.",
+      "Сума пропускає `NaN`."
+    ],
+    "explanation": "`errors=\"coerce\"` — стандартний спосіб «дотиснути» брудний числовий стовпець. Завжди перевіряйте, скільки значень перетворилося на пропуск."
+  },
+  {
+    "id": "pd-types-gender-unify",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: дублі і типи",
+    "title": "Єдиний вигляд значень статі",
+    "statement": "Приведіть значення `gender`: `female` → `F`, `male` → `M`; пропуски замініть на `\"unknown\"`. Збережіть у `result` словник `{значення: кількість}` після очищення.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "fixed = users[\"gender\"].replace({\"female\": \"F\", \"male\": \"M\"}).fillna(\"unknown\")\nresult = fixed.value_counts().to_dict()",
+    "hints": [
+      "Заміна значень словником: `replace({\"female\": \"F\", \"male\": \"M\"})`.",
+      "Пропуски: `fillna(\"unknown\")`.",
+      "Частоти — `value_counts().to_dict()`."
+    ],
+    "explanation": "Після очищення залишаються три значення: `F`, `M` і `unknown`. Перевірка `value_counts()` — обов’язковий фінальний крок очищення категорії."
+  },
+  {
+    "id": "pd-str-clean-cities",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: рядки",
+    "title": "Скільки міст насправді",
+    "statement": "Нормалізуйте назви міст: приберіть пробіли по краях, приведіть до нижнього регістру і замініть будь-яку послідовність пробілів одним пробілом. Збережіть у `result` кількість різних міст після нормалізації (пропуски не враховуються).",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "city = users[\"city\"].str.strip().str.lower().str.replace(r\"\\s+\", \" \", regex=True)\nresult = int(city.nunique())",
+    "hints": [
+      "Ланцюжок методів через `.str`: `strip`, `lower`.",
+      "Згорнути пробіли: `str.replace(r\"\\s+\", \" \", regex=True)`.",
+      "Кількість різних значень: `nunique()` (пропуски ігноруються)."
+    ],
+    "explanation": "Із 84 «сирих» написань залишається 40 міст: більшість «відмінностей» були лише пробілами і регістром."
+  },
+  {
+    "id": "pd-str-top-cities",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: рядки",
+    "title": "Топ міст після очищення",
+    "statement": "Після нормалізації (`strip` + `lower`) знайдіть три міста з найбільшою кількістю користувачів. Збережіть у `result` таблицю `city`, `users` за спаданням кількості користувачів (за рівності — за `city`).",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "city = users[\"city\"].str.strip().str.lower()\nresult = (city.value_counts().rename_axis(\"city\").reset_index(name=\"users\")\n          .sort_values([\"users\", \"city\"], ascending=[False, True]).head(3).reset_index(drop=True))",
+    "hints": [
+      "Нормалізуйте назви і порахуйте `value_counts()`.",
+      "Перетворіть Series на таблицю: `rename_axis(\"city\").reset_index(name=\"users\")`.",
+      "Відсортуйте і візьміть `head(3)`."
+    ],
+    "explanation": "Без нормалізації «Київ» і «київ » розійшлися б по різних рядках, і лідер виявився б невірним.",
+    "ordered": true
+  },
+  {
+    "id": "pd-str-split-parts",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: рядки",
+    "title": "Розбір складеного рядка",
+    "statement": "Дано стовпець `location` виду `\"місто, країна\"`. Розкладіть його на таблицю з двох стовпців `city` і `country` (без пробілів по краях) і збережіть у `result`.",
+    "datasets": [],
+    "starter": "import pandas as pd\n\nlocation = pd.Series([\"Київ, Україна\", \"Варшава, Польща\", \"Берлін, Німеччина\"])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nlocation = pd.Series([\"Київ, Україна\", \"Варшава, Польща\", \"Берлін, Німеччина\"])\nparts = location.str.split(\",\", expand=True)\nresult = pd.DataFrame({\"city\": parts[0].str.strip(), \"country\": parts[1].str.strip()})",
+    "hints": [
+      "Розділити і одразу отримати таблицю: `str.split(\",\", expand=True)` — частини опиняться в стовпцях `0` і `1`.",
+      "У кожної частини лишився пробіл по краю: `parts[1].str.strip()`.",
+      "Зберіть таблицю з потрібними іменами: `pd.DataFrame({\"city\": ..., \"country\": ...})`."
+    ],
+    "explanation": "`expand=True` створює окремий стовпець на кожну частину. Пробіли після коми треба прибрати окремо — `.str.strip()` для кожного стовпця. Коротше можна одразу ділити за `\", \"` (кома з пробілом), якщо формат строго однаковий.",
+    "ordered": true,
+    "altSolution": "import pandas as pd\n\nlocation = pd.Series([\"Київ, Україна\", \"Варшава, Польща\", \"Берлін, Німеччина\"])\nresult = location.str.split(\", \", expand=True)\nresult.columns = [\"city\", \"country\"]"
+  },
+  {
+    "id": "pd-str-extract-number",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: рядки",
+    "title": "Число з назви",
+    "statement": "Назви товарів у `products` закінчуються числом (наприклад, «Смартфон Nordex Pro 12»). Витягніть це число регулярним виразом і збережіть у `result` його суму за всіма товарами.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = int(products[\"name\"].str.extract(r\"(\\d+)$\", expand=False).astype(int).sum())",
+    "hints": [
+      "Число в кінці рядка описує шаблон `(\\d+)$`.",
+      "`str.extract(..., expand=False)` поверне Series з витягнутою групою.",
+      "Приведіть до `int` і підсумуйте."
+    ],
+    "explanation": "`extract` повертає текст: перш ніж рахувати, потрібно привести тип. `expand=False` поверне Series замість таблиці."
+  },
+  {
+    "id": "pd-outliers-iqr-count",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: викиди",
+    "title": "Викиди ціни за IQR",
+    "statement": "Порахуйте кількість товарів, ціна яких виходить за межі правила IQR: нижче `Q1 − 1.5·IQR` або вище `Q3 + 1.5·IQR`. Збережіть число у `result`.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "p = products[\"price\"]\nq1, q3 = p.quantile(0.25), p.quantile(0.75)\niqr = q3 - q1\nresult = int(((p < q1 - 1.5 * iqr) | (p > q3 + 1.5 * iqr)).sum())",
+    "hints": [
+      "Квартилі: `p.quantile(0.25)` і `p.quantile(0.75)`.",
+      "IQR — їх різниця; межі — `Q1 − 1.5·IQR` і `Q3 + 1.5·IQR`.",
+      "Маска об’єднується `|`; число — `sum()`."
+    ],
+    "explanation": "Нижня межа від’ємна, тому викидами стають лише дорогі товари (переважно електроніка)."
+  },
+  {
+    "id": "pd-outliers-invalid-age",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: викиди",
+    "title": "Вік у допустимому діапазоні",
+    "statement": "Вважайте допустимим вік від 14 до 100 років включно; решту значень (0, 150, 999 тощо) перетворіть на пропуски. Збережіть у `result` середній вік після очищення, округлений до 2 знаків.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "age = users[\"age\"].where(users[\"age\"].between(14, 100))\nresult = round(float(age.mean()), 2)",
+    "hints": [
+      "`Series.where(умова)` залишає значення, де умова істинна, а решту замінює на `NaN`.",
+      "Умова: `users[\"age\"].between(14, 100)`.",
+      "Середнє пропускає `NaN`."
+    ],
+    "explanation": "Бізнес-правила (допустимий діапазон) застосовуються раніше за статистичні методи. Неможливі значення мають стати пропусками, а не впливати на середнє."
+  },
+  {
+    "id": "pd-outliers-clip-mean",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: викиди",
+    "title": "Середнє після обмеження",
+    "statement": "Обмежте ціни товарів перцентилями: значення нижчі за 1-й перцентиль замініть на нього, вищі за 99-й — на нього. Збережіть у `result` кортеж `(середнє_до, середнє_після)`, округлені до цілих.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "p = products[\"price\"]\nlow, high = p.quantile([0.01, 0.99])\nresult = (round(float(p.mean())), round(float(p.clip(lower=low, upper=high).mean())))",
+    "hints": [
+      "Межі — `p.quantile([0.01, 0.99])`.",
+      "Обмеження виконує `p.clip(lower=..., upper=...)`.",
+      "Порівняйте середні до і після, округливши `round`."
+    ],
+    "explanation": "`clip` не видаляє рядки, а підрізає крайні значення: середнє стає стійкішим."
+  },
+  {
+    "id": "pd-outliers-zscore",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: викиди",
+    "title": "Викиди за z-score",
+    "statement": "Порахуйте z-оцінку ціни товарів `(price − середнє) / std` і знайдіть, скільки товарів мають `|z| > 3`. Збережіть число у `result`.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "p = products[\"price\"]\nz = (p - p.mean()) / p.std()\nresult = int((z.abs() > 3).sum())",
+    "hints": [
+      "Середнє і стандартне відхилення — `p.mean()` і `p.std()`.",
+      "`z = (p - середнє) / std`.",
+      "Модуль — `z.abs()`; число — `(z.abs() > 3).sum()`."
+    ],
+    "explanation": "Для скошених даних z-score може «пропускати» викиди або, навпаки, знаходити забагато: порівняйте з результатом правила IQR."
+  }
+]

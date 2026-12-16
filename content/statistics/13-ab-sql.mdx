@@ -1,0 +1,321 @@
+---
+title: "A/B-тест на SQL: SRM, z-тест і довірчий інтервал у базі"
+section: "4.4 A/B-тести і причинність"
+order: 13
+minutes: 30
+level: 3
+summary: "Аналіз A/B-тестів безпосередньо в PostgreSQL без вивантаження мільйонів рядків: зведення груп через FILTER, перевірка SRM за хі-квадрат, z-статистика двох часток, 95% ДІ і t-статистика Велча через var_samp."
+prerequisites:
+  - statistics/ab-analysis
+  - sql/conditional-aggregation
+related:
+  - sql/statistical-aggregates
+  - sql/cte
+---
+
+## Навіщо це аналітику
+
+У навчальному ShopFlow таблиця `ab_test_results` важить менше мегабайта — її легко завантажити в Pandas. Але в реальній компанії за два тижні експерименту на головній сторінці в логах накопичується **20–50 мільйонів рядків**. Спроба вивантажити їх у CSV на ноутбук заради розрахунку конверсії, SRM і z-тесту займе півгодини і покладе оперативну пам’ять.
+
+На щастя, вся базова статистика A/B-тесту — зведення, перевірка SRM, z-тест двох часток, 95%-й довірчий інтервал і навіть **t-тест Велча для виручки** — рахується прямо в PostgreSQL за частки секунди!
+
+<Intuition title="Достатні статистики замість сирих рядків">
+
+Щоб порахувати z-тест часток, SRM або t-тест Велча, базі не потрібно віддавати назовні мільйони записів. Усі формули спираються лише на кілька **достатніх статистик** по кожній групі: кількість користувачів `n`, кількість конверсій `x`, середню виручку `avg(revenue)` і вибіркову дисперсію `var_samp(revenue)`. Агрегуючи в базі, ви стискаєте 20 мільйонів рядків у **2 рядки**!
+
+</Intuition>
+
+<CodeCompare>
+<Bad note="Тягнемо мільйони сирих рядків мережею в Python лише для того, щоб порахувати чотири підсумкові числа по групах A і B.">
+
+```sql
+-- Погано для продакшену: вивантаження всіх учасників у CSV / DataFrame
+SELECT user_id, group_name, converted, revenue
+FROM ab_test_results
+WHERE experiment = 'checkout_redesign';
+```
+
+</Bad>
+<Good note="Рахуємо достатні статистики прямо в PostgreSQL — повертаються рівно два рядки на експеримент за мілісекунди.">
+
+```sql
+-- Добре: агрегація в базі повертає компактне зведення по групах
+SELECT group_name,
+       count(*) AS users,
+       sum(converted::int) AS conversions,
+       avg(revenue) AS arpu,
+       var_samp(revenue) AS rev_var
+FROM ab_test_results
+WHERE experiment = 'checkout_redesign'
+GROUP BY group_name;
+```
+
+</Good>
+</CodeCompare>
+
+## Зведення по групах і лифт через `FILTER`
+
+Почнемо з базової вітрини експерименту. У PostgreSQL логічний стовпець `converted` (`true`/`false`) приводиться до `0/1` виразом `converted::int`, тому `avg(converted::int)` одразу дає конверсію, а `count(*) FILTER (WHERE converted)` — кількість покупок.
+
+Щоб вивести групи A і B **в одному рядку** (зручно для розрахунку різниці `B − A`), використовують умовну агрегацію `FILTER (WHERE group_name = 'A')` і `FILTER (WHERE group_name = 'B')`:
+
+<SqlSandbox
+  code={`-- 1. Детальне зведення по групах для checkout_redesign
+SELECT group_name,
+       count(*) AS users,
+       count(*) FILTER (WHERE converted) AS conversions,
+       round(100.0 * avg(converted::int), 2) AS conversion_pct,
+       round(avg(revenue), 1) AS arpu
+FROM ab_test_results
+WHERE experiment = 'checkout_redesign'
+GROUP BY group_name
+ORDER BY group_name;
+
+-- 2. Порівняння A і B в одному рядку одразу за всіма експериментами
+SELECT experiment,
+       round(100.0 * avg(converted::int) FILTER (WHERE group_name = 'A'), 2) AS cr_a_pct,
+       round(100.0 * avg(converted::int) FILTER (WHERE group_name = 'B'), 2) AS cr_b_pct,
+       round(100.0 * (avg(converted::int) FILTER (WHERE group_name = 'B')
+                    - avg(converted::int) FILTER (WHERE group_name = 'A')), 2) AS lift_pp
+FROM ab_test_results
+GROUP BY experiment
+ORDER BY experiment;`}
+/>
+
+Порівняйте числа з тим, що ми отримували в Python: для `checkout_redesign` конверсія зросла з `11,31%` до `13,98%` (`+2,67 в. п.`), а для `free_shipping_banner` — з `9,74%` до `10,30%` (`+0,56 в. п.`).
+
+## Перевірка SRM прямо в PostgreSQL
+
+Перш ніж вірити цим відсоткам, перевіримо **<Glossary term="srm">SRM</Glossary>** у самій базі. За запланованого сплиту 50/50 очікуваний розмір кожної групи дорівнює $e = (a + b) / 2$, а статистика критерію згоди хі-квадрат (з 1 ступенем свободи) дорівнює:
+
+$$\chi^2 = \frac{(a - e)^2}{e} + \frac{(b - e)^2}{e}$$
+
+У PostgreSQL немає вбудованого `p-value` для $\chi^2$, але для 1 ступеня свободи достатньо запам’ятати три табличних порогах:
+- `chi2 > 3,84` відповідає `p < 0,05` (жовтий сигнал — варто придивитися);
+- `chi2 > 6,63` відповідає `p < 0,01`;
+- `chi2 > 10,83` відповідає `p < 0,001` (жорсткий сигнал зупинки SRM!).
+
+Перевіримо обидва експерименти ShopFlow:
+
+<SqlSandbox
+  code={`WITH g AS (
+  SELECT experiment,
+         count(*) FILTER (WHERE group_name = 'A') AS a,
+         count(*) FILTER (WHERE group_name = 'B') AS b
+  FROM ab_test_results
+  GROUP BY experiment
+),
+calc AS (
+  SELECT experiment, a, b,
+         (a + b) / 2.0 AS expected,
+         power(a - (a + b) / 2.0, 2) / ((a + b) / 2.0)
+         + power(b - (a + b) / 2.0, 2) / ((a + b) / 2.0) AS chi2
+  FROM g
+)
+SELECT experiment, a, b,
+       round(chi2::numeric, 2) AS chi2,
+       chi2 > 3.84 AS srm_p05,
+       chi2 > 10.83 AS srm_p001
+FROM calc
+ORDER BY experiment;`}
+/>
+
+Результат збігся з SciPy один в один: у `checkout_redesign` статистика `chi2 = 0,10` (чисто), а у `free_shipping_banner` — `chi2 = 11,38 > 10,83` (`p < 0,001`, строгий SRM!).
+
+## z-тест двох часток і 95%-й довірчий інтервал у SQL
+
+Тепер зберемо повноцінний статистичний звіт за конверсією в одному SQL-запиті з ланцюжком CTE:
+1. У `g` рахуємо `n` і `x` (кількість конверсій) для кожної пари `(experiment, group_name)`.
+2. У `pairs` зводимо A і B в один рядок через `FILTER` (або самоз’єднання `JOIN`).
+3. У `stats` обчислюємо частки `p_a`, `p_b` та об’єднану конверсію `p = (x_a + x_b) / (n_a + n_b)`.
+4. У фінальному `SELECT` рахуємо:
+   - **z-статистику** (з об’єднаною $SE_0 = \sqrt{p(1 - p)(1/n_a + 1/n_b)}$) і прапорець `abs(z) > 1.96`;
+   - **95% <Glossary term="confidence-interval">довірчий інтервал</Glossary>** різниці конверсій у в. п. (з необ’єднаною $SE_{\text{CI}} = \sqrt{p_a(1 - p_a)/n_a + p_b(1 - p_b)/n_b}$).
+
+<SqlSandbox
+  code={`WITH g AS (
+  SELECT experiment,
+         count(*) FILTER (WHERE group_name = 'A')::numeric AS n_a,
+         sum(converted::int) FILTER (WHERE group_name = 'A')::numeric AS x_a,
+         count(*) FILTER (WHERE group_name = 'B')::numeric AS n_b,
+         sum(converted::int) FILTER (WHERE group_name = 'B')::numeric AS x_b
+  FROM ab_test_results
+  GROUP BY experiment
+),
+p AS (
+  SELECT *,
+         x_a / n_a AS p_a,
+         x_b / n_b AS p_b,
+         (x_a + x_b) / (n_a + n_b) AS p_pool
+  FROM g
+),
+metrics AS (
+  SELECT experiment,
+         p_b - p_a AS diff,
+         sqrt(p_pool * (1 - p_pool) * (1.0 / n_a + 1.0 / n_b)) AS se_z,
+         sqrt(p_a * (1 - p_a) / n_a + p_b * (1 - p_b) / n_b) AS se_ci
+  FROM p
+)
+SELECT experiment,
+       round((100 * diff)::numeric, 2) AS diff_pp,
+       round((100 * (diff - 1.96 * se_ci))::numeric, 2) AS ci_low_pp,
+       round((100 * (diff + 1.96 * se_ci))::numeric, 2) AS ci_high_pp,
+       round((diff / se_z)::numeric, 2) AS z,
+       abs(diff / se_z) > 1.96 AS significant
+FROM metrics
+ORDER BY experiment;`}
+/>
+
+Погляньте на вивід для `checkout_redesign`: `diff_pp = +2,67`, 95% ДІ `[+0,37; +4,97] в. п.`, `z = 2,27` (`|z| > 1,96`, значуще!) — до останнього сотого знака ті самі цифри, що виводив Python!
+
+## Бонус: t-статистика Велча для виручки в одному SQL-запиті
+
+Багато аналітиків думають, що для перевірки грошових метрик (ARPU) таблицю все одно доведеться вивантажувати в Python. Насправді **t-тест Велча** елементарно рахується в PostgreSQL завдяки вбудованій агрегатній функції **`var_samp(revenue)`** (вибіркова дисперсія з `n − 1` у знаменнику):
+
+$$t_{\text{Welch}} = \frac{\bar{x}_B - \bar{x}_A}{\sqrt{\frac{s_A^2}{n_A} + \frac{s_B^2}{n_B}}}$$
+
+На вибірках від кількох сотень користувачів розподіл Стьюдента майже не відрізняється від нормального, тому поріг значущості для двостороннього $\alpha = 0{,}05$ — ті самі `|t| > 1,96`! Перевіримо на `ab_test_results`:
+
+<SqlSandbox
+  code={`WITH rev AS (
+  SELECT experiment,
+         count(*) FILTER (WHERE group_name = 'A')::numeric AS n_a,
+         avg(revenue) FILTER (WHERE group_name = 'A') AS mean_a,
+         var_samp(revenue) FILTER (WHERE group_name = 'A') AS var_a,
+         count(*) FILTER (WHERE group_name = 'B')::numeric AS n_b,
+         avg(revenue) FILTER (WHERE group_name = 'B') AS mean_b,
+         var_samp(revenue) FILTER (WHERE group_name = 'B') AS var_b
+  FROM ab_test_results
+  GROUP BY experiment
+)
+SELECT experiment,
+       round(mean_a, 1) AS arpu_a,
+       round(mean_b, 1) AS arpu_b,
+       round(mean_b - mean_a, 1) AS diff_rub,
+       round(((mean_b - mean_a) / sqrt(var_a / n_a + var_b / n_b))::numeric, 3) AS t_welch,
+       abs((mean_b - mean_a) / sqrt(var_a / n_a + var_b / n_b)) > 1.96 AS significant
+FROM rev
+ORDER BY experiment;`}
+/>
+
+Для `checkout_redesign` отримуємо `arpu_a = 297,0 ₴`, `arpu_b = 385,1 ₴`, `t_welch = 2,119` (`|t| > 1,96`) — саме та статистика, яку рахував `stats.ttest_ind(..., equal_var=False)`!
+
+<Mistake title="Дві пастки PostgreSQL під час розрахунку статистики">
+
+1. **Цілочисельне ділення**: `sum(converted::int) / count(*)` поверне `0`, бо обидва аргументи мають тип `bigint`. Завжди приводьте до дробового типу: `x_a::numeric / n_a` або `1.0 / n_a`.
+2. **Функція `round(val, 2)` після `sqrt` і `power`**: у PostgreSQL `sqrt(double precision)` повертає `double precision`, а `round(double precision, integer)` викликає помилку. Приводьте результат до `numeric`: `round((...)::numeric, 2)`.
+
+</Mistake>
+
+<RealWork>
+
+У реальних сховищах (PostgreSQL, ClickHouse, BigQuery) описані SQL-запити оформлюють як регулярну вітрину для BI-дашборду (Metabase, Superset, Tableau): продакт у будь-який момент бачить розміри груп, статус SRM, лифт, ДІ і z/t-статистики за всіма активними експериментами. А в Python дані забирають лише тоді, коли потрібні нестандартні методи — бутстреп квантилів, CUPED або перестановочний тест.
+
+</RealWork>
+
+<Interview>
+
+Три поширені питання на стику SQL і статистики:
+1. *«Як порахувати A/B-тест на 50 мільйонах рядків?»* — агрегувати достатні статистики (`count`, `sum`, `avg`, `var_samp`) в SQL по групах (і сегментах), а z-тест, SRM і t-тест Велча порахувати прямо поверх цих агрегатів.
+2. *«Чому для t-тесту Велча в SQL беруть `var_samp`, а не `var_pop`?»* — `var_samp` ділить суму квадратів відхилень на `n − 1` (незміщена вибіркова дисперсія), що точно відповідає формулі Велча і `ddof=1` у Pandas/SciPy.
+3. *«Навіщо в одному запиті дві різні формули стандартної помилки — з `p_pool` і без неї?»* — для перевірки $H_0: p_A = p_B$ у z-тесті використовують об’єднану частку `p_pool`, а для 95% довірчого інтервалу різниці `p_b − p_a` — окремі дисперсії `p_a(1−p_a)/n_a + p_b(1−p_b)/n_b`.
+
+</Interview>
+
+<Checkpoint
+  title="Чому z вийшов рівним нулю?"
+  question="Колега написав у PostgreSQL розрахунок z-статистики: (x_b / n_b - x_a / n_a) / sqrt(...) і отримав ділення на нуль, хоча в таблиці є і конверсії, і користувачі. У чому причина і як полагодити?"
+  answer="У PostgreSQL ділення цілого числа (bigint) на ціле (bigint) відкидає дробову частину: 180 / 1591 = 0 і 225 / 1609 = 0, тому p_pool = 0 і знаменник sqrt(...) обертається на нуль! Полагодити просто: привести хоча б чисельник до дробового типу — x_a::numeric / n_a або 1.0 * x_a / n_a."
+/>
+
+## Практика
+
+Завдання розбиті за рівнями — ідіть згори вниз.
+
+### Рівень 1: новий прийом
+
+<SqlExercise id="sql-ab-summary" />
+
+<SqlExercise id="sql-ab-users" />
+
+### Рівень 2: разом із пройденим
+
+<SqlExercise id="sql-ab-lift" />
+
+<SqlExercise id="sql-ab-srm" />
+
+### Рівень 3: самостійне завдання
+
+<SqlExercise id="sql-ab-ztest" />
+
+<SqlExercise id="sql-ab-ci" />
+
+## Перевірте себе
+
+<Quiz
+  id="statistics-ab-sql"
+  questions={[
+    {
+      question: "Чому в продакшені розрахунок A/B-тесту на десятках мільйонів рядків виконують у SQL, а не вивантажують таблицю в CSV?",
+      options: [
+        "Тому що в Python і Pandas технічно неможливо порахувати критерій хі-квадрат і довірчий інтервал",
+        "База швидко стискає мільйони рядків у кілька достатніх статистик (n, sum, avg, var_samp)",
+        "Тому що SQL автоматично виправляє перекіс сплиту (SRM) і прибирає ефект новизни на етапі групування",
+        "Тому що в CSV-файлах губиться точність логічних значень true і false під час збереження конверсій",
+      ],
+      answer: 1,
+      explanation: "Для SRM, z-тесту і t-тесту Велча достатньо компактних групових агрегатів — їх обчислення в БД на порядки швидше за вивантаження сирих логів.",
+    },
+    {
+      question: "Який поріг статистики `chi2` для сплиту 50/50 (1 ступінь свободи) відповідає жорсткому сигналу SRM (`p < 0,001`)?",
+      options: [
+        "10,83",
+        "1,96 — точно такий самий поріг, як для двостороннього z-тесту на рівні значущості 5%",
+        "0,05 — бо будь-яке значення статистики хі-квадрат менше за 0,05 означає поломку сплиту",
+        "3,84 — цей поріг у статистиці завжди відповідає рівню значущості однієї десятої відсотка",
+      ],
+      answer: 0,
+      explanation: "Для χ² з 1 ступенем свободи: 3,84 відповідає p = 0,05; 6,63 — p = 0,01; а 10,83 — суворому порогу p = 0,001.",
+    },
+    {
+      question: "Яка агрегатна функція PostgreSQL потрібна у формулі t-статистики Велча для виручки (ARPU)?",
+      options: [
+        "`sum(revenue)` замість `avg(revenue)`, бо дисперсія виручки у формулі Велча не бере участі",
+        "`percentile_cont(0.5)` для розрахунку медіани, оскільки t-тест Велча порівнює саме медіани груп",
+        "`var_samp(revenue)` — вибіркова дисперсія з (n − 1) у знаменнику",
+        "`count(DISTINCT revenue)` для підрахунку кількості унікальних сум замовлень у кожній групі експерименту",
+      ],
+      answer: 2,
+      explanation: "Знаменник t-статистики Велча дорівнює sqrt(var_a / n_a + var_b / n_b), де var_a і var_b — незміщені вибіркові дисперсії `var_samp`.",
+    },
+    {
+      question: "Що станеться в PostgreSQL, якщо виконати `round(sqrt(2.0), 2)` без приведення типу?",
+      options: [
+        "Запит мовчки поверне ціле число 1, відкинувши всю дробову частину квадратного кореня з двох",
+        "Запит виконається успішно і поверне число 1.41 типу double precision без попереджень",
+        "PostgreSQL автоматично замінить виклик sqrt на power і округлить результат угору до найближчого цілого",
+        "Помилка: `round(..., 2)` вимагає `numeric`, а `sqrt` повертає `double precision`",
+      ],
+      answer: 3,
+      explanation: "У PostgreSQL `round(numeric, int)` працює лише для типу `numeric`, тому результат `sqrt` і `power` потрібно приводити через `::numeric`.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="statistics-ab-sql-cards"
+  cards={[
+    { front: "Конверсія в PostgreSQL", back: "`avg(converted::int)` дає частку конверсій, а `count(*) FILTER (WHERE converted)` — їх кількість." },
+    { front: "SRM в SQL (50/50)", back: "`chi2 = power(a - e, 2)/e + power(b - e, 2)/e`, де `e = (a + b) / 2.0`. Пороги: `3,84` (p<0,05), `10,83` (p<0,001)." },
+    { front: "t-статистика Велча в SQL", back: "`(mean_b - mean_a) / sqrt(var_a / n_a + var_b / n_b)` через `avg(revenue)` і `var_samp(revenue)`." },
+    { front: "Дві типові помилки Postgres", back: "Цілочисельне ділення (`x::numeric / n`) і `round(double, 2)` — перед `round(..., 2)` приводьте результат до `::numeric`." },
+    { front: "SE у z-тесті проти SE у 95% ДІ", back: "У z-тесті — об’єднана частка `p_pool`; у ДІ — окремі `p_a(1-p_a)/n_a + p_b(1-p_b)/n_b`." },
+  ]}
+/>
+
+## Підсумки
+
+- Базовий аналіз A/B-тестів на великих обсягах виконують прямо в SQL через достатні статистики (`count`, `sum`, `avg`, `var_samp`), стискаючи мільйони рядків до компактного зведення.
+- Умовна агрегація `FILTER (WHERE group_name = ...)` дозволяє звести групи A і B в один рядок і одразу обчислити лифт, SRM (`chi2`), z-статистику і 95%-й довірчий інтервал.
+- За допомогою `var_samp(revenue)` в одному SQL-запиті рахується й **t-статистика Велча** для виручки (ARPU) — результати збігаються зі SciPy.
+- У PostgreSQL завжди страхуйтеся від цілочисельного ділення (`::numeric` або `1.0 * ...`) і приводьте результат `sqrt` / `power` до `::numeric` перед викликом `round(..., 2)`.

@@ -1,0 +1,132 @@
+[
+  {
+    "id": "m5-nps-calc",
+    "type": "python",
+    "level": 2,
+    "topic": "Метрики: задоволеність",
+    "title": "Розрахунок NPS",
+    "statement": "У `scores` — 1000 відповідей на питання «чи порекомендували б ви нас?» (0–10). Порахуйте частку промоутерів (9–10), частку критиків (0–6) і NPS (різниця у відсоткових пунктах). Збережіть у `result` словник `{\"promoters\": ..., \"detractors\": ..., \"nps\": ...}`, значення у відсотках з 1 знаком.",
+    "datasets": [],
+    "starter": "import numpy as np\n\n# відповіді на питання NPS (0–10) за кількістю респондентів з кожною оцінкою\ncounts = [20, 10, 20, 30, 30, 50, 50, 100, 200, 220, 270]\nscores = np.repeat(np.arange(11), counts)\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\n# відповіді на питання NPS (0–10) за кількістю респондентів з кожною оцінкою\ncounts = [20, 10, 20, 30, 30, 50, 50, 100, 200, 220, 270]\nscores = np.repeat(np.arange(11), counts)\npromoters = (scores >= 9).mean() * 100\ndetractors = (scores <= 6).mean() * 100\nresult = {\"promoters\": round(promoters, 1), \"detractors\": round(detractors, 1), \"nps\": round(promoters - detractors, 1)}",
+    "hints": [
+      "Промоутери: `scores >= 9`, критики: `scores <= 6`.",
+      "Середнє булевого масиву — частка; помножте на 100.",
+      "NPS = промоутери − критики."
+    ],
+    "explanation": "49% промоутерів, 21% критиків → NPS = 28: нейтральні відповіді у формулу не входять."
+  },
+  {
+    "id": "m5-csat-calc",
+    "type": "python",
+    "level": 1,
+    "topic": "Метрики: задоволеність",
+    "title": "Розрахунок CSAT",
+    "statement": "У `csat` — 1000 оцінок задоволеності за шкалою 1–5. CSAT — частка відповідей 4–5. Збережіть у `result` значення у відсотках з 1 знаком.",
+    "datasets": [],
+    "starter": "import numpy as np\n\ncsat = np.repeat([1, 2, 3, 4, 5], [30, 50, 120, 350, 450])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\ncsat = np.repeat([1, 2, 3, 4, 5], [30, 50, 120, 350, 450])\nresult = round((csat >= 4).mean() * 100, 1)",
+    "hints": [
+      "Умова `csat >= 4` дає булевий масив.",
+      "Середнє булевого масиву — частка.",
+      "Помножте на 100 і округліть."
+    ],
+    "explanation": "CSAT = 80,0%: хороший рівень (орієнтир 80–85%)."
+  },
+  {
+    "id": "m5-nps-boot",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: задоволеність",
+    "title": "Бутстреп-інтервал NPS",
+    "statement": "У `boot` — NPS 2000 бутстреп-перевибірок вихідної вибірки `scores`. Знайдіть 95% інтервал як 2,5-й і 97,5-й перцентилі (`np.percentile`). Збережіть у `result` список `[нижня, верхня]`, значення округліть до 1 знаку.",
+    "datasets": [],
+    "starter": "import numpy as np\n\n# відповіді на питання NPS (0–10) за кількістю респондентів з кожною оцінкою\ncounts = [20, 10, 20, 30, 30, 50, 50, 100, 200, 220, 270]\nscores = np.repeat(np.arange(11), counts)\n\ndef nps(x):\n    return 100 * ((x >= 9).mean() - (x <= 6).mean())\n\nrng = np.random.default_rng(11)\nboot = np.array([nps(rng.choice(scores, size=len(scores))) for _ in range(2000)])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\n# відповіді на питання NPS (0–10) за кількістю респондентів з кожною оцінкою\ncounts = [20, 10, 20, 30, 30, 50, 50, 100, 200, 220, 270]\nscores = np.repeat(np.arange(11), counts)\n\ndef nps(x):\n    return 100 * ((x >= 9).mean() - (x <= 6).mean())\n\nrng = np.random.default_rng(11)\nboot = np.array([nps(rng.choice(scores, size=len(scores))) for _ in range(2000)])\nlo, hi = np.percentile(boot, [2.5, 97.5])\nresult = [round(lo, 1), round(hi, 1)]",
+    "hints": [
+      "`np.percentile(boot, [2.5, 97.5])` повертає дві межі.",
+      "Розпакуйте результат у `lo, hi`.",
+      "Округліть до 1 знаку."
+    ],
+    "explanation": "NPS = 28 з інтервалом приблизно [23; 33]: на 1000 відповідях точність ±5 пунктів."
+  },
+  {
+    "id": "m5-rfm-recency",
+    "type": "python",
+    "level": 2,
+    "topic": "Метрики: ритейл",
+    "title": "Давність покупки (Recency)",
+    "statement": "У `u` для кожного покупця порахувано `orders` (кількість замовлень), `revenue` і `recency_days` (днів від останнього замовлення до 1 січня 2026). Збережіть у `result` словник `{\"median_recency\": ..., \"active_30d\": ..., \"avg_orders\": ...}`: медіана давності (дні, округлити до цілого), кількість покупців із давністю не більше 30 днів і середня кількість замовлень на покупця (1 знак).",
+    "datasets": [
+      "orders",
+      "order_items"
+    ],
+    "starter": "import pandas as pd\n\ndone = orders[orders[\"status\"] == \"completed\"][[\"id\", \"user_id\", \"ordered_at\"]]\nit = order_items.assign(revenue=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"]).merge(done, left_on=\"order_id\", right_on=\"id\")\nasof = pd.Timestamp(\"2026-01-01\")\nu = it.groupby(\"user_id\").agg(last=(\"ordered_at\", \"max\"), orders=(\"order_id\", \"nunique\"), revenue=(\"revenue\", \"sum\"))\nu[\"recency_days\"] = (asof - u[\"last\"]).dt.days\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ndone = orders[orders[\"status\"] == \"completed\"][[\"id\", \"user_id\", \"ordered_at\"]]\nit = order_items.assign(revenue=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"]).merge(done, left_on=\"order_id\", right_on=\"id\")\nasof = pd.Timestamp(\"2026-01-01\")\nu = it.groupby(\"user_id\").agg(last=(\"ordered_at\", \"max\"), orders=(\"order_id\", \"nunique\"), revenue=(\"revenue\", \"sum\"))\nu[\"recency_days\"] = (asof - u[\"last\"]).dt.days\nresult = {\"median_recency\": round(u[\"recency_days\"].median()), \"active_30d\": int((u[\"recency_days\"] <= 30).sum()), \"avg_orders\": round(u[\"orders\"].mean(), 1)}",
+    "hints": [
+      "`u[\"recency_days\"].median()` — медіана.",
+      "Кількість з давністю ≤ 30: `(u[\"recency_days\"] <= 30).sum()`.",
+      "Середня кількість замовлень — `u[\"orders\"].mean()`."
+    ],
+    "explanation": "Медіанний клієнт не купував 245 днів: значна частина бази «спить»."
+  },
+  {
+    "id": "m5-abc-count",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: ритейл",
+    "title": "ABC-аналіз: кількість товарів у класі A",
+    "statement": "У `p` — виручка виконаних замовлень за товарами, відсортована за спаданням. Розрахуйте накопичену частку виручки `cum_share` і знайдіть кількість товарів класу A (кумулятивна частка ≤ 0,80) та частку виручки, яку вони дають (у відсотках, 1 знак). Збережіть у `result` словник `{\"a_products\": ..., \"a_share_pct\": ...}`.",
+    "datasets": [
+      "orders",
+      "order_items"
+    ],
+    "starter": "import pandas as pd\n\ndone = orders[orders[\"status\"] == \"completed\"][[\"id\"]]\nit = order_items.assign(revenue=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"]).merge(done, left_on=\"order_id\", right_on=\"id\")\np = it.groupby(\"product_id\")[\"revenue\"].sum().sort_values(ascending=False)\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ndone = orders[orders[\"status\"] == \"completed\"][[\"id\"]]\nit = order_items.assign(revenue=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"]).merge(done, left_on=\"order_id\", right_on=\"id\")\np = it.groupby(\"product_id\")[\"revenue\"].sum().sort_values(ascending=False)\ncum = p.cumsum() / p.sum()\na = p[cum <= 0.80]\nresult = {\"a_products\": len(a), \"a_share_pct\": round(a.sum() / p.sum() * 100, 1)}",
+    "hints": [
+      "Накопичена частка: `p.cumsum() / p.sum()`.",
+      "Клас A — товари, де частка ≤ 0,80: `p[cum <= 0.80]`.",
+      "Кількість товарів — `len(a)`, частка виручки — `a.sum() / p.sum() * 100`."
+    ],
+    "explanation": "54 з 300 товарів (18%) дають 80% виручки: правило Парето.",
+    "altSolution": "done = orders[orders[\"status\"] == \"completed\"][\"id\"]\nit = order_items[order_items[\"order_id\"].isin(done)]\nrev = (it[\"quantity\"] * it[\"unit_price\"] - it[\"discount\"]).groupby(it[\"product_id\"]).sum().sort_values(ascending=False)\ntotal = rev.sum()\nacc = a_sum = 0\nn = 0\nfor v in rev:\n    acc += v\n    if acc / total > 0.80:\n        break\n    n += 1\n    a_sum += v\nresult = {\"a_products\": n, \"a_share_pct\": round(a_sum / total * 100, 1)}"
+  },
+  {
+    "id": "m5-xyz-count",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: ритейл",
+    "title": "XYZ-аналіз асортименту",
+    "statement": "Для виконаних замовлень 2025 року порахуйте місячний попит (сума `quantity`) за кожним товаром (усі 12 місяців, пропуски — 0), коефіцієнт варіації `CV = std(ddof=0) / mean` і класифікуйте: X — CV ≤ 0,5, Y — 0,5 < CV ≤ 1, Z — CV > 1. Збережіть у `result` словник `{\"X\": ..., \"Y\": ..., \"Z\": ...}` — кількість товарів у кожному класі.",
+    "datasets": [
+      "orders",
+      "order_items"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\ndone = orders[(orders[\"status\"] == \"completed\") & (orders[\"ordered_at\"] >= \"2025-01-01\")][[\"id\", \"ordered_at\"]]\nit = order_items.merge(done, left_on=\"order_id\", right_on=\"id\")\nit[\"month\"] = it[\"ordered_at\"].dt.strftime(\"%Y-%m\")\nd = it.pivot_table(index=\"product_id\", columns=\"month\", values=\"quantity\", aggfunc=\"sum\", fill_value=0)\ncv = d.std(axis=1, ddof=0) / d.mean(axis=1)\nxyz = pd.cut(cv, [-1, 0.5, 1.0, 99], labels=[\"X\", \"Y\", \"Z\"])\ncounts = xyz.value_counts()\nresult = {k: int(counts[k]) for k in (\"X\", \"Y\", \"Z\")}",
+    "hints": [
+      "Таблиця «товар × місяць»: `pivot_table(index=\"product_id\", columns=\"month\", values=\"quantity\", aggfunc=\"sum\", fill_value=0)`.",
+      "CV = `d.std(axis=1, ddof=0) / d.mean(axis=1)`.",
+      "Класи: `pd.cut(cv, [-1, 0.5, 1.0, 99], labels=[\"X\", \"Y\", \"Z\"])`, потім `value_counts()`."
+    ],
+    "explanation": "106 стабільних (X), 179 коливних (Y) і 15 нерегулярних (Z) товарів."
+  },
+  {
+    "id": "m5-sql-top-products",
+    "type": "sql",
+    "level": 2,
+    "topic": "Метрики: ритейл",
+    "title": "Топ-5 товарів за виручкою",
+    "statement": "Для виконаних замовлень знайдіть п’ять товарів з найбільшою виручкою (`quantity * unit_price - discount`). Поверніть `product_id`, `revenue` (округліть до цілого) і `share_pct` — частку товару в загальній виручці у відсотках (2 знаки). Порядок — за спаданням виручки.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT i.product_id,\n       round(sum(i.quantity * i.unit_price - i.discount)) AS revenue,\n       round(100.0 * sum(i.quantity * i.unit_price - i.discount) / sum(sum(i.quantity * i.unit_price - i.discount)) OVER (), 2) AS share_pct\nFROM order_items i\nJOIN orders o ON o.id = i.order_id\nWHERE o.status = 'completed'\nGROUP BY i.product_id\nORDER BY sum(i.quantity * i.unit_price - i.discount) DESC\nLIMIT 5;",
+    "hints": [
+      "Виручка за товарами: `GROUP BY i.product_id`, `sum(quantity * unit_price - discount)`.",
+      "Частка в загальній виручці: `sum(sum(...)) OVER ()` рахується за всіма товарами до `LIMIT`.",
+      "Відсортуйте за сумою за спаданням і візьміть `LIMIT 5`."
+    ],
+    "explanation": "Віконна функція над агрегатом рахує частку за всіма товарами до застосування LIMIT.",
+    "ordered": true
+  }
+]

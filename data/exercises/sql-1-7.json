@@ -1,0 +1,414 @@
+[
+  {
+    "id": "sql-win-diff-from-category",
+    "type": "sql",
+    "level": 1,
+    "topic": "Вікна",
+    "title": "Відхилення ціни від середньої по категорії",
+    "statement": "Для перших п’яти товарів за `id` виведіть `id`, `name`, `price` і `diff_from_avg` — на скільки ціна відрізняється від середньої ціни **своєї категорії** (округліть різницю до гривні). Використовуйте віконну функцію.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id,\n       name,\n       price,\n       round(price - avg(price) OVER (PARTITION BY category)) AS diff_from_avg\nFROM products\nORDER BY id\nLIMIT 5;",
+    "hints": [
+      "Потрібні деталі товару та агрегат за його категорією одночасно — це віконна функція.",
+      "`avg(price) OVER (PARTITION BY category)` — середня ціна своєї категорії поруч із кожним рядком.",
+      "`ORDER BY id LIMIT 5` у кінці: вікно рахується за всіма товарами, а потім беруться перші п’ять."
+    ],
+    "explanation": "`LIMIT` застосовується після обчислення вікна: середні за категоріями пораховано за **всіма** товарами, а не лише за п’ятьма виведеними. Якби ви відфільтрували товари в `WHERE`, вікно усереднило б лише залишені.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-win-share-of-year",
+    "type": "sql",
+    "level": 2,
+    "topic": "Вікна",
+    "title": "Частка місяця у виручці року",
+    "statement": "Порахуйте виручку виконаних замовлень за місяцями 2025 року та частку кожного місяця в річній виручці. Стовпці: `month` (перше число місяця), `revenue` (округлена до гривні) і `pct_of_year` (відсоток, один знак). Відсортуйте за `month`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH monthly AS (\n  SELECT date_trunc('month', o.ordered_at)::date AS month,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n    AND o.ordered_at >= '2025-01-01' AND o.ordered_at < '2026-01-01'\n  GROUP BY 1\n)\nSELECT month,\n       round(revenue)                                   AS revenue,\n       round(100.0 * revenue / sum(revenue) OVER (), 1) AS pct_of_year\nFROM monthly\nORDER BY month;",
+    "hints": [
+      "Спочатку згрупуйте виручку за місяцями в CTE, потім використайте вікно на вже готових рядках.",
+      "Річний підсумок поруч із кожним місяцем: `sum(revenue) OVER ()`.",
+      "Частка: `100.0 * revenue / sum(revenue) OVER ()`, округлити до одного знака."
+    ],
+    "explanation": "Вікно над результатом `GROUP BY` — часта комбінація: групування дає рядки потрібного зерна, а вікно додає порівняння з цілим. Усі відсотки в сумі мають давати 100, це зручна самоперевірка.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-win-no-collapse",
+    "type": "sql",
+    "level": 3,
+    "topic": "Вікна",
+    "title": "Кількість замовлень користувача поруч із кожним замовленням",
+    "statement": "Для замовлень користувача з `id = 1` виведіть `id`, `ordered_at` і `user_orders` — скільки всього замовлень має цей користувач (у всіх статусах), повторене в кожному рядку. Відсортуйте за `ordered_at`, потім за `id`. Умову за користувачем поставте у зовнішньому запиті.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id, ordered_at, user_orders\nFROM (\n  SELECT id, user_id, ordered_at,\n         count(*) OVER (PARTITION BY user_id) AS user_orders\n  FROM orders\n) t\nWHERE user_id = 1\nORDER BY ordered_at, id;",
+    "hints": [
+      "Лічильник за користувачем поруч із кожним рядком — `count(*) OVER (PARTITION BY user_id)`.",
+      "Якщо фільтрувати за користувачем у `WHERE` того самого запиту, вікно рахується лише за його рядками — це допустимо, але для навчання винесіть вікно в підзапит.",
+      "Зовнішній запит фільтрує `WHERE user_id = 1` за вже обчисленим вікном."
+    ],
+    "explanation": "У цьому завданні обидва варіанти дають одне число, бо партиція — користувач, і фільтр — той самий користувач. Але звичка обчислювати вікно в підзапиті й фільтрувати ззовні захищає від помилок, коли умова не збігається з партицією.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-rank-top2-per-category",
+    "type": "sql",
+    "level": 2,
+    "topic": "Ранжування",
+    "title": "Два найдорожчі товари категорії",
+    "statement": "Для кожної категорії виведіть два найдорожчі товари: `category`, `name`, `price`, `rn` (місце всередині категорії). За однакових цін — за назвою. Відсортуйте за `category`, потім за `rn`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT category, name, price, rn\nFROM (\n  SELECT category, name, price,\n         row_number() OVER (PARTITION BY category ORDER BY price DESC, name) AS rn\n  FROM products\n) ranked\nWHERE rn <= 2\nORDER BY category, rn;",
+    "hints": [
+      "Потрібно пронумерувати товари всередині категорії за спаданням ціни: `row_number() OVER (PARTITION BY category ORDER BY price DESC, name)`.",
+      "Фільтрувати за номером у тому самому `SELECT` не можна — загорніть запит у підзапит.",
+      "`WHERE rn <= 2` у зовнішньому запиті."
+    ],
+    "explanation": "Тай-брейкер `name` робить номери відтворюваними за однакової ціни. Це шаблон «топ-N на групу», яким користуються постійно.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "altSolution": "SELECT category, name, price, rn\nFROM (\n  SELECT p.category, p.name, p.price,\n         1 + (SELECT count(*)\n              FROM products q\n              WHERE q.category = p.category\n                AND (q.price > p.price OR (q.price = p.price AND q.name < p.name))) AS rn\n  FROM products p\n) t\nWHERE rn <= 2\nORDER BY category, rn;"
+  },
+  {
+    "id": "sql-rank-vs-dense-ties",
+    "type": "sql",
+    "level": 2,
+    "topic": "Ранжування",
+    "title": "Однакові ціни: RANK і DENSE_RANK",
+    "statement": "У категорії «Книги» кілька книг коштують **410** гривень. Виведіть їхні `name`, `price`, `rnk` (`RANK` за спаданням ціни серед **усіх** книг) і `dense_rnk` (`DENSE_RANK` за тими самими правилами). Відсортуйте за `name`.\n\nПідказка: ранги потрібно рахувати за всією категорією, а відбір за ціною зробити ззовні.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT name, price, rnk, dense_rnk\nFROM (\n  SELECT name, price,\n         rank()       OVER (ORDER BY price DESC) AS rnk,\n         dense_rank() OVER (ORDER BY price DESC) AS dense_rnk\n  FROM products\n  WHERE category = 'Книги'\n) t\nWHERE price = 410\nORDER BY name;",
+    "hints": [
+      "Обидва ранги рахуються всередині підзапиту за всіма товарами категорії «Книги» (`WHERE category = 'Книги'`).",
+      "Фільтр за ціною 410 поставте ззовні, інакше ранг порахується лише серед цих трьох книг.",
+      "`rank() OVER (ORDER BY price DESC)` і `dense_rank() OVER (ORDER BY price DESC)` дають різні числа через пропуски після нічиїх."
+    ],
+    "explanation": "Три книги по 410 гривень ділять один ранг, але `RANK` і `DENSE_RANK` відрізняються: через раніше зустрінуті нічиї `RANK` «перестрибнув» через кілька місць, а `DENSE_RANK` нумерує рівні цін підряд. Якби фільтр за ціною стояв усередині, вікно рахувалося б лише за трьома книгами, і результат був би неправильним.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-rank-dense-second-price",
+    "type": "sql",
+    "level": 2,
+    "topic": "Ранжування",
+    "title": "Другий ціновий рівень",
+    "statement": "Для кожної категорії знайдіть товари, ціна яких — **друга за величиною серед різних цін** цієї категорії. Виведіть `category`, `name`, `price`. Відсортуйте за `category`, потім за `name`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT category, name, price\nFROM (\n  SELECT category, name, price,\n         dense_rank() OVER (PARTITION BY category ORDER BY price DESC) AS dr\n  FROM products\n) ranked\nWHERE dr = 2\nORDER BY category, name;",
+    "hints": [
+      "«Друга за величиною серед різних цін» — це другий рівень без пропусків за нічиїх.",
+      "Потрібна функція, яка не пропускає номери після нічиїх: `dense_rank()`.",
+      "Фільтр `dr = 2` ставте у зовнішньому запиті."
+    ],
+    "explanation": "`RANK` після двох лідерів з однаковою ціною видав би 3 і пропустив би 2; для питань виду «n-й рівень» потрібен `DENSE_RANK`. Це найчастіша постановка питання про «другу зарплату».",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "WITH second AS (\n  SELECT category, max(price) AS p2\n  FROM products p\n  WHERE price < (SELECT max(price) FROM products q WHERE q.category = p.category)\n  GROUP BY category\n)\nSELECT p.category, p.name, p.price\nFROM products p\nJOIN second s ON s.category = p.category AND p.price = s.p2\nORDER BY p.category, p.name;"
+  },
+  {
+    "id": "sql-rank-revenue-quartiles",
+    "type": "sql",
+    "level": 3,
+    "topic": "NTILE",
+    "title": "Квартилі покупців за виручкою",
+    "statement": "Поділіть покупців (з виконаними замовленнями) на чотири квартилі за виручкою: перший — найприбутковіші. Для кожного квартиля виведіть `quartile`, `buyers` (кількість покупців) і `pct_of_revenue` — частку квартиля у загальній виручці у відсотках (один знак). Відсортуйте за `quartile`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH user_revenue AS (\n  SELECT o.user_id,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.user_id\n),\nquartiles AS (\n  SELECT user_id, revenue,\n         ntile(4) OVER (ORDER BY revenue DESC) AS quartile\n  FROM user_revenue\n)\nSELECT quartile,\n       count(*) AS buyers,\n       round(100.0 * sum(revenue) / sum(sum(revenue)) OVER (), 1) AS pct_of_revenue\nFROM quartiles\nGROUP BY quartile\nORDER BY quartile;",
+    "hints": [
+      "Спочатку виручка на покупця (CTE), потім `ntile(4) OVER (ORDER BY revenue DESC)` — номер квартиля.",
+      "Далі групування за квартилем: кількість покупців і сума виручки.",
+      "Частка квартиля: `100.0 * sum(revenue) / sum(sum(revenue)) OVER ()` — вікно поверх агрегату."
+    ],
+    "explanation": "Результат показує концентрацію виручки: верхній квартиль приносить значно більше чверті. Такий аналіз — основа сегментації клієнтів і правила Парето.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-offset-mom-growth",
+    "type": "sql",
+    "level": 2,
+    "topic": "LAG",
+    "title": "Зростання виручки до попереднього місяця",
+    "statement": "Порахуйте виручку виконаних замовлень за місяцями та для місяців 2025 року виведіть `month`, `revenue` (округлена до гривні), `prev_revenue` — виручку попереднього місяця (до гривні) і `growth_pct` — зростання у відсотках з одним знаком. Січень 2025 має порівнюватися з груднем 2024. Відсортуйте за `month`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH monthly AS (\n  SELECT date_trunc('month', o.ordered_at)::date AS month,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY 1\n),\nwith_prev AS (\n  SELECT month,\n         revenue,\n         lag(revenue) OVER (ORDER BY month) AS prev_revenue\n  FROM monthly\n)\nSELECT month,\n       round(revenue)      AS revenue,\n       round(prev_revenue) AS prev_revenue,\n       round(100.0 * (revenue - prev_revenue) / prev_revenue, 1) AS growth_pct\nFROM with_prev\nWHERE month >= '2025-01-01'\nORDER BY month;",
+    "hints": [
+      "Виручка за місяцями — у CTE; далі віконна функція `lag(revenue) OVER (ORDER BY month)`.",
+      "Фільтр за 2025 роком ставте **ззовні** вікна: інакше у січня зникне грудень.",
+      "Зростання: `100.0 * (revenue - prev_revenue) / prev_revenue`, округлення до одного знака."
+    ],
+    "explanation": "Якщо поставити умову `month >= '2025-01-01'` у перший CTE, `LAG` для січня залишиться без значення і поверне NULL. Вікно потрібно обчислювати за повною історією, а період відбирати після.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "altSolution": "WITH monthly AS (\n  SELECT date_trunc('month', o.ordered_at)::date AS month,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY 1\n)\nSELECT m.month,\n       round(m.revenue) AS revenue,\n       round(p.revenue) AS prev_revenue,\n       round(100.0 * (m.revenue - p.revenue) / p.revenue, 1) AS growth_pct\nFROM monthly m\nLEFT JOIN monthly p ON p.month = m.month - interval '1 month'\nWHERE m.month >= '2025-01-01'\nORDER BY m.month;"
+  },
+  {
+    "id": "sql-offset-days-between",
+    "type": "sql",
+    "level": 2,
+    "topic": "LAG",
+    "title": "Дні між замовленнями користувача",
+    "statement": "Для замовлень користувача з `id = 1` (усі статуси) виведіть `order_id`, `day` (дата замовлення) і `days_since_prev` — кількість днів з попереднього замовлення цього користувача (для першого — порожньо). Відсортуйте за часом замовлення, потім за `id`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT id AS order_id,\n       ordered_at::date AS day,\n       ordered_at::date - lag(ordered_at::date) OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS days_since_prev\nFROM orders\nWHERE user_id = 1\nORDER BY ordered_at, id;",
+    "hints": [
+      "Попереднє значення дає `lag(ordered_at::date) OVER (PARTITION BY user_id ORDER BY ordered_at, id)`.",
+      "Різниця двох дат — кількість днів: `ordered_at::date - lag(...)`.",
+      "`WHERE user_id = 1` можна поставити в тому самому запиті: розбиття йде за користувачем, тож сусідів з інших користувачів немає."
+    ],
+    "explanation": "Для одного користувача фільтр у `WHERE` безпечний, бо партиція збігається з умовою. Для першого замовлення результат NULL — «попереднього замовлення не було».",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-offset-avg-gap",
+    "type": "sql",
+    "level": 3,
+    "topic": "LAG",
+    "title": "Середня пауза між замовленнями",
+    "statement": "Порахуйте, скільки днів у середньому минає між двома послідовними виконаними замовленнями одного користувача. Виведіть `avg_days` з одним знаком після коми. Паузи у перших замовлень не враховуйте.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH gaps AS (\n  SELECT ordered_at::date - lag(ordered_at::date) OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS days_gap\n  FROM orders\n  WHERE status = 'completed'\n)\nSELECT round(avg(days_gap), 1) AS avg_days\nFROM gaps\nWHERE days_gap IS NOT NULL;",
+    "hints": [
+      "Спочатку для кожного замовлення потрібен проміжок із попереднім замовленням того самого користувача — це `lag` за партицією користувача.",
+      "Потім усередніть ці проміжки. У перших замовлень проміжок порожній, `avg` сам пропустить NULL.",
+      "Вікно не можна вкласти в `avg` напряму (віконна функція всередині агрегату) — тому потрібен проміжний CTE."
+    ],
+    "explanation": "Час між покупками — основа метрики «цикл покупки» та вибору вікна для розсилок. Корисно рахувати й медіану: рідкісні дуже довгі паузи роздувають середнє.",
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-offset-second-order",
+    "type": "sql",
+    "level": 3,
+    "topic": "NTH_VALUE",
+    "title": "Дата другого замовлення",
+    "statement": "Для користувачів з `id` від 1 до 5 виведіть `user_id` і `second_order_at` — час їхнього другого за рахунком замовлення (за часом, потім за `id`). Якщо другого замовлення немає, значення порожнє. Кожен користувач — один рядок, відсортуйте за `user_id`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT DISTINCT u.id AS user_id,\n       nth_value(o.ordered_at, 2) OVER w AS second_order_at\nFROM users u\nLEFT JOIN orders o ON o.user_id = u.id\nWHERE u.id <= 5\nWINDOW w AS (PARTITION BY u.id ORDER BY o.ordered_at, o.id\n             ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)\nORDER BY user_id;",
+    "hints": [
+      "n-те значення у вікні повертає `nth_value(вираз, n)`.",
+      "Рамка за замовчуванням не бачить рядки «після поточного»; задайте широку: `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`.",
+      "Вікно дає значення в кожному рядку, тому залиште по одному рядку на користувача через `DISTINCT`."
+    ],
+    "explanation": "Широка рамка обов’язкова: із рамкою за замовчуванням у першому рядку друге замовлення ще «не видно», і повернеться NULL. `LEFT JOIN` зберігає користувачів без замовлень.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-frame-running-total",
+    "type": "sql",
+    "level": 2,
+    "topic": "Рамки вікна",
+    "title": "Накопичена виручка за 2025 рік",
+    "statement": "Порахуйте виручку завершених замовлень (`quantity * unit_price - discount`) за місяцями та накопичену виручку **з початку даних**. Виведіть `month` (перше число місяця), `revenue`, `running_total` (обидва округліть до цілих) лише для 2025 року. Відсортуйте за `month`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH monthly AS (\n  SELECT date_trunc('month', o.ordered_at)::date AS month,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY 1\n),\nrunning AS (\n  SELECT month,\n         revenue,\n         sum(revenue) OVER (ORDER BY month) AS running_total\n  FROM monthly\n)\nSELECT month,\n       round(revenue) AS revenue,\n       round(running_total) AS running_total\nFROM running\nWHERE month >= '2025-01-01' AND month < '2026-01-01'\nORDER BY month;",
+    "hints": [
+      "Спочатку в CTE отримайте виручку за місяцями: `date_trunc('month', ordered_at)::date`.",
+      "Наростаючий підсумок — `sum(revenue) OVER (ORDER BY month)`. Порахуйте його в другому CTE за всіма місяцями.",
+      "`WHERE` у тому самому `SELECT`, що й вікно, виконується раніше за вікно. Тому фільтр за 2025 роком ставте у зовнішньому запиті, поверх готового наростаючого підсумку."
+    ],
+    "explanation": "Рамка за замовчуванням за наявності `ORDER BY` йде від початку партиції до поточного рядка, тому одного `sum() OVER (ORDER BY month)` достатньо. Вікно рахується у другому CTE за всіма місяцями, а фільтр за роком стоїть у зовнішньому запиті: так у січні 2025 накопичений підсумок уже включає весь 2024 рік. Якби написати `WHERE month >= '2025-01-01'` у тому самому `SELECT`, що й вікно, рядки 2024 року відсіклися б до обчислення, і накопичення почалося б із нуля.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "altSolution": "WITH monthly AS (\n  SELECT date_trunc('month', o.ordered_at)::date AS month,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY 1\n)\nSELECT m.month,\n       round(m.revenue) AS revenue,\n       round((SELECT sum(m2.revenue) FROM monthly m2 WHERE m2.month <= m.month)) AS running_total\nFROM monthly m\nWHERE m.month >= '2025-01-01' AND m.month < '2026-01-01'\nORDER BY m.month;"
+  },
+  {
+    "id": "sql-frame-ma7",
+    "type": "sql",
+    "level": 3,
+    "topic": "Рамки вікна",
+    "title": "Ковзне середнє замовлень за 7 днів",
+    "statement": "Порахуйте кількість завершених замовлень за днями (`ordered_at::date`) і ковзне середнє за 7 останніх днів, включно з поточним. Виведіть `day`, `orders` і `ma7` (округліть до 1 знака) для днів **з 7 по 14 березня 2025** включно. Середнє має рахуватися за даними, починаючи з ранніших днів (фільтр за датами — ззовні). Відсортуйте за `day`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH daily AS (\n  SELECT ordered_at::date AS day, count(*) AS orders\n  FROM orders\n  WHERE status = 'completed'\n  GROUP BY 1\n),\nsmoothed AS (\n  SELECT day,\n         orders,\n         avg(orders) OVER (ORDER BY day ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS ma7\n  FROM daily\n)\nSELECT day, orders, round(ma7, 1) AS ma7\nFROM smoothed\nWHERE day BETWEEN '2025-03-07' AND '2025-03-14'\nORDER BY day;",
+    "hints": [
+      "Спочатку в CTE порахуйте `count(*)` за `ordered_at::date` для завершених замовлень.",
+      "Рамка: `ROWS BETWEEN 6 PRECEDING AND CURRENT ROW` — це шість попередніх рядків і поточний. Порахуйте ковзне середнє в другому CTE за всіма днями.",
+      "Фільтр `WHERE day BETWEEN …` ставте у зовнішньому запиті: у тому самому `SELECT`, що й вікно, він виконався б раніше за вікно."
+    ],
+    "explanation": "Вікно рахується в другому CTE за всім рядом днів, і лише потім зовнішній запит відбирає потрібні дати, тому для 7 березня доступні шість попередніх днів. Якби поставити `WHERE day BETWEEN …` в один `SELECT` із вікном або всередину першого CTE, перші рядки отримали б неповні рамки: середнє за 7 березня порахувалося б за одним днем.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "altSolution": "WITH daily AS (\n  SELECT ordered_at::date AS day, count(*) AS orders\n  FROM orders\n  WHERE status = 'completed'\n  GROUP BY 1\n),\nnumbered AS (\n  SELECT day, orders, row_number() OVER (ORDER BY day) AS rn\n  FROM daily\n)\nSELECT a.day, a.orders, round(avg(b.orders), 1) AS ma7\nFROM numbered a\nJOIN numbered b ON b.rn BETWEEN a.rn - 6 AND a.rn\nWHERE a.day BETWEEN '2025-03-07' AND '2025-03-14'\nGROUP BY a.day, a.orders\nORDER BY a.day;"
+  },
+  {
+    "id": "sql-frame-rows-vs-range",
+    "type": "sql",
+    "level": 3,
+    "topic": "Рамки вікна",
+    "title": "ROWS і RANGE за однакових цін",
+    "statement": "У категорії «Книги» є дві книги по 600 гривень. Виведіть для них `name`, `price`, `range_sum` (накопичена сума цін за замовчуванням, `ORDER BY price`) і `rows_sum` (накопичена сума з `ORDER BY price, name` і рамкою `ROWS`). Накопичення рахуйте за **всією** категорією, відбір за ціною 600 — ззовні. Відсортуйте за `name`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT name, price, range_sum, rows_sum\nFROM (\n  SELECT name, price,\n         sum(price) OVER (ORDER BY price) AS range_sum,\n         sum(price) OVER (ORDER BY price, name ROWS UNBOUNDED PRECEDING) AS rows_sum\n  FROM products\n  WHERE category = 'Книги'\n) t\nWHERE price = 600\nORDER BY name;",
+    "hints": [
+      "Обидва накопичення рахуйте в підзапиті за всіма книгами; фільтр `price = 600` — ззовні.",
+      "`range_sum`: `sum(price) OVER (ORDER BY price)` (рамка за замовчуванням — RANGE).",
+      "`rows_sum`: `sum(price) OVER (ORDER BY price, name ROWS UNBOUNDED PRECEDING)`."
+    ],
+    "explanation": "За `RANGE` обидві книги з ціною 600 — «рівні» рядки і бачать одну й ту саму суму. За `ROWS` накопичення йде порядково: перша книга отримує менше за другу на її ціну.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-frame-last-value",
+    "type": "sql",
+    "level": 3,
+    "topic": "Рамки вікна",
+    "title": "Ціна найдорожчої книги поруч із кожною",
+    "statement": "Для книг категорії «Книги» з ціною не нижче 600 виведіть `name`, `price` і `top_price` — ціну найдорожчої книги категорії, отриману через `last_value` з правильною рамкою. Відсортуйте за `price`, потім за `name`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT name, price, top_price\nFROM (\n  SELECT name, price,\n         last_value(price) OVER (ORDER BY price, name\n                                 ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS top_price\n  FROM products\n  WHERE category = 'Книги'\n) t\nWHERE price >= 600\nORDER BY price, name;",
+    "hints": [
+      "Для `last_value(price)` потрібне вікно з сортуванням за `price` (і `name` для однозначності).",
+      "Додайте рамку `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`, інакше повернеться ціна поточного рядка.",
+      "Відбір `price >= 600` зробіть ззовні, щоб вікно бачило всю категорію."
+    ],
+    "explanation": "З рамкою за замовчуванням `last_value` дорівнював би ціні поточного рядка. Розширення рамки до кінця партиції дає однаковий `top_price` у всіх рядках.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-frame-index-base",
+    "type": "sql",
+    "level": 3,
+    "topic": "Рамки вікна",
+    "title": "Індекс виручки до першого місяця",
+    "statement": "Побудуйте індекс виручки виконаних замовлень: виручка кожного місяця **2025 року** у відсотках від виручки січня 2025 (січень = 100). Виведіть `month`, `revenue` (округліть до цілих) і `idx` (округліть до цілих). Перший рядок беріть як базу — фільтр за 2025 роком поставте всередині CTE. Відсортуйте за `month`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH monthly AS (\n  SELECT date_trunc('month', o.ordered_at)::date AS month,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n    AND o.ordered_at >= '2025-01-01' AND o.ordered_at < '2026-01-01'\n  GROUP BY 1\n)\nSELECT month,\n       round(revenue) AS revenue,\n       round(100.0 * revenue / first_value(revenue) OVER (ORDER BY month)) AS idx\nFROM monthly\nORDER BY month;",
+    "hints": [
+      "Спочатку отримайте виручку за місяцями лише за 2025 рік: умову за датою можна поставити в `WHERE` всередині CTE.",
+      "База індексу — `first_value(revenue) OVER (ORDER BY month)`.",
+      "`idx = 100.0 * revenue / first_value(...)`, округліть `round(...)`."
+    ],
+    "explanation": "Якщо обмежити ряд 2025 роком до вікна, перший рядок — січень 2025, і `first_value` повертає саме його. Рамка за замовчуванням починається з початку партиції, тому `first_value` працює без явної рамки.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-classic-dedup-events",
+    "type": "sql",
+    "level": 3,
+    "topic": "Класичні завдання",
+    "title": "Скільки дублів у подіях",
+    "statement": "Дублями вважаються рядки `events`, у яких збігаються `user_id`, `session_id`, `event_ts`, `event_type` і `product_id` (NULL вважається рівним NULL). Порахуйте `unique_events` — скільки рядків залишиться після дедуплікації — і `duplicates` — скільки рядків зайві.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH numbered AS (\n  SELECT row_number() OVER (\n           PARTITION BY user_id, session_id, event_ts, event_type, product_id\n           ORDER BY id) AS rn\n  FROM events\n)\nSELECT count(*) FILTER (WHERE rn = 1) AS unique_events,\n       count(*) FILTER (WHERE rn > 1) AS duplicates\nFROM numbered;",
+    "hints": [
+      "Нумерувати потрібно всередині групи однакових рядків: `PARTITION BY` з усіма п’ятьма стовпцями.",
+      "`row_number() OVER (PARTITION BY … ORDER BY id)` присвоїть 1 одному рядку з групи, решті — 2, 3 і далі.",
+      "Далі порахуйте `count(*) FILTER (WHERE rn = 1)` і `count(*) FILTER (WHERE rn > 1)`."
+    ],
+    "explanation": "У `PARTITION BY` NULL-значення потрапляють в одну групу, тож дублі з `product_id IS NULL` теж знаходяться (на відміну від `=`, де NULL = NULL дає невідомо).",
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT count(*) AS unique_events,\n       (SELECT count(*) FROM events) - count(*) AS duplicates\nFROM (\n  SELECT DISTINCT user_id, session_id, event_ts, event_type, product_id\n  FROM events\n) t;"
+  },
+  {
+    "id": "sql-classic-first-order",
+    "type": "sql",
+    "level": 2,
+    "topic": "Класичні завдання",
+    "title": "Перше завершене замовлення користувача",
+    "statement": "Для користувачів з `id` від 1 до 5 виведіть перше за часом **завершене** замовлення: `user_id`, `order_id`, `ordered_at`. Якщо часи збігаються, беріть замовлення з меншим `id`. Відсортуйте за `user_id`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT user_id, order_id, ordered_at\nFROM (\n  SELECT user_id, id AS order_id, ordered_at,\n         row_number() OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS rn\n  FROM orders\n  WHERE status = 'completed'\n) t\nWHERE rn = 1 AND user_id <= 5\nORDER BY user_id;",
+    "hints": [
+      "Потрібна нумерація замовлень усередині користувача: `PARTITION BY user_id ORDER BY ordered_at, id`.",
+      "Умову `status = 'completed'` ставте всередині підзапиту: нумеруються лише завершені замовлення.",
+      "Номер 1 відбирається ззовні: `WHERE rn = 1`."
+    ],
+    "explanation": "Фільтр за статусом усередині підзапиту потрібен, щоб «перший» означало перше **завершене** замовлення, а не перше замовлення взагалі. Користувач 2 не потрапляє в результат, бо в нього немає завершених замовлень.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "altSolution": "SELECT DISTINCT ON (user_id) user_id, id AS order_id, ordered_at\nFROM orders\nWHERE status = 'completed' AND user_id <= 5\nORDER BY user_id, ordered_at, id;"
+  },
+  {
+    "id": "sql-classic-month-streak",
+    "type": "sql",
+    "level": 3,
+    "topic": "Класичні завдання",
+    "title": "Найдовші серії покупок за місяцями",
+    "statement": "Знайдіть три найдовші серії **підряд ідучих місяців**, у кожному з яких користувач зробив принаймні одне завершене замовлення. Виведіть `user_id`, `start_month`, `end_month` (перші числа місяців) і `months` — довжину серії. Сортування: довжина за спаданням, потім `user_id`, потім `start_month`. Беріть три перші рядки.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH user_months AS (\n  SELECT DISTINCT user_id, date_trunc('month', ordered_at)::date AS month\n  FROM orders\n  WHERE status = 'completed'\n),\nnumbered AS (\n  SELECT user_id, month,\n         (extract(year FROM month) * 12 + extract(month FROM month))::int\n           - row_number() OVER (PARTITION BY user_id ORDER BY month)::int AS island\n  FROM user_months\n)\nSELECT user_id,\n       min(month) AS start_month,\n       max(month) AS end_month,\n       count(*)   AS months\nFROM numbered\nGROUP BY user_id, island\nORDER BY months DESC, user_id, start_month\nLIMIT 3;",
+    "hints": [
+      "Спочатку отримайте унікальні пари `(user_id, місяць)`: `DISTINCT` і `date_trunc('month', ordered_at)::date`.",
+      "Перетворіть місяць на число `year * 12 + month` і віднімайте від нього номер рядка з `row_number() OVER (PARTITION BY user_id ORDER BY month)` — усередині серії підряд ідучих місяців різниця стала.",
+      "Згрупуйте за `(user_id, island)`: `min(month)`, `max(month)`, `count(*)`. Далі відсортуйте і візьміть `LIMIT 3`."
+    ],
+    "explanation": "Різниця «порядковий номер місяця мінус номер рядка» однакова для місяців підряд і змінюється після пропуску. Групування за нею і збирає серії.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-classic-day-streak",
+    "type": "sql",
+    "level": 3,
+    "topic": "Класичні завдання",
+    "title": "Рекордний стрік активності за днями",
+    "statement": "Для кожного користувача знайдіть серії **підряд ідучих днів**, у які в нього були події в `events`. Виведіть п’ять найдовших серій: `user_id`, `start_day`, `end_day`, `days`. Сортування: `days` за спаданням, потім `user_id`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH active_days AS (\n  SELECT DISTINCT user_id, event_ts::date AS day\n  FROM events\n),\nnumbered AS (\n  SELECT user_id, day,\n         day - (row_number() OVER (PARTITION BY user_id ORDER BY day))::int AS island\n  FROM active_days\n)\nSELECT user_id,\n       min(day) AS start_day,\n       max(day) AS end_day,\n       count(*) AS days\nFROM numbered\nGROUP BY user_id, island\nORDER BY days DESC, user_id\nLIMIT 5;",
+    "hints": [
+      "Спочатку `SELECT DISTINCT user_id, event_ts::date AS day` — один день не має рахуватися двічі.",
+      "`day - (row_number() OVER (PARTITION BY user_id ORDER BY day))::int` дає однакове значення для дат підряд.",
+      "`GROUP BY user_id, island` і `min(day)`, `max(day)`, `count(*)`; далі `ORDER BY days DESC, user_id LIMIT 5`."
+    ],
+    "explanation": "Віднімання цілого числа від дати в PostgreSQL дає дату, тому `day - rn` однаковий у днів підряд. Без `DISTINCT` повторні події в один день зламали б нумерацію.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-classic-sessions",
+    "type": "sql",
+    "level": 3,
+    "topic": "Класичні завдання",
+    "title": "Число сесій за паузою 30 хвилин",
+    "statement": "Розбийте події користувачів **1215 і 1472** на сесії: нова сесія починається, якщо попередньої події користувача немає або пауза більша за 30 хвилин. Виведіть `user_id` і `sessions` — кількість сесій. Порядок подій: `event_ts`, потім `id`. Відсортуйте за `user_id`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH ev AS (\n  SELECT user_id,\n         event_ts,\n         lag(event_ts) OVER (PARTITION BY user_id ORDER BY event_ts, id) AS prev_ts\n  FROM events\n  WHERE user_id IN (1215, 1472)\n)\nSELECT user_id,\n       count(*) FILTER (WHERE prev_ts IS NULL OR event_ts - prev_ts > interval '30 minutes') AS sessions\nFROM ev\nGROUP BY user_id\nORDER BY user_id;",
+    "hints": [
+      "`lag(event_ts) OVER (PARTITION BY user_id ORDER BY event_ts, id)` дає час попередньої події.",
+      "Початок сесії — рядки, де `prev_ts IS NULL` або `event_ts - prev_ts > interval '30 minutes'`.",
+      "Кількість сесій — кількість таких рядків: `count(*) FILTER (WHERE …)` з групуванням за користувачем."
+    ],
+    "explanation": "Кожна сесія має рівно один стартовий рядок, тому кількість сесій дорівнює кількості рядків-стартів. Номери сесій (накопичена сума ознаки) потрібні, якщо треба ще й тривалість або склад.",
+    "ordered": true,
+    "checkColumnNames": true
+  }
+]

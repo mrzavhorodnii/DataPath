@@ -1,0 +1,103 @@
+[
+  {
+    "id": "sql-dml-insert-returning",
+    "type": "sql",
+    "level": 1,
+    "topic": "INSERT, UPDATE, DELETE",
+    "title": "Додати товар",
+    "statement": "До таблиці `products` додайте товар: `id = 7`, `name = 'Колонка Lumio Beat 3'`, `category = 'Електроніка'`, `subcategory = 'Аудіо'`, `brand = 'Lumio'`, `price = 3490`, `cost = 1900`, `created_at = '2025-09-01'`, `is_active = true`. Потім виведіть `id`, `name`, `price` цього товару.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "INSERT INTO products (id, name, category, subcategory, brand, price, cost, created_at, is_active)\nVALUES (7, 'Колонка Lumio Beat 3', 'Електроніка', 'Аудіо', 'Lumio', 3490, 1900, '2025-09-01', true);\n\nSELECT id, name, price FROM products WHERE id = 7;",
+    "hints": [
+      "Використовуйте `INSERT INTO products (стовпці) VALUES (значення)`.",
+      "Перелічіть усі дев’ять стовпців у тому самому порядку, що й значення.",
+      "Після вставки виконайте `SELECT id, name, price FROM products WHERE id = 7`."
+    ],
+    "explanation": "Якщо пропустити обов’язковий стовпець без значення за замовчуванням, база видасть помилку. Альтернатива: `INSERT … RETURNING id, name, price` поверне результат одразу.",
+    "writable": true,
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-dml-update-price",
+    "type": "sql",
+    "level": 2,
+    "topic": "INSERT, UPDATE, DELETE",
+    "title": "Підняти ціни на електроніку",
+    "statement": "Збільште ціну всіх товарів категорії «Електроніка» на 10% (результат округліть до 2 знаків: `round(price * 1.10, 2)`). Потім виведіть `id` і `price` товарів цієї категорії, відсортувавши за `id`.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "UPDATE products\nSET price = round(price * 1.10, 2)\nWHERE category = 'Електроніка';\n\nSELECT id, price FROM products WHERE category = 'Електроніка' ORDER BY id;",
+    "hints": [
+      "Потрібен `UPDATE products SET price = … WHERE category = 'Електроніка'`.",
+      "Нова ціна — `round(price * 1.10, 2)`.",
+      "Перевірте результат запитом `SELECT id, price … ORDER BY id`."
+    ],
+    "explanation": "Без `WHERE` ціни зросли б у всіх товарів. Завжди перевіряйте умову `SELECT`-ом до зміни.",
+    "writable": true,
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-dml-delete-cancelled",
+    "type": "sql",
+    "level": 3,
+    "topic": "INSERT, UPDATE, DELETE",
+    "title": "Видалити скасовані замовлення",
+    "statement": "Видаліть усі замовлення зі статусом `cancelled` разом із їхніми позиціями в `order_items` (зовнішній ключ не дозволить видалити замовлення, поки на нього посилаються позиції). Після видалення виведіть кількість замовлень за статусами: `status`, `orders`, відсортувавши за `status`.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH removed_items AS (\n  DELETE FROM order_items\n  WHERE order_id IN (SELECT id FROM orders WHERE status = 'cancelled')\n  RETURNING order_id\n)\nDELETE FROM orders\nWHERE id IN (SELECT order_id FROM removed_items);\n\nSELECT status, count(*) AS orders\nFROM orders\nGROUP BY status\nORDER BY status;",
+    "hints": [
+      "Спочатку видаліть позиції замовлень зі статусом `cancelled`: `DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE …)`.",
+      "Потім видаліть самі замовлення: `DELETE FROM orders WHERE status = 'cancelled'`.",
+      "Перевірте підсумок: `SELECT status, count(*) AS orders FROM orders GROUP BY status ORDER BY status`."
+    ],
+    "explanation": "Порядок важливий: дочірні рядки видаляють раніше за батьківські. Дві команди поспіль або один запит із CTE дають однаковий результат.",
+    "writable": true,
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-dml-upsert-products",
+    "type": "sql",
+    "level": 3,
+    "topic": "INSERT, UPDATE, DELETE",
+    "title": "UPSERT цін",
+    "statement": "Виконайте UPSERT за таблицею `products`: товар з `id = 1` уже існує — встановіть йому ціну `42990` і собівартість `36000`; товар `id = 7` новий — додайте його як `'Колонка Lumio Beat 3'`, категорія `'Електроніка'`, підкатегорія `'Аудіо'`, бренд `'Lumio'`, ціна `3490`, собівартість `1900`, `created_at = '2025-09-01'`, `is_active = true`. Для наявного товару оновлюються лише `price` і `cost`. Потім виведіть `id`, `price`, `cost` товарів 1 і 7, відсортувавши за `id`.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "INSERT INTO products (id, name, category, subcategory, brand, price, cost, created_at, is_active)\nVALUES (1, 'Смартфон Nordex Pro 12', 'Електроніка', 'Смартфони', 'Nordex', 42990, 36000, '2025-01-01', true),\n       (7, 'Колонка Lumio Beat 3',  'Електроніка', 'Аудіо',     'Lumio',  3490,  1900,  '2025-09-01', true)\nON CONFLICT (id) DO UPDATE\n   SET price = EXCLUDED.price,\n       cost  = EXCLUDED.cost;\n\nSELECT id, price, cost FROM products WHERE id IN (1, 7) ORDER BY id;",
+    "hints": [
+      "Це `INSERT … VALUES` з двома рядками та обробкою конфлікту.",
+      "Конфлікт за первинним ключем: `ON CONFLICT (id) DO UPDATE SET …`.",
+      "У `SET` використовуйте `EXCLUDED.price` і `EXCLUDED.cost`; для наявного товару решта стовпців залишаються колишніми."
+    ],
+    "explanation": "UPSERT атомарний: не потрібно спочатку перевіряти наявність рядка окремим запитом, що захищає від гонок під час паралельних записів.",
+    "writable": true,
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-dml-update-from",
+    "type": "sql",
+    "level": 3,
+    "topic": "INSERT, UPDATE, DELETE",
+    "title": "Оновити міста за списком",
+    "statement": "Оновіть міста користувачів за списком виправлень: користувачу 6 встановіть `'Одеса'`, користувачу 3 — `'Краків'` (використовуйте `UPDATE … FROM (VALUES …)`). Потім виведіть `id`, `city` цих двох користувачів, відсортувавши за `id`.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "UPDATE users u\nSET city = v.city\nFROM (VALUES (6, 'Одеса'), (3, 'Краків')) AS v(id, city)\nWHERE u.id = v.id;\n\nSELECT id, city FROM users WHERE id IN (3, 6) ORDER BY id;",
+    "hints": [
+      "`UPDATE users u SET city = v.city FROM (…) AS v(id, city) WHERE u.id = v.id`.",
+      "Список виправлень задається конструкцією `VALUES (6, '…'), (3, '…')` з псевдонімом і іменами стовпців.",
+      "Наприкінці `SELECT id, city FROM users WHERE id IN (3, 6) ORDER BY id`."
+    ],
+    "explanation": "`VALUES` з псевдонімом працює як тимчасова таблиця виправлень; `WHERE` пов’язує її з оновлюваними рядками.",
+    "writable": true,
+    "ordered": true,
+    "checkColumnNames": true
+  }
+]

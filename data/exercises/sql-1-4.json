@@ -1,0 +1,356 @@
+[
+  {
+    "id": "sql-agg-buyers",
+    "type": "sql",
+    "level": 1,
+    "topic": "Агрегати",
+    "title": "Покупці та замовлення",
+    "statement": "Виведіть в одному рядку: `orders` — кількість замовлень, `buyers` — кількість **унікальних** покупців, `orders_per_buyer` — скільки в середньому замовлень припадає на покупця (округліть до двох знаків).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*)                                        AS orders,\n       count(DISTINCT user_id)                         AS buyers,\n       round(count(*) * 1.0 / count(DISTINCT user_id), 2) AS orders_per_buyer\nFROM orders;",
+    "hints": [
+      "Замовлення — `count(*)`, покупці — `count(DISTINCT user_id)`.",
+      "Третє число — їхнє відношення. Помножте чисельник на `1.0`, щоб ділення не було цілим.",
+      "`round(count(*) * 1.0 / count(DISTINCT user_id), 2)`"
+    ],
+    "explanation": "Метрика «замовлень на покупця» — одна з базових для утримання. Зверніть увагу: її рахують за тими, хто купив хоча б раз, а не за всіма зареєстрованими.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-agg-revenue",
+    "type": "sql",
+    "level": 2,
+    "topic": "Агрегати",
+    "title": "Виручка за позиціями",
+    "statement": "Порахуйте сумарну виручку за всіма позиціями замовлень: `quantity * unit_price - discount`. Виведіть одне число в стовпці `revenue`, округлене до гривні.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT round(sum(quantity * unit_price - discount)) AS revenue\nFROM order_items;",
+    "hints": [
+      "Усі потрібні стовпці лежать в `order_items`: кількість, ціна та знижка.",
+      "Виручка за позицією — `quantity * unit_price - discount`; сумуйте її по всій таблиці.",
+      "`round(sum(quantity * unit_price - discount))`"
+    ],
+    "explanation": "Виручка складається за позиціями; суми в `orders` не зберігається. Це валова виручка за всіма позиціями, включно зі скасованими замовленнями: щоб враховувати лише виконані, потрібно зв’язати позиції із замовленнями — це буде в уроках про з’єднання.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-agg-clean-age",
+    "type": "sql",
+    "level": 2,
+    "topic": "Агрегати",
+    "title": "Середній вік без сміття",
+    "statement": "Порахуйте середній вік користувачів, враховуючи лише правдоподібні значення — від 14 до 100 років включно. Виведіть `avg_age`, округлений до одного знака.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT round(avg(age), 1) AS avg_age\nFROM users\nWHERE age BETWEEN 14 AND 100;",
+    "hints": [
+      "Значення поза діапазоном (0, 150, 999 тощо) спотворюють середнє — відфільтруйте їх до розрахунку.",
+      "Для цілих чисел `BETWEEN 14 AND 100` коректно включає обидві межі.",
+      "`avg(age)` сам ігнорує NULL, додатково перевіряти не потрібно."
+    ],
+    "explanation": "Це приклад того, як очищення даних входить до визначення метрики. Різницю з «сліпим» `avg(age)` по всій таблиці видно одразу: сміттєві 999 помітно зсувають середнє.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-agg-aov",
+    "type": "sql",
+    "level": 3,
+    "topic": "Агрегати",
+    "title": "Позицій на замовлення",
+    "statement": "Виведіть одним рядком: `lines` — кількість позицій у таблиці `order_items`, `orders` — кількість **різних замовлень** у ній і `lines_per_order` — скільки в середньому позицій припадає на замовлення (округліть до двох знаків).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*)                                              AS lines,\n       count(DISTINCT order_id)                              AS orders,\n       round(count(*) * 1.0 / count(DISTINCT order_id), 2)   AS lines_per_order\nFROM order_items;",
+    "hints": [
+      "Позиції — `count(*)`, замовлення — `count(DISTINCT order_id)`.",
+      "Третє число — їхнє відношення. Помножте чисельник на `1.0`, щоб ділення не було цілим.",
+      "`round(count(*) * 1.0 / count(DISTINCT order_id), 2)`"
+    ],
+    "explanation": "Метрика «позицій на замовлення» показує розмір кошика. Зверніть увагу на зерно: `count(*)` рахує позиції, а замовлення — лише унікальні `order_id`.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-group-orders-by-status",
+    "type": "sql",
+    "level": 1,
+    "topic": "GROUP BY",
+    "title": "Замовлення за статусами",
+    "statement": "Порахуйте кількість замовлень у кожному статусі. Виведіть `status` і `orders`, відсортуйте за кількістю замовлень за спаданням.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT status, count(*) AS orders\nFROM orders\nGROUP BY status\nORDER BY orders DESC;",
+    "hints": [
+      "Потрібне групування за стовпцем `status` і підрахунок рядків у кожній групі.",
+      "`SELECT status, count(*) ... GROUP BY status`.",
+      "Сортування за псевдонімом: `ORDER BY orders DESC`."
+    ],
+    "explanation": "Це найпростіший звіт «за зрізом»: ключ + лічильник. Псевдонім `orders` доступний у `ORDER BY`, бо сортування виконується після `SELECT`.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-group-countries-having",
+    "type": "sql",
+    "level": 2,
+    "topic": "HAVING",
+    "title": "Великі країни",
+    "statement": "Виведіть країни, в яких зареєстровано більше 250 користувачів: `country` і `users`. Відсортуйте за кількістю користувачів за спаданням.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT country, count(*) AS users\nFROM users\nGROUP BY country\nHAVING count(*) > 250\nORDER BY users DESC;",
+    "hints": [
+      "Потрібні групи за країною з фільтром за розміром групи.",
+      "Умова на агрегат пишеться в `HAVING`, а не в `WHERE`.",
+      "`HAVING count(*) > 250`"
+    ],
+    "explanation": "`WHERE count(*) > 250` викликав би помилку: на кроці `WHERE` груп ще немає. `HAVING` обчислюється після `GROUP BY` і бачить агрегати.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-group-category-revenue",
+    "type": "sql",
+    "level": 2,
+    "topic": "GROUP BY",
+    "title": "Виручка за товарами",
+    "statement": "Порахуйте виручку за товарами: для кожного `product_id` суму `quantity * unit_price - discount` за всіма позиціями. Виведіть `product_id` і `revenue` (округліть до гривні) для п’яти товарів з найбільшою виручкою. За рівності — за зростанням `product_id`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT product_id,\n       round(sum(quantity * unit_price - discount)) AS revenue\nFROM order_items\nGROUP BY product_id\nORDER BY revenue DESC, product_id\nLIMIT 5;",
+    "hints": [
+      "Усі потрібні стовпці лежать в `order_items`; групуйте за `product_id`.",
+      "Виручка — `sum(quantity * unit_price - discount)`; округліть її функцією `round`.",
+      "`ORDER BY revenue DESC, product_id LIMIT 5`"
+    ],
+    "explanation": "Зерно запиту — позиція замовлення, групуємо до рівня товару. Оскільки сума складається саме за позиціями, розмноження рядків не виникає: кожна позиція врахована один раз.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-group-loyal-buyers",
+    "type": "sql",
+    "level": 3,
+    "topic": "HAVING",
+    "title": "Найлояльніші покупці",
+    "statement": "Знайдіть п’ятьох покупців з найбільшою кількістю **виконаних** замовлень, але лише серед тих, у кого таких замовлень не менше 10. Виведіть `user_id` і `completed_orders`. За рівності — за зростанням `user_id`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT user_id, count(*) AS completed_orders\nFROM orders\nWHERE status = 'completed'\nGROUP BY user_id\nHAVING count(*) >= 10\nORDER BY completed_orders DESC, user_id\nLIMIT 5;",
+    "hints": [
+      "Групування за покупцем, враховуємо лише виконані замовлення.",
+      "Статус — у `WHERE`, а поріг «не менше 10» — у `HAVING`.",
+      "`ORDER BY completed_orders DESC, user_id LIMIT 5`"
+    ],
+    "explanation": "Тут одночасно працюють обидва фільтри: `WHERE` відбирає рядки, `HAVING` — групи. Порядок застосування: `WHERE → GROUP BY → HAVING → ORDER BY → LIMIT`.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT user_id, completed_orders\nFROM (\n  SELECT user_id, count(*) FILTER (WHERE status = 'completed') AS completed_orders\n  FROM orders\n  GROUP BY user_id\n) t\nWHERE completed_orders >= 10\nORDER BY completed_orders DESC, user_id\nLIMIT 5;"
+  },
+  {
+    "id": "sql-stat-median-price",
+    "type": "sql",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Середнє й медіана ціни",
+    "statement": "Виведіть середню ціну товарів `mean_price` і медіанну ціну `median_price` (обидва значення округлені до двох знаків). Порівняйте їх.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT round(avg(price), 2)                                              AS mean_price,\n       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY price)::numeric, 2) AS median_price\nFROM products;",
+    "hints": [
+      "Середнє рахує `avg(price)`. Для медіани окремої функції немає.",
+      "Медіана — це перцентиль 0,5: `percentile_cont(0.5) WITHIN GROUP (ORDER BY price)`.",
+      "Результат `percentile_cont` приведіть до `numeric`, щоб `round(..., 2)` спрацював."
+    ],
+    "explanation": "Середнє помітно вище за медіану: кількох дорогих товарів достатньо, щоб зсунути середнє вправо. Це ознака скошеного розподілу.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-stat-salary-p90",
+    "type": "sql",
+    "level": 1,
+    "topic": "Статистика",
+    "title": "Медіана й p90 зарплати",
+    "statement": "За таблицею `employees` виведіть медіанну зарплату `median_salary` і 90-й перцентиль зарплати `p90_salary`. Обидва значення порахуйте через `percentile_cont` і округліть до гривні.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY salary)::numeric) AS median_salary,\n       round(percentile_cont(0.9) WITHIN GROUP (ORDER BY salary)::numeric) AS p90_salary\nFROM employees;",
+    "hints": [
+      "Медіана — це перцентиль 0,5, а p90 — перцентиль 0,9. Функція одна й та сама, змінюється лише число в дужках.",
+      "Шаблон: `percentile_cont(p) WITHIN GROUP (ORDER BY salary)`.",
+      "Щоб округлити, приведіть результат до `numeric`: `round(percentile_cont(0.9) WITHIN GROUP (ORDER BY salary)::numeric)`."
+    ],
+    "explanation": "Половина співробітників отримує не більше 170 000 ₴, а 90% — не більше 341 350 ₴. Вище p90 — лише керівники.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-stat-quartiles-category",
+    "type": "sql",
+    "level": 2,
+    "topic": "Статистика",
+    "title": "Квартилі цін за категоріями",
+    "statement": "Для кожної категорії товарів виведіть `category`, `q1`, `median` і `q3` — квартилі ціни, округлені до гривні. Відсортуйте за `category`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT category,\n       round(percentile_cont(0.25) WITHIN GROUP (ORDER BY price)::numeric) AS q1,\n       round(percentile_cont(0.50) WITHIN GROUP (ORDER BY price)::numeric) AS median,\n       round(percentile_cont(0.75) WITHIN GROUP (ORDER BY price)::numeric) AS q3\nFROM products\nGROUP BY category\nORDER BY category;",
+    "hints": [
+      "Потрібне групування за категорією та три перцентилі: 0,25, 0,5 і 0,75.",
+      "Кожен перцентиль — `percentile_cont(p) WITHIN GROUP (ORDER BY price)`.",
+      "Значення приведіть до `numeric`, щоб округлити: `round(...::numeric)`."
+    ],
+    "explanation": "Квартилі описують «середину» розподілу й не бояться викидів. Різниця `q3 − q1` — міжквартильний розмах, основа для пошуку викидів.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-stat-mode-channel",
+    "type": "sql",
+    "level": 2,
+    "topic": "Статистика",
+    "title": "Головний канал країни",
+    "statement": "Для кожної країни знайдіть канал залучення, через який прийшло найбільше користувачів. Виведіть `country` і `top_channel`. Відсортуйте за `country`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT country,\n       mode() WITHIN GROUP (ORDER BY acquisition_channel) AS top_channel\nFROM users\nGROUP BY country\nORDER BY country;",
+    "hints": [
+      "Найчастіше значення в групі — мода.",
+      "Мода рахується впорядкованим агрегатом: `mode() WITHIN GROUP (ORDER BY ...)`.",
+      "Сортувати всередині потрібно за стовпцем, моду якого шукаєте: `acquisition_channel`."
+    ],
+    "explanation": "`mode()` за рівності частот поверне перше значення за сортуванням. Якщо потрібні всі найчастіші канали, знадобиться ранжування віконною функцією — про це в розділі про вікна.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-stat-age-spread",
+    "type": "sql",
+    "level": 2,
+    "topic": "Статистика",
+    "title": "Розкид віку без сміття",
+    "statement": "У `users.age` трапляються неможливі значення. Порахуйте показники лише для користувачів віком від 14 до 100 років включно: кількість таких користувачів `users_cnt`, середній вік `mean_age` і стандартне відхилення `std_age` (обидва з одним знаком після коми), а також медіану `median_age`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*)                                          AS users_cnt,\n       round(avg(age), 1)                                AS mean_age,\n       round(stddev(age), 1)                             AS std_age,\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY age)  AS median_age\nFROM users\nWHERE age BETWEEN 14 AND 100;",
+    "hints": [
+      "Відфільтруйте рядки через `WHERE age BETWEEN 14 AND 100` — тоді всі агрегати порахуються лише за ними.",
+      "Стандартне відхилення рахує `stddev(age)`, медіану — `percentile_cont(0.5) WITHIN GROUP (ORDER BY age)`.",
+      "`avg` і `stddev` від цілих чисел повертають `numeric`, тож `round(..., 1)` спрацює без приведення типу."
+    ],
+    "explanation": "Без сміття стандартне відхилення близько 8,6 року, а на всіх даних — майже 17. Медіана в обох випадках 32: її викиди не зачіпають.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-stat-corr",
+    "type": "sql",
+    "level": 3,
+    "topic": "Статистика",
+    "title": "Зв’язок ціни та собівартості",
+    "statement": "Порахуйте коефіцієнт кореляції між собівартістю та ціною товарів (`cost` і `price`), округлений до трьох знаків, у стовпці `corr`. Товари без собівартості не враховуйте.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT round(corr(cost, price)::numeric, 3) AS corr\nFROM products\nWHERE cost IS NOT NULL;",
+    "hints": [
+      "Кореляцію рахує `corr(y, x)`.",
+      "Рядки з `cost IS NULL` функція проігнорує сама, але явний фільтр робить намір очевидним.",
+      "`round(corr(cost, price)::numeric, 3)`"
+    ],
+    "explanation": "Значення близьке до одиниці: собівартість майже лінійно зростає разом із ціною. Але кореляція не доводить причинності й не ловить нелінійних залежностей.",
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-agg-string-agg",
+    "type": "sql",
+    "level": 2,
+    "topic": "Агрегати",
+    "title": "Усі канали залучення одним рядком",
+    "statement": "Виведіть одним рядком список різних каналів залучення користувачів (`acquisition_channel`): значення через кому з пробілом, відсортовані за алфавітом. Стовпець назвіть `channels`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT string_agg(DISTINCT acquisition_channel, ', ' ORDER BY acquisition_channel) AS channels\nFROM users;",
+    "hints": [
+      "Склеює значення кількох рядків функція `string_agg(значення, роздільник)`.",
+      "Повтори прибирає `DISTINCT`, порядок задає `ORDER BY` прямо всередині виклику.",
+      "`string_agg(DISTINCT acquisition_channel, ', ' ORDER BY acquisition_channel)`"
+    ],
+    "explanation": "`string_agg` — агрегат: він згортає значення багатьох рядків в один рядок. `DISTINCT` і `ORDER BY` всередині виклику прибирають дублі та фіксують порядок.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-group-monthly-orders",
+    "type": "sql",
+    "level": 1,
+    "topic": "GROUP BY",
+    "title": "Замовлення за місяцями 2025 року",
+    "statement": "Порахуйте, скільки замовлень оформлено в кожному місяці 2025 року. Виведіть `month` (перше число місяця, тип `date`) і `orders`. Відсортуйте за `month`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT date_trunc('month', ordered_at)::date AS month,\n       count(*)                               AS orders\nFROM orders\nWHERE ordered_at >= '2025-01-01'\n  AND ordered_at <  '2026-01-01'\nGROUP BY 1\nORDER BY 1;",
+    "hints": [
+      "Початок місяця для кожного замовлення дає `date_trunc('month', ordered_at)`. Для компактного виводу приведіть його до `date`.",
+      "Період 2025 року — напіввідкритий інтервал за `ordered_at`. Далі `GROUP BY` за місяцем і `count(*)`.",
+      "`GROUP BY 1 ORDER BY 1` посилається на перший вираз у `SELECT`."
+    ],
+    "explanation": "Групування за `date_trunc` — основний прийом для динаміки. Якщо потрібні й місяці без замовлень, знадобиться календар (ми дійдемо до цього в уроках про з’єднання).",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-group-weekday",
+    "type": "sql",
+    "level": 2,
+    "topic": "GROUP BY",
+    "title": "Замовлення за днями тижня",
+    "statement": "Виведіть, скільки замовлень оформлено в кожен день тижня. Стовпці: `weekday` (число від 1 — понеділок — до 7 — неділя) і `orders`. Відсортуйте за `weekday`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT extract(isodow FROM ordered_at)::int AS weekday,\n       count(*)                             AS orders\nFROM orders\nGROUP BY 1\nORDER BY 1;",
+    "hints": [
+      "День тижня витягує `extract(... FROM ordered_at)`. Потрібен варіант з понеділком = 1.",
+      "Це поле `isodow`. Результат `extract` — число з десятковою частиною, приведіть до `int`.",
+      "`extract(isodow FROM ordered_at)::int` у `SELECT` і `GROUP BY 1`."
+    ],
+    "explanation": "`dow` вважає неділю нулем і тому незручний; `isodow` дає «людський» тиждень 1–7. Групування за таким виразом — основний прийом для аналізу сезонності.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-group-order-totals",
+    "type": "sql",
+    "level": 2,
+    "topic": "GROUP BY",
+    "title": "Сума й розмір замовлення",
+    "statement": "Для замовлень з `order_id` від 1 до 5 виведіть `order_id`, `lines` — кількість позицій у замовленні та `order_total` — суму замовлення `quantity * unit_price - discount`. Відсортуйте за `order_id`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT order_id,\n       count(*)                              AS lines,\n       sum(quantity * unit_price - discount) AS order_total\nFROM order_items\nWHERE order_id <= 5\nGROUP BY order_id\nORDER BY order_id;",
+    "hints": [
+      "Сума замовлення складається за його позиціями: групуйте `order_items` за `order_id`.",
+      "Умова `order_id <= 5` — фільтр за рядком, він стоїть у `WHERE`, до групування.",
+      "`SELECT order_id, count(*) AS lines, sum(quantity * unit_price - discount) AS order_total FROM order_items WHERE order_id <= 5 GROUP BY order_id ORDER BY order_id;`"
+    ],
+    "explanation": "Суми замовлення в базі не зберігається — її отримують групуванням позицій. Зерно результату тут — замовлення: один рядок на кожен `order_id`.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-agg-bool-checks",
+    "type": "sql",
+    "level": 2,
+    "topic": "Агрегати",
+    "title": "Перевірки якості даних одним запитом",
+    "statement": "Одним запитом перевірте таблицю `users`: `has_no_age` — чи є користувачі без віку (`age IS NULL`) і `all_have_country` — чи вказано країну у всіх користувачів (`country IS NOT NULL`). Використовуйте логічні агрегати.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT bool_or(age IS NULL)            AS has_no_age,\n       bool_and(country IS NOT NULL)   AS all_have_country\nFROM users;",
+    "hints": [
+      "Потрібні два логічні агрегати: «принаймні один рядок» і «всі рядки».",
+      "`bool_or(умова)` — принаймні один рядок підходить, `bool_and(умова)` — усі.",
+      "`bool_or(age IS NULL)` і `bool_and(country IS NOT NULL)`"
+    ],
+    "explanation": "Логічні агрегати відповідають «так/ні» замість числа: зручно для перевірок якості даних і, пізніше, для згортання подій у ознаки.",
+    "checkColumnNames": true
+  }
+]

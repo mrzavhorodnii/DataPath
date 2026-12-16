@@ -1,0 +1,251 @@
+---
+title: "Текст, списки і JSON: .str, explode та розбір events.properties"
+section: "3.4 Очищення і «брудні» дані"
+order: 10
+minutes: 55
+level: 2
+summary: "Як чистити «брудний» текст через аксесор .str і регулярні вирази (extract), розгортати списки через explode() та розпаковувати JSON-стовпці на прикладі events.properties."
+prerequisites:
+  - pandas/duplicates-types
+related:
+  - sql/string-functions
+  - python/math-statistics-json-csv
+---
+
+## Навіщо це аналітику
+
+У сучасному продукті найцінніші поля часто заховані не в охайних числах, а в **брудному тексті та напівструктурованих стовпцях**:
+- У `users.city` ShopFlow замість 40 міст значиться **84 написання** («Київ», «київ », «КИЇВ», подвійні пробіли). Якщо згрупувати до очищення, топ міст вийде хибним.
+- У каталогах і анкетах трапляються **списки в одній комірці** (теги товару, обрані інтереси).
+- У таблиці `events` ShopFlow ключові атрибути події (`app_version`, `source`, `list`) упаковано в <Glossary term="json">JSON</Glossary>-рядок усередині стовпця **`properties`**!
+
+У цьому уроці розберемо три інструменти, які перетворюють «незручні» стовпці на чисті табличні поля: аксесор `.str`, `.explode()` і зв’язку `json.loads` + `pd.json_normalize`.
+
+## Нормалізація тексту: ланцюжки `.str`
+
+Аксесор `.str` застосовує методи рядків Python одразу до всього стовпця, акуратно обходячи пропуски (`NaN` лишається `NaN`). Приведемо `users.city` до ладу і звіримо `nunique()` до і після:
+
+<PythonSandbox
+  datasets={["users"]}
+  code={`raw_city = users["city"]
+clean_city = (
+    raw_city
+    .str.strip()
+    .str.lower()
+    .str.replace(r"\\s+", " ", regex=True)
+    .str.replace("ʼ", "’", regex=False)
+)
+
+print("Унікальних написань до:", raw_city.nunique(), "→ після:", clean_city.nunique())
+clean_city.value_counts().rename_axis("city").reset_index(name="users").head(6)`}
+/>
+
+84 брудних варіанти згорнулися рівно в **40 справжніх міст**!
+
+<CodeCompare>
+<Bad note="Без regex=False крапка в заміні спрацює як «будь-який символ», а без na=False маска зламається на пропусках.">
+
+```python
+s.str.replace(".", ",")                 # зітре ВЕСЬ рядок!
+users[users["city"].str.contains("київ")]  # ValueError на NaN!
+```
+
+</Bad>
+<Good note="Явно вказуйте regex=False для звичайного тексту і na=False під час фільтрації стовпця з пропусками.">
+
+```python
+s.str.replace(".", ",", regex=False)
+users[users["city"].str.contains("київ", case=False, na=False)]
+```
+
+</Good>
+</CodeCompare>
+
+## Розбір рядків: `split(expand=True)` і регулярні вирази `extract`
+
+Коли в одній комірці склеєно кілька значень (наприклад, `"Київ, Україна"` або `"Смартфон Nordex Pro 12"`), їх розкладають на стовпці:
+- **`str.split(",", expand=True)`** ріже рядок за роздільником і одразу повертає `DataFrame` (без `expand=True` вийде `Series` списків, елементи яких беруть через `.str[0]`);
+- **`str.extract(шаблон)`** витягує підрядок у дужках `( )` регулярного виразу (`\d+` — цифри, `\w+` — слово, `^` — початок, `$` — кінець).
+
+<PythonSandbox
+  datasets={["products"]}
+  code={`sample = products[["id", "category", "name"]].head(6).assign(
+  first_word=lambda d: d["name"].str.split().str[0],
+  model_num=lambda d: d["name"].str.extract(r"(\\d+)$", expand=False).astype(int),
+  name_len=lambda d: d["name"].str.len(),
+)
+sample`}
+/>
+
+Запам’ятайте важливу деталь: `str.extract` завжди повертає **текст**, тому перед арифметикою отриманий стовпець потрібно привести до числа (`astype(int)` або `pd.to_numeric`).
+
+## Розгортаємо списки в рядки: `.explode()`
+
+Що робити, якщо в комірці лежить список (або рядок тегів через кому, який ви розрізали через `.str.split(",")`)? В аналітиці незручно рахувати частоти за списками — їх потрібно розгорнути в довгу таблицю («один тег — один рядок»). Це в один рядок робить **`.explode()`**:
+
+<PythonSandbox
+  code={`import pandas as pd
+
+campaigns = pd.DataFrame({
+    "campaign_id": [1, 2, 3],
+    "tags_raw": ["sale, mobile, vip", "mobile, push", "sale, new"],
+})
+
+exploded = (
+    campaigns
+    .assign(tag=lambda d: d["tags_raw"].str.split(","))
+    .explode("tag")
+    .assign(tag=lambda d: d["tag"].str.strip())
+)
+
+print("Рядків до explode:", len(campaigns), "→ після:", len(exploded))
+exploded.groupby("tag", as_index=False).agg(campaigns=("campaign_id", "nunique")).sort_values("campaigns", ascending=False).reset_index(drop=True)`}
+/>
+
+Зверніть увагу на `nunique` за `campaign_id` після `explode()`: розгорнувши списки, ви розмножили рядки кампаній — і, як після `merge 1:N`, кількість унікальних кампаній треба рахувати через `nunique()`, а не через `size()`.
+
+## Розпаковка JSON у стовпці: реальний `events.properties`
+
+У таблиці `events` ShopFlow стовпець `properties` зберігає JSON-рядок — для `app_open` там лежать версія застосунку `app_version` і джерело входу `source`, а для `view_item` — список рекомендацій `list`.
+
+Як витягнути ці поля в звичайні стовпці DataFrame?
+1. Очистіть дублі та відберіть потрібний тип подій (`app_open`), щоб структура JSON була однорідною.
+2. Скиньте індекс (`reset_index(drop=True)`), щоб індекси збіглися з результатом `json_normalize`.
+3. Розпарсіть JSON через `.map(json.loads)` і розгорніть словники в таблицю функцією **`pd.json_normalize()`**, потім склейте `pd.concat(..., axis=1)`:
+
+<PythonSandbox
+  datasets={["events"]}
+  code={`import json
+import pandas as pd
+
+key_cols = [c for c in events.columns if c != "id"]
+opens = (
+    events
+    .drop_duplicates(subset=key_cols)
+    .query("event_type == 'app_open'")
+    .reset_index(drop=True)
+)
+
+props = pd.json_normalize(opens["properties"].map(json.loads))
+opens_flat = pd.concat([opens[["session_id", "user_id", "platform", "event_ts"]], props], axis=1)
+
+print("Витягнуті JSON-поля:", props.columns.tolist())
+opens_flat.groupby(["platform", "app_version"], as_index=False).agg(opens=("session_id", "size")).sort_values(["platform", "app_version"]).reset_index(drop=True)`}
+/>
+
+За три рядки ми витягли приховані атрибути застосунку з 61 тисячі JSON-рядків і отримали чисту таблицю за платформами та версіями (`4.1.0`, `4.2.0`, `4.2.1`)! Якщо всередині `properties` трапляються пропуски (`NaN`), перед `json.loads` підставте `fillna("{}")`.
+
+<Tip title="Нормалізуйте ключі до groupby і merge">
+
+Будь-яке групування та з’єднання за текстовими полями (міста, промокоди, email, UTM-мітки) робіть **після** ланцюжка `.str.strip().str.lower()`. Один зайвий пробіл наприкінці слова мовчки розірве пару в `merge` і спотворить звіт.
+
+</Tip>
+
+<RealWork>
+
+У продуктовій аналітиці 80% роботи з рядками покривають три рецепти: нормалізація категорій (`strip().lower().replace()`), парсинг UTM/URL (`split`, `extract`) і розпаковка JSON-властивостей подій (`json.loads` + `json_normalize`). А `.explode()` регулярно потрібен для аналізу тегів, промокатегорій і масивів з API.
+
+</RealWork>
+
+<Checkpoint
+  title="Навіщо скидати індекс перед concat після json_normalize?"
+  question="Ми відфільтрували events до event_type == 'app_open' (індекси стали 0, 5, 11, 19…) і НЕ викликали reset_index(drop=True), а потім зробили pd.concat([opens, props], axis=1). Що вийде?"
+  answer="pd.json_normalize створює новий DataFrame з індексом 0, 1, 2, 3… При горизонтальному склеюванні concat(axis=1) Pandas вирівняє таблиці за мітками індексу — рядки opens і props роз’їдуться, і таблиця роздується майже вдвічі з купою NaN. Завжди викликайте reset_index(drop=True) перед такою склейкою."
+/>
+
+## Практика
+
+Усі завдання розв’язуються лише тим, що вже пройдено до цього уроку. Завдання поділені за рівнями: ідіть згори вниз.
+
+### Рівень 1: новий прийом
+
+Один прийом із цього уроку, майже без зв’язку з іншими темами.
+
+<PandasExercise id="pd-str-upper" />
+
+<PandasExercise id="pd-new-explode-tags" />
+
+### Рівень 2: разом із пройденим
+
+Прийом з уроку потрібно поєднати з тим, що ви вже знаєте з попередніх уроків.
+
+<PandasExercise id="pd-str-clean-cities" />
+
+<PandasExercise id="pd-str-split-parts" />
+
+### Рівень 3: самостійне завдання
+
+Завдання цілком: план розв’язання придумуєте самі. Нових тем тут немає, лише те, що вже пройдено.
+
+<PandasExercise id="pd-str-extract-number" />
+
+<PandasExercise id="pd-new-events-json-versions" />
+
+## Перевірте себе
+
+<Quiz
+  id="pandas-strings-json"
+  questions={[
+    {
+      question: "Який ланцюжок коректно прибере пробіли по краях і приведе стовпець `users[\"city\"]` до нижнього регістру?",
+      options: [
+        "`users[\"city\"].strip().lower()`",
+        "`users[\"city\"].str.strip().str.lower()`",
+        "`str.lower(str.strip(users[\"city\"]))`",
+        "`users[\"city\"].astype(str).lower().strip()`",
+      ],
+      answer: 1,
+      explanation: "Кожен строковий метод на стовпці Pandas викликається через аксесор `.str`.",
+    },
+    {
+      question: "Що поверне `df[\"tags\"].explode()`, якщо в комірках стовпця лежать списки тегів різної довжини?",
+      options: [
+        "Один спільний список Python з усіма тегами таблиці без збереження вихідного індексу",
+        "Широку таблицю, де кожен тег розкладено в окремий новий стовпець по горизонталі",
+        "Series, де кожен елемент списку винесено в окремий рядок",
+        "Помилку `ValueError`, якщо списки в різних рядках мають неоднакову довжину",
+      ],
+      answer: 2,
+      explanation: "`explode()` розгортає списки по вертикалі в довгий формат, придатний для `value_counts` і `groupby`.",
+    },
+    {
+      question: "Навіщо передавати `regex=False` у `s.str.replace(\".\", \",\", regex=False)`?",
+      options: [
+        "Без нього крапка спрацює як regex «будь-який символ» і зітре текст",
+        "Без нього `str.replace` відмовиться працювати зі стовпцями, у яких є пропуски `NaN`",
+        "Без нього заміна виконується лише для першого входження в рядку, а не для всіх підряд",
+        "Без нього метод змінює вихідний Series на місці замість повернення нового об’єкта",
+      ],
+      answer: 0,
+      explanation: "Спецсимволи регулярних виразів (`.`, `+`, `?`, `(`, `)`) при `regex=True` працюють як шаблони, а не буквальні символи.",
+    },
+    {
+      question: "Як перетворити стовпець JSON-рядків `s` (без пропусків) на звичайну таблицю зі стовпцями за ключами JSON?",
+      options: [
+        "`s.str.split(\":\", expand=True)`",
+        "`s.explode()`",
+        "`pd.DataFrame(s)`",
+        "`pd.json_normalize(s.map(json.loads))`",
+      ],
+      answer: 3,
+      explanation: "`json.loads` переводить кожен JSON-рядок у словник Python, а `pd.json_normalize` розгортає словники (включно з вкладеними) у стовпці.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="pandas-strings-json-cards"
+  cards={[
+    { front: "Нормалізація тексту", back: "`s.str.strip().str.lower().str.replace(r\"\\s+\", \" \", regex=True)` — робіть до `groupby` і `merge`." },
+    { front: "split і extract", back: "`s.str.split(\",\", expand=True)` — у стовпці; `s.str.extract(r\"(\\d+)$\", expand=False)` — витягти групу regex." },
+    { front: "explode()", back: "Розгортає стовпець зі списками в окремі рядки (із широкого списку в довгий формат)." },
+    { front: "JSON-стовпець у таблицю", back: "`pd.json_normalize(df[\"properties\"].fillna(\"{}\").map(json.loads))` + `reset_index(drop=True)` перед `concat(..., axis=1)`." },
+  ]}
+/>
+
+## Підсумки
+
+- Аксесор `.str` застосовує строкові операції векторно і акуратно обходить пропуски; перевіряйте ефект нормалізації через `nunique()` до і після.
+- Використовуйте `regex=False` для буквальних замін, `na=False` для строкових фільтрів, `split(expand=True)` і `extract` для розбору складених рядків.
+- `.explode()` перетворює стовпці зі списками на довгу таблицю для групувань і підрахунку частот.
+- JSON-стовпці (як `events.properties`) розгортаються зв’язкою `map(json.loads)` + `pd.json_normalize` (не забувайте `reset_index(drop=True)` перед склейкою з вихідною таблицею).

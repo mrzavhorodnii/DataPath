@@ -1,0 +1,563 @@
+[
+  {
+    "id": "py-setup-revenue",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: основи",
+    "title": "Виручка за день",
+    "statement": "Товар коштує `price = 1490` ₴, за день продано `qty = 12` штук. Порахуйте виручку і збережіть її в `result`.",
+    "datasets": [],
+    "starter": "price = 1490\nqty = 12\n\n# Ваш код\nresult = ...\n",
+    "solution": "price = 1490\nqty = 12\nresult = price * qty",
+    "hints": [
+      "Виручка — це ціна, помножена на кількість.",
+      "Множення записується знаком `*`.",
+      "`result = price * qty`."
+    ],
+    "explanation": "Змінні роблять розрахунок зрозумілим: через місяць з `price * qty` одразу зрозуміло, що рахувалося, а з `1490 * 12` — ні. Відповідь завжди кладемо в змінну `result`, її і перевіряє платформа."
+  },
+  {
+    "id": "py-setup-boxes",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: основи",
+    "title": "Залишок на складі",
+    "statement": "На складі `items = 1250` одиниць товару, у коробку вміщується `box = 48`. Товар розкладають по повних коробках. Скільки одиниць залишиться без коробки? Збережіть число в `result`.",
+    "datasets": [],
+    "starter": "items = 1250\nbox = 48\n\n# Ваш код\nresult = ...\n",
+    "solution": "items = 1250\nbox = 48\nresult = items % box",
+    "hints": [
+      "Нас цікавить не частка, а те, що залишається після ділення.",
+      "Залишок від ділення дає оператор `%`, а кількість повних коробок дало б `//`.",
+      "`result = items % box`."
+    ],
+    "explanation": "`1250 // 48` дорівнює 26: стільки коробок заповниться повністю. `1250 % 48` дорівнює 2: стільки одиниць залишиться. Пара операторів `//` і `%` постійно трапляється в розрахунках із партіями та періодами."
+  },
+  {
+    "id": "py-setup-compound",
+    "type": "python",
+    "level": 3,
+    "topic": "Python: основи",
+    "title": "Виручка через рік",
+    "statement": "Виручка зараз `revenue = 100000` і зростає на `growth = 8` відсотків щомісяця. Якою вона буде через 12 місяців? Округліть до 2 знаків і збережіть у `result`.",
+    "datasets": [],
+    "starter": "revenue = 100000\ngrowth = 8\n\n# Ваш код\nresult = ...\n",
+    "solution": "revenue = 100000\ngrowth = 8\nresult = round(revenue * (1 + growth / 100) ** 12, 2)",
+    "hints": [
+      "Зростання на 8% означає множення на 1,08 щомісяця.",
+      "Дванадцять множень підряд — це піднесення до степеня: `** 12`.",
+      "`round(revenue * (1 + growth / 100) ** 12, 2)`."
+    ],
+    "explanation": "Степінь виконується раніше за множення, тому в 12-й степінь зводиться лише множник `1 + growth / 100`. Зростання накопичується, тому підсумок помітно більший, ніж при простому додаванні 8% дванадцять разів."
+  },
+  {
+    "id": "py-types-clean-city",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: типи та рядки",
+    "title": "Очищення назви міста",
+    "statement": "У `raw = \"  КИЇВ \"` зайві пробіли і верхній регістр. Збережіть у `result` рядок без пробілів по краях і в нижньому регістрі.",
+    "datasets": [],
+    "starter": "raw = \"  КИЇВ \"\n\n# Ваш код\nresult = ...\n",
+    "solution": "raw = \"  КИЇВ \"\nresult = raw.strip().lower()",
+    "hints": [
+      "Пробіли по краях прибирає метод `.strip()`.",
+      "У нижній регістр переводить `.lower()`.",
+      "Методи можна викликати ланцюжком: `raw.strip().lower()`."
+    ],
+    "explanation": "Кожен метод повертає новий рядок, а вихідний не змінюється, тому й працює ланцюжок: `.lower()` викликається вже в результату `.strip()`. Без такого очищення «Київ» і « КИЇВ » вважалися б різними містами."
+  },
+  {
+    "id": "py-types-parse-price",
+    "type": "python",
+    "level": 3,
+    "topic": "Python: типи та рядки",
+    "title": "Ціна з брудного рядка",
+    "statement": "Ціна прийшла рядком `raw = \" 1 490,50 ₴ \"`, кількість рядком `qty = \"3\"`. Порахуйте вартість і збережіть у `result` рядок виду `Разом: 4,471.50 ₴` (роздільник тисяч — кома, два знаки після крапки).",
+    "datasets": [],
+    "starter": "raw = \" 1 490,50 ₴ \"\nqty = \"3\"\n\n# Ваш код\nresult = ...\n",
+    "solution": "raw = \" 1 490,50 ₴ \"\nqty = \"3\"\nclean = raw.replace(\"₴\", \"\").replace(\" \", \"\").replace(\",\", \".\")\ntotal = float(clean) * int(qty)\nresult = f\"Разом: {total:,.2f} ₴\"",
+    "hints": [
+      "Спочатку приберіть знак гривні та пробіли методом `.replace()`, а кому замініть крапкою.",
+      "Очищений рядок перетворіть на число через `float()`, кількість через `int()`.",
+      "Для виводу підійде f-рядок із форматом `:,.2f`."
+    ],
+    "explanation": "Це типова попередня обробка: текст треба очистити, перетворити на число, порахувати і знову оформити як текст. Кому треба замінити на крапку, бо `float(\"1490,50\")` викличе помилку."
+  },
+  {
+    "id": "py-list-first-last",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: списки",
+    "title": "Перший, останній, скільки всього",
+    "statement": "Дано список `channels = [\"organic\", \"email\", \"referral\", \"social_ads\"]`. Збережіть у `result` кортеж: перший елемент, останній елемент і кількість елементів.",
+    "datasets": [],
+    "starter": "channels = [\"organic\", \"email\", \"referral\", \"social_ads\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "channels = [\"organic\", \"email\", \"referral\", \"social_ads\"]\nresult = (channels[0], channels[-1], len(channels))",
+    "hints": [
+      "Нумерація починається з нуля: перший елемент — `channels[0]`.",
+      "Від’ємний індекс рахує з кінця: останній — `channels[-1]`.",
+      "Довжину повертає `len(channels)`, а кортеж збирається в круглих дужках."
+    ],
+    "explanation": "Індекс `-1` зручний тим, що не треба знати довжину списку. Запис `channels[len(channels)]` викликав би помилку: останній індекс на одиницю менший за довжину."
+  },
+  {
+    "id": "py-list-split-join",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: списки",
+    "title": "Розібрати і зібрати рядок",
+    "statement": "Дано рядок `raw = \"web,ios,android\"`. Розбийте його за комою, відсортуйте значення за алфавітом і збережіть у `result` рядок, де вони з’єднані через ` | `.",
+    "datasets": [],
+    "starter": "raw = \"web,ios,android\"\n\n# Ваш код\nresult = ...\n",
+    "solution": "raw = \"web,ios,android\"\nparts = raw.split(\",\")\nresult = \" | \".join(sorted(parts))",
+    "hints": [
+      "`raw.split(\",\")` перетворює рядок на список.",
+      "`sorted(parts)` поверне відсортований список.",
+      "З’єднує список у рядок метод роздільника: `\" | \".join(...)`."
+    ],
+    "explanation": "`split` і `join` — обернені операції. Зверніть увагу на порядок у `join`: метод викликається в рядка-роздільника, а список передається аргументом."
+  },
+  {
+    "id": "py-list-median-spread",
+    "type": "python",
+    "level": 3,
+    "topic": "Python: списки",
+    "title": "Медіана і розмах вручну",
+    "statement": "Дано список `daily = [34, 51, 28, 63, 47, 52, 39]` з непарною кількістю значень. Без додаткових бібліотек знайдіть медіану (значення посередині відсортованого списку) і розмах (максимум мінус мінімум). Збережіть у `result` кортеж `(медіана, розмах)`. Вихідний список не змінюйте.",
+    "datasets": [],
+    "starter": "daily = [34, 51, 28, 63, 47, 52, 39]\n\n# Ваш код\nresult = ...\n",
+    "solution": "daily = [34, 51, 28, 63, 47, 52, 39]\nordered = sorted(daily)\nmiddle = len(ordered) // 2\nresult = (ordered[middle], max(daily) - min(daily))",
+    "hints": [
+      "Медіану шукають у відсортованій копії: `sorted(daily)`.",
+      "У списку з 7 елементів середній має індекс 3, тобто `len(...) // 2`.",
+      "Розмах — `max(daily) - min(daily)`."
+    ],
+    "explanation": "Цілочисельне ділення `//` дає індекс середини для списку непарної довжини. Індекс має бути цілим: `len(ordered) / 2` повернув би дробове число і викликав помилку."
+  },
+  {
+    "id": "py-cond-label",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: цикли",
+    "title": "Позначка замовлення",
+    "statement": "Дано суму замовлення `amount = 7500`. Збережіть у `result` рядок `\"VIP\"`, якщо сума більша за 5000, інакше `\"звичайний\"`.",
+    "datasets": [],
+    "starter": "amount = 7500\n\n# Ваш код\nresult = ...\n",
+    "solution": "amount = 7500\nif amount > 5000:\n    result = \"VIP\"\nelse:\n    result = \"звичайний\"",
+    "hints": [
+      "Потрібна розвилка на дві гілки: `if` і `else`.",
+      "Після умови ставиться двокрапка, а блок пишеться з відступом.",
+      "У кожній гілці присвойте `result` свій рядок."
+    ],
+    "explanation": "Підійде і запис в один рядок: `result = \"VIP\" if amount > 5000 else \"звичайний\"`. Для двох гілок він коротший, а для трьох і більше краще звичайний `if/elif/else`."
+  },
+  {
+    "id": "py-loop-total",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: цикли",
+    "title": "Сума циклом",
+    "statement": "Дано список `prices = [450, 120, 990]`. Порахуйте суму **циклом `for`**, не використовуючи `sum()`, і збережіть її в `result`.",
+    "datasets": [],
+    "starter": "prices = [450, 120, 990]\n\n# Ваш код\nresult = ...\n",
+    "solution": "prices = [450, 120, 990]\nresult = 0\nfor p in prices:\n    result += p",
+    "hints": [
+      "Заведіть накопичувач до циклу: `result = 0`.",
+      "Цикл `for p in prices:` проходить по кожному елементу.",
+      "Усередині циклу додавайте: `result += p`."
+    ],
+    "explanation": "Накопичувач — базовий шаблон: початкове значення до циклу і оновлення всередині. Саме так працює `sum()`, а вміння написати це вручну потрібне, коли правило накопичення складніше за звичайну суму."
+  },
+  {
+    "id": "py-loop-longest-streak",
+    "type": "python",
+    "level": 3,
+    "topic": "Python: цикли",
+    "title": "Найдовша серія",
+    "statement": "У `daily = [52, 61, 38, 70, 75, 90, 41, 66, 68]` лежать замовлення за днями, план на день `plan = 50`. Знайдіть найбільшу кількість днів **поспіль**, коли план було виконано (замовлень не менше за план). Збережіть число в `result`.",
+    "datasets": [],
+    "starter": "daily = [52, 61, 38, 70, 75, 90, 41, 66, 68]\nplan = 50\n\n# Ваш код\nresult = ...\n",
+    "solution": "daily = [52, 61, 38, 70, 75, 90, 41, 66, 68]\nplan = 50\nresult = 0\nstreak = 0\nfor orders in daily:\n    if orders >= plan:\n        streak += 1\n        if streak > result:\n            result = streak\n    else:\n        streak = 0",
+    "hints": [
+      "Знадобляться дві змінні: довжина поточної серії та найкраща серія.",
+      "День виконано — серія росте; не виконано — серія обнуляється.",
+      "Після збільшення серії порівняйте її з найкращою і за потреби оновіть."
+    ],
+    "explanation": "Тут стан переноситься між кроками циклу: `streak` пам’ятає, що було в попередні дні. У наборі даних серії 2, 3 і 2, тому відповідь 3. Такий самий лічильник серій трапляється в аналізі утримання та стриків."
+  },
+  {
+    "id": "py-dict-lookup",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: словники",
+    "title": "Оновити довідник цін",
+    "statement": "Дано словник `prices = {\"чай\": 120, \"кава\": 450}`. Додайте товар `\"сік\"` з ціною 90, підніміть ціну кави на 50 і збережіть змінений словник у `result`.",
+    "datasets": [],
+    "starter": "prices = {\"чай\": 120, \"кава\": 450}\n\n# Ваш код\nresult = ...\n",
+    "solution": "prices = {\"чай\": 120, \"кава\": 450}\nprices[\"сік\"] = 90\nprices[\"кава\"] += 50\nresult = prices",
+    "hints": [
+      "Новий ключ додається присвоєнням: `prices[\"сік\"] = 90`.",
+      "Існуюче значення змінюється так само; підійде й `+=`.",
+      "Наприкінці `result = prices`."
+    ],
+    "explanation": "Присвоєння за ключем і додає, і оновлює: якщо ключа не було, він з’явиться. Тому словник зручний як довідник, який поповнюється під час розрахунку."
+  },
+  {
+    "id": "py-dict-group-channels",
+    "type": "python",
+    "level": 3,
+    "topic": "Python: словники",
+    "title": "Групування замовлень за каналами",
+    "statement": "Список `orders` містить пари `(канал, сума)`. Порахуйте виручку за кожним каналом і знайдіть канал із найбільшою виручкою. Збережіть у `result` кортеж `(словник_підсумків, найкращий_канал)`.",
+    "datasets": [],
+    "starter": "orders = [(\"email\", 450), (\"organic\", 1200), (\"email\", 90), (\"organic\", 300), (\"referral\", 75)]\n\n# Ваш код\nresult = ...\n",
+    "solution": "orders = [(\"email\", 450), (\"organic\", 1200), (\"email\", 90), (\"organic\", 300), (\"referral\", 75)]\ntotals = {}\nfor channel, amount in orders:\n    totals[channel] = totals.get(channel, 0) + amount\nresult = (totals, max(totals, key=totals.get))",
+    "hints": [
+      "Пари зручно розпакувати прямо в циклі: `for channel, amount in orders:`.",
+      "Накопичення за ключем: `totals[channel] = totals.get(channel, 0) + amount`.",
+      "Ключ із найбільшим значенням: `max(totals, key=totals.get)`."
+    ],
+    "explanation": "Це ручний `GROUP BY channel` з `SUM(amount)` і вибором лідера. Та сама логіка, що й під час підрахунку частот, тільки додається не одиниця, а сума замовлення."
+  },
+  {
+    "id": "py-comp-big-orders",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: генератори",
+    "title": "Тільки великі замовлення",
+    "statement": "Дано список `amounts = [450, 3200, 12000, 800, 7500]`. За допомогою генератора списку збережіть у `result` лише суми від 1000 і вище.",
+    "datasets": [],
+    "starter": "amounts = [450, 3200, 12000, 800, 7500]\n\n# Ваш код\nresult = ...\n",
+    "solution": "amounts = [450, 3200, 12000, 800, 7500]\nresult = [a for a in amounts if a >= 1000]",
+    "hints": [
+      "Шаблон: `[вираз for елемент in набір if умова]`.",
+      "Саме значення змінювати не треба, тому вираз — просто `a`.",
+      "`[a for a in amounts if a >= 1000]`."
+    ],
+    "explanation": "Генератор замінює три рядки циклу з `append`. Умова в кінці працює як фільтр: елементи, які її не пройшли, до нового списку не потрапляють."
+  },
+  {
+    "id": "py-func-vat",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: функції",
+    "title": "Ціна з ПДВ",
+    "statement": "Напишіть функцію `with_vat(price)`, яка повертає ціну з ПДВ 20%, округлену до 2 знаків. Результат виклику `with_vat(1500)` уже зберігається в `result`.",
+    "datasets": [],
+    "starter": "def with_vat(price):\n    ...\n\nresult = with_vat(1500)\n",
+    "solution": "def with_vat(price):\n    return round(price * 1.2, 2)\n\nresult = with_vat(1500)",
+    "hints": [
+      "Функція оголошується через `def` і двокрапку, тіло пишеться з відступом.",
+      "Ціна з ПДВ 20% — це `price * 1.2`.",
+      "Значення віддає `return`, а `print` лише показав би його на екрані."
+    ],
+    "explanation": "Без `return` функція поверне `None`, і в `result` опиниться порожнеча, навіть якщо всередині все порахувано правильно. Це найчастіша помилка в перших функціях."
+  },
+  {
+    "id": "py-lambda-sort-len",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: функції",
+    "title": "Сортування за довжиною",
+    "statement": "Дано список `words = [\"referral\", \"ads\", \"email\", \"organic\"]`. Відсортуйте його за довжиною слова від короткого до довгого за допомогою `lambda` і збережіть у `result`.",
+    "datasets": [],
+    "starter": "words = [\"referral\", \"ads\", \"email\", \"organic\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "words = [\"referral\", \"ads\", \"email\", \"organic\"]\nresult = sorted(words, key=lambda w: len(w))",
+    "hints": [
+      "Функція `sorted` приймає параметр `key`.",
+      "`key` отримує елемент і повертає значення, за яким порівнювати.",
+      "`key=lambda w: len(w)`."
+    ],
+    "explanation": "`sorted` порівнює не самі слова, а значення, які повернула функція `key`. Тут підійшла б і готова функція: `key=len`. `lambda` потрібна там, де готової функції немає."
+  },
+  {
+    "id": "py-lambda-map-filter",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: функції",
+    "title": "map і filter разом",
+    "statement": "Значення прийшли рядками: `raw = [\"120\", \"45\", \"990\", \"300\"]`. Через `map` перетворіть їх на цілі числа, через `filter` з `lambda` залиште значення більші за 100 і збережіть у `result` отриманий список.",
+    "datasets": [],
+    "starter": "raw = [\"120\", \"45\", \"990\", \"300\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "raw = [\"120\", \"45\", \"990\", \"300\"]\nnumbers = map(int, raw)\nresult = list(filter(lambda x: x > 100, numbers))",
+    "hints": [
+      "`map(int, raw)` застосує `int` до кожного елемента.",
+      "`filter(lambda x: x > 100, ...)` залишить відповідні значення.",
+      "Обидві функції повертають ітератори, тому наприкінці потрібен `list(...)`."
+    ],
+    "explanation": "Функція `int` уже є, тому її передають у `map` без дужок і без `lambda`. Той самий результат дасть генератор: `[int(x) for x in raw if int(x) > 100]`, але там значення доводиться перетворювати двічі."
+  },
+  {
+    "id": "py-import-isclose",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: модулі",
+    "title": "Порівняння з допуском через math",
+    "statement": "У `pairs` лежать пари дробових чисел. Підключіть функцію `isclose` з модуля `math` і збережіть у `result` список, де для кожної пари стоїть `True` або `False`: чи рівні числа з урахуванням похибок округлення.",
+    "datasets": [],
+    "starter": "pairs = [(0.1 + 0.2, 0.3), (1.0, 1.1), (0.7 + 0.1, 0.8)]\n\n# Ваш код\nresult = ...\n",
+    "solution": "pairs = [(0.1 + 0.2, 0.3), (1.0, 1.1), (0.7 + 0.1, 0.8)]\nfrom math import isclose\n\nresult = [isclose(a, b) for a, b in pairs]",
+    "hints": [
+      "Форма імпорту одного імені: `from math import isclose`.",
+      "Функція викликається без префікса: `isclose(a, b)`.",
+      "Пари розпаковуються прямо в генераторі: `for a, b in pairs`."
+    ],
+    "explanation": "`isclose` робить те саме, що ручна перевірка через `abs(a - b)`, але підбирає допуск сама. Звичайне `==` дало б `False` і для першої пари."
+  },
+  {
+    "id": "py-import-decimal",
+    "type": "python",
+    "level": 3,
+    "topic": "Python: модулі",
+    "title": "Точні гроші через Decimal",
+    "statement": "Ціни задано рядками: `prices = [\"1.10\", \"2.20\", \"3.30\"]`. Підключіть `Decimal` з модуля `decimal`, додайте ціни і збережіть у `result` кортеж з трьох значень: сума у вигляді рядка; чи дорівнює сума `Decimal(\"6.60\")`; чи дорівнює `6.6` сума тих самих цін у вигляді `float`.",
+    "datasets": [],
+    "starter": "prices = [\"1.10\", \"2.20\", \"3.30\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "prices = [\"1.10\", \"2.20\", \"3.30\"]\nfrom decimal import Decimal\n\ntotal = sum(Decimal(p) for p in prices)\nfloat_total = sum(float(p) for p in prices)\nresult = (str(total), total == Decimal(\"6.60\"), float_total == 6.6)",
+    "hints": [
+      "`Decimal` створюють із рядка, а не з `float`: `Decimal(\"1.10\")`.",
+      "Функція `sum` працює і з генераторним виразом: `sum(Decimal(p) for p in prices)`.",
+      "Для третього значення повторіть суму з `float(p)` і порівняйте з `6.6`."
+    ],
+    "explanation": "Точна сума дорівнює 6.60, а сума `float` трохи відрізняється від 6.6 через двійкове подання. Тому в грошових розрахунках, де важлива кожна копійка, використовують `Decimal`."
+  },
+  {
+    "id": "py-coll-counter-most",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: модулі",
+    "title": "Найчастіша платформа",
+    "statement": "Дано список `platforms = [\"ios\", \"android\", \"ios\", \"web\", \"ios\", \"android\"]`. За допомогою `Counter` збережіть у `result` пару `(платформа, число)` для найчастішої платформи.",
+    "datasets": [],
+    "starter": "platforms = [\"ios\", \"android\", \"ios\", \"web\", \"ios\", \"android\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "platforms = [\"ios\", \"android\", \"ios\", \"web\", \"ios\", \"android\"]\nfrom collections import Counter\n\nresult = Counter(platforms).most_common(1)[0]",
+    "hints": [
+      "Імпорт: `from collections import Counter`.",
+      "`most_common(1)` повертає список з однієї пари.",
+      "Саму пару дістаньте за індексом: `[0]`."
+    ],
+    "explanation": "`most_common(n)` завжди повертає **список** пар, навіть при `n = 1`, тому потрібен індекс `[0]`. Вручну те саме вимагало б циклу і словника."
+  },
+  {
+    "id": "py-date-month-revenue",
+    "type": "python",
+    "level": 3,
+    "topic": "Python: модулі",
+    "title": "Виручка за місяцями",
+    "statement": "У `orders` лежать пари `(дата, сума)`, дата записана як `ДД.ММ.РРРР`. Порахуйте виручку за місяцями і збережіть у `result` звичайний словник з ключами виду `\"2025-12\"`.",
+    "datasets": [],
+    "starter": "orders = [(\"31.12.2025\", 450), (\"05.12.2025\", 1200), (\"14.01.2026\", 90), (\"30.01.2026\", 310)]\n\n# Ваш код\nresult = ...\n",
+    "solution": "orders = [(\"31.12.2025\", 450), (\"05.12.2025\", 1200), (\"14.01.2026\", 90), (\"30.01.2026\", 310)]\nfrom collections import defaultdict\nfrom datetime import datetime\n\ntotals = defaultdict(int)\nfor day, amount in orders:\n    month = datetime.strptime(day, \"%d.%m.%Y\").strftime(\"%Y-%m\")\n    totals[month] += amount\nresult = dict(totals)",
+    "hints": [
+      "Рядок у дату розбирає `datetime.strptime(day, \"%d.%m.%Y\")`.",
+      "Ключ місяця дає `.strftime(\"%Y-%m\")`.",
+      "Накопичуйте суми в `defaultdict(int)`, а наприкінці перетворіть його на `dict`."
+    ],
+    "explanation": "Тут поєднуються дві теми уроку: розбір дат за явним шаблоном і групування. Просте вирізання шматка рядка теж спрацювало б, але дата через `strptime` заодно перевіряє, що рядок коректний."
+  },
+  {
+    "id": "py-json-read-field",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: модулі",
+    "title": "Одне поле з JSON",
+    "statement": "У `payload` лежить рядок JSON. Перетворіть його на словник і збережіть у `result` значення поля `orders`.",
+    "datasets": [],
+    "starter": "payload = '{\"channel\": \"email\", \"orders\": 120}'\n\n# Ваш код\nresult = ...\n",
+    "solution": "payload = '{\"channel\": \"email\", \"orders\": 120}'\nimport json\n\nresult = json.loads(payload)[\"orders\"]",
+    "hints": [
+      "Підключіть модуль: `import json`.",
+      "`json.loads(рядок)` повертає звичайний словник.",
+      "Значення дістається за ключем: `[\"orders\"]`."
+    ],
+    "explanation": "Після `json.loads` це звичайний словник Python: працюють і квадратні дужки, і `get`. Літера `s` у `loads` означає string, на відміну від `load`, який читає файл."
+  },
+  {
+    "id": "py-csv-json-report",
+    "type": "python",
+    "level": 3,
+    "topic": "Python: модулі",
+    "title": "Із CSV у JSON-звіт",
+    "statement": "У `text` лежить вміст CSV. Порахуйте суму `amount` за кожним каналом і збережіть у `result` JSON-рядок з підсумками, ключі відсортуйте.",
+    "datasets": [],
+    "starter": "text = \"\"\"order_id,channel,amount\n1,email,450\n2,organic,1200.50\n3,email,90\n4,referral,75\n\"\"\"\n\n# Ваш код\nresult = ...\n",
+    "solution": "text = \"\"\"order_id,channel,amount\n1,email,450\n2,organic,1200.50\n3,email,90\n4,referral,75\n\"\"\"\nimport csv\nimport io\nimport json\n\ntotals = {}\nfor row in csv.DictReader(io.StringIO(text)):\n    totals[row[\"channel\"]] = totals.get(row[\"channel\"], 0) + float(row[\"amount\"])\nresult = json.dumps(totals, sort_keys=True)",
+    "hints": [
+      "`csv.DictReader(io.StringIO(text))` віддає рядки словниками.",
+      "Значення надходять рядками, тому `amount` перетворюйте через `float()`; суми накопичуйте у словнику через `get`.",
+      "Підсумок упакуйте: `json.dumps(totals, sort_keys=True)`."
+    ],
+    "explanation": "Це маленький конвеєр: прочитати, привести типи, згрупувати, вивантажити. Для справжніх таблиць зручніший Pandas, але в короткому скрипті вистачає стандартної бібліотеки."
+  },
+  {
+    "id": "py-file-csv-summary",
+    "type": "python",
+    "level": 3,
+    "topic": "Python: файли",
+    "title": "CSV: записати і підсумувати",
+    "statement": "Запишіть рядки з `rows` у файл `/tmp/sales.csv` із заголовками `channel` і `amount`, потім прочитайте файл назад і збережіть у `result` словник із сумою `amount` за каналами (суми — числа).",
+    "datasets": [],
+    "starter": "rows = [{\"channel\": \"email\", \"amount\": 450}, {\"channel\": \"organic\", \"amount\": 1200}, {\"channel\": \"email\", \"amount\": 90}]\n\n# Ваш код\nresult = ...\n",
+    "solution": "rows = [{\"channel\": \"email\", \"amount\": 450}, {\"channel\": \"organic\", \"amount\": 1200}, {\"channel\": \"email\", \"amount\": 90}]\nimport csv\n\nwith open(\"/tmp/sales.csv\", \"w\", newline=\"\", encoding=\"utf-8\") as f:\n    writer = csv.DictWriter(f, fieldnames=[\"channel\", \"amount\"])\n    writer.writeheader()\n    writer.writerows(rows)\n\nresult = {}\nwith open(\"/tmp/sales.csv\", encoding=\"utf-8\") as f:\n    for row in csv.DictReader(f):\n        result[row[\"channel\"]] = result.get(row[\"channel\"], 0) + float(row[\"amount\"])",
+    "hints": [
+      "Для запису словників підходить `csv.DictWriter(f, fieldnames=[...])`; спочатку `writeheader()`, потім `writerows(rows)`.",
+      "Для читання відкрийте файл знову і передайте його в `csv.DictReader(f)`.",
+      "Після читання всі значення — рядки, тому `float(row[\"amount\"])`."
+    ],
+    "explanation": "Файл відкривається двічі, бо після запису дані мають бути збережені на диску: блок `with` закриває файл сам. CSV не зберігає типи, тому 450 повертається рядком, і його треба знову привести до числа."
+  },
+  {
+    "id": "py-err-one-value",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: помилки",
+    "title": "Перетворити рядок на число",
+    "statement": "У `raw = \"n/a\"` може бути що завгодно. Спробуйте перетворити значення на ціле число; якщо не вийде, збережіть у `result` число `-1`.",
+    "datasets": [],
+    "starter": "raw = \"n/a\"\n\n# Ваш код\nresult = ...\n",
+    "solution": "raw = \"n/a\"\ntry:\n    result = int(raw)\nexcept ValueError:\n    result = -1",
+    "hints": [
+      "Небезпечний код пишіть усередині `try:`.",
+      "`int(\"n/a\")` викликає `ValueError`.",
+      "У блоці `except ValueError:` присвойте `result = -1`."
+    ],
+    "explanation": "Програма не падає: щойно `int` викликає помилку, виконання переходить в `except`. Вказуючи конкретний `ValueError`, ми не приховуємо інші проблеми, наприклад друкарську помилку в назві."
+  },
+  {
+    "id": "py-err-zero-div",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: помилки",
+    "title": "Ділення на нуль",
+    "statement": "Дано `revenue = 5000` і `orders = 0`. Порахуйте середній чек; якщо виникла помилка ділення на нуль, збережіть у `result` рядок `\"немає замовлень\"`.",
+    "datasets": [],
+    "starter": "revenue = 5000\norders = 0\n\n# Ваш код\nresult = ...\n",
+    "solution": "revenue = 5000\norders = 0\ntry:\n    result = revenue / orders\nexcept ZeroDivisionError:\n    result = \"немає замовлень\"",
+    "hints": [
+      "Ділення на нуль викликає `ZeroDivisionError`.",
+      "Ділення помістіть у блок `try`.",
+      "У `except ZeroDivisionError:` присвойте запасне значення."
+    ],
+    "explanation": "Тут підійшла б і перевірка `if orders == 0`. Для такого простого випадку умова навіть читається краще, а `try` особливо корисний там, де заздалегідь перевірити складно, як під час розбору рядків."
+  },
+  {
+    "id": "py-np-create",
+    "type": "python",
+    "level": 1,
+    "topic": "NumPy: масиви",
+    "title": "Створити масив",
+    "statement": "Створіть через `np.arange` масив парних чисел від 2 до 10 включно і збережіть його в `result` як звичайний список.",
+    "datasets": [],
+    "starter": "import numpy as np\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nresult = np.arange(2, 11, 2).tolist()",
+    "hints": [
+      "`np.arange(початок, кінець, крок)` працює як `range`.",
+      "Кінець не включається, тому для 10 потрібна межа 11.",
+      "Масив на список перетворює метод `.tolist()`."
+    ],
+    "explanation": "Права межа не включається, як у `range` і зрізах. `.tolist()` перетворює масив на звичайний список Python: це зручно для виводу результату."
+  },
+  {
+    "id": "py-np-best-month",
+    "type": "python",
+    "level": 3,
+    "topic": "NumPy: масиви",
+    "title": "Найкращі місяці та найкращий канал",
+    "statement": "Дано масив `orders` (рядки — канали, стовпці — місяці). Збережіть у `result` словник: `\"best_month\"` — список із номером найкращого місяця для кожного каналу, `\"best_channel\"` — номер каналу з найбільшою сумою за всі місяці (звичайне ціле число).",
+    "datasets": [],
+    "starter": "import numpy as np\n\norders = np.array([[120, 150, 170],\n                   [ 80,  95,  70],\n                   [ 40,  60,  85]])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\norders = np.array([[120, 150, 170],\n                   [ 80,  95,  70],\n                   [ 40,  60,  85]])\nresult = {\"best_month\": orders.argmax(axis=1).tolist(), \"best_channel\": int(orders.sum(axis=1).argmax())}",
+    "hints": [
+      "Найкращий місяць усередині кожного рядка: `orders.argmax(axis=1)`.",
+      "Сума за кожним каналом: `orders.sum(axis=1)`.",
+      "Для суми знову візьміть `.argmax()` і приведіть відповідь через `int()`."
+    ],
+    "explanation": "Методи складаються в ланцюжок: спочатку сума згортає кожен рядок в одне число, потім `argmax` знаходить позицію найбільшого. `axis=1` означає, що операція йде вздовж рядка."
+  },
+  {
+    "id": "py-np-scale",
+    "type": "python",
+    "level": 1,
+    "topic": "NumPy: векторизація",
+    "title": "Націнка на весь масив",
+    "statement": "Дано масив цін `price`. Підвищте всі ціни на 20% без циклу, округліть до цілих і збережіть у `result` як список цілих чисел.",
+    "datasets": [],
+    "starter": "import numpy as np\n\nprice = np.array([450, 120, 990, 300])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\nprice = np.array([450, 120, 990, 300])\nresult = (price * 1.2).round().astype(int).tolist()",
+    "hints": [
+      "Множення на число застосовується до кожного елемента: `price * 1.2`.",
+      "Округлення — `.round()`, приведення до цілих — `.astype(int)`.",
+      "Наприкінці `.tolist()`."
+    ],
+    "explanation": "Множення масиву на число — найпростіший випадок broadcasting: одне значення застосовується до всіх елементів. Цикл тут не потрібен."
+  },
+  {
+    "id": "py-np-where-simple",
+    "type": "python",
+    "level": 2,
+    "topic": "NumPy: векторизація",
+    "title": "Мітка через np.where",
+    "statement": "Дано масив `amount`. Збережіть у `result` список міток: `\"великий\"` для сум від 3000, інакше `\"дрібний\"`.",
+    "datasets": [],
+    "starter": "import numpy as np\n\namount = np.array([450, 3200, 12000, 800])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\namount = np.array([450, 3200, 12000, 800])\nresult = np.where(amount >= 3000, \"великий\", \"дрібний\").tolist()",
+    "hints": [
+      "`np.where(умова, a, b)` обирає значення для кожного елемента.",
+      "Умова: `amount >= 3000`.",
+      "Масив рядків перетворіть на список: `.tolist()`."
+    ],
+    "explanation": "`np.where` — векторний `if/else`: циклу немає, а рішення ухвалюється для кожного елемента. У Pandas цей прийом застосовують до стовпців."
+  },
+  {
+    "id": "py-np-mask-simple",
+    "type": "python",
+    "level": 1,
+    "topic": "NumPy: маски",
+    "title": "Простий фільтр",
+    "statement": "Дано масив `amount`. За допомогою булевої маски збережіть у `result` список сум більших за 1000.",
+    "datasets": [],
+    "starter": "import numpy as np\n\namount = np.array([450, 3200, 12000, 800, 7500, 90])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\namount = np.array([450, 3200, 12000, 800, 7500, 90])\nresult = amount[amount > 1000].tolist()",
+    "hints": [
+      "Порівняння `amount > 1000` дає масив із `True` і `False`.",
+      "Таким масивом індексують: `amount[маска]`.",
+      "Наприкінці `.tolist()`."
+    ],
+    "explanation": "У квадратних дужках стоїть не номер, а маска: залишаються елементи, де значення `True`. Так само працює фільтр у Pandas."
+  },
+  {
+    "id": "py-np-mask-count",
+    "type": "python",
+    "level": 1,
+    "topic": "NumPy: маски",
+    "title": "Скільки значень підходить",
+    "statement": "Дано масив `amount`. Збережіть у `result` кількість сум менших за 1000 у вигляді звичайного цілого числа.",
+    "datasets": [],
+    "starter": "import numpy as np\n\namount = np.array([450, 3200, 12000, 800, 7500, 90])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\namount = np.array([450, 3200, 12000, 800, 7500, 90])\nresult = int((amount < 1000).sum())",
+    "hints": [
+      "Порівняння дає булів масив.",
+      "Під час додавання `True` рахується як 1.",
+      "`int((amount < 1000).sum())`."
+    ],
+    "explanation": "`True` в арифметиці — це 1, тому сума маски дорівнює кількості підхожих елементів, а середнє — їхній частці."
+  },
+  {
+    "id": "py-np-clean-negative",
+    "type": "python",
+    "level": 2,
+    "topic": "NumPy: маски",
+    "title": "Очищення від’ємних сум",
+    "statement": "У масиві `amount` є помилкові від’ємні суми. Не змінюючи вихідний масив, створіть копію, замініть у ній від’ємні значення нулем і збережіть у `result` кортеж: список очищених значень і кількість замінених елементів.",
+    "datasets": [],
+    "starter": "import numpy as np\n\namount = np.array([450, -20, 12000, -5, 7500])\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\n\namount = np.array([450, -20, 12000, -5, 7500])\nclean = amount.copy()\nmask = clean < 0\nclean[mask] = 0\nresult = (clean.tolist(), int(mask.sum()))",
+    "hints": [
+      "Копію створює `amount.copy()`.",
+      "Присвоєння за маскою: `clean[clean < 0] = 0`.",
+      "Кількість замін порахуйте за маскою до присвоєння: `(clean < 0).sum()`."
+    ],
+    "explanation": "Маску зберігаємо в змінну до заміни: після присвоєння від’ємних значень вже немає, і новий підрахунок дав би нуль. Копія захищає вихідні дані."
+  }
+]

@@ -1,0 +1,359 @@
+[
+  {
+    "id": "py-import-math-round",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: модулі",
+    "title": "Округлення вгору через math",
+    "statement": "Дано список цін `prices = [2.5, 3.5, -1.2, 10.0]`. Збережіть у `result` список значень, округлених **вгору** до цілого (`math.ceil`).",
+    "datasets": [],
+    "starter": "prices = [2.5, 3.5, -1.2, 10.0]\n\n# Ваш код\nresult = ...\n",
+    "solution": "prices = [2.5, 3.5, -1.2, 10.0]\nimport math\n\nresult = [math.ceil(p) for p in prices]",
+    "hints": [
+      "Підключіть модуль: `import math`.",
+      "Округлення вгору — `math.ceil(x)`.",
+      "Застосуйте до кожного елемента генератором списку."
+    ],
+    "explanation": "`math.ceil` округлює до більшого цілого (для -1.2 це -1), `math.floor` — до меншого, а вбудована `round` — до найближчого парного при .5."
+  },
+  {
+    "id": "py-import-alias-stats",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: модулі",
+    "title": "Імпорт з псевдонімом",
+    "statement": "Дано список `values = [5, 1, 9, 3]`. Імпортуйте `statistics` під псевдонімом `st` і збережіть у `result` медіану списку.",
+    "datasets": [],
+    "starter": "values = [5, 1, 9, 3]\n\n# Ваш код\nresult = ...\n",
+    "solution": "values = [5, 1, 9, 3]\nimport statistics as st\n\nresult = st.median(values)",
+    "hints": [
+      "Псевдонім задається словом `as`: `import statistics as st`.",
+      "Медіана — це функція `median`.",
+      "Для парної кількості елементів медіана — це середнє двох середніх."
+    ],
+    "explanation": "Медіана `[1, 3, 5, 9]` — середнє 3 і 5, тобто 4.0."
+  },
+  {
+    "id": "py-import-from-choice",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: модулі",
+    "title": "Пари каналів через itertools",
+    "statement": "Дано список каналів `channels = [\"organic\", \"email\", \"referral\", \"social_ads\", \"affiliate\"]`. Скільки існує різних **пар** каналів (порядок у парі не важливий)? Підключіть `combinations` з `itertools` і збережіть число в `result`.",
+    "datasets": [],
+    "starter": "channels = [\"organic\", \"email\", \"referral\", \"social_ads\", \"affiliate\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "channels = [\"organic\", \"email\", \"referral\", \"social_ads\", \"affiliate\"]\nfrom itertools import combinations\n\nresult = len(list(combinations(channels, 2)))",
+    "hints": [
+      "Потрібні сполучення, а не перестановки: `itertools.combinations`.",
+      "Форма імпорту: `from itertools import combinations`.",
+      "`combinations(channels, 2)` — ітератор пар; порахуйте їх через `len(list(...))`."
+    ],
+    "explanation": "Сполучення з 5 по 2 дають 10 пар. Той самий результат — `math.comb(5, 2)`."
+  },
+  {
+    "id": "py-date-days-between",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: дати та collections",
+    "title": "Днів між датами",
+    "statement": "Користувач зареєструвався `\"2025-11-03\"`, а зробив перше замовлення `\"2025-12-17\"`. Скільки днів минуло? Збережіть ціле число в `result`.",
+    "datasets": [],
+    "starter": "registered = \"2025-11-03\"\nfirst_order = \"2025-12-17\"\n\n# Ваш код\nresult = ...\n",
+    "solution": "registered = \"2025-11-03\"\nfirst_order = \"2025-12-17\"\nfrom datetime import date\n\nresult = (date.fromisoformat(first_order) - date.fromisoformat(registered)).days",
+    "hints": [
+      "Рядки у форматі ISO перетворює `date.fromisoformat(...)`.",
+      "Різниця двох дат — це об’єкт `timedelta`.",
+      "Кількість днів — атрибут `.days`."
+    ],
+    "explanation": "Різниця дат — `timedelta`; з неї беруть `.days`. У Pandas те саме дає `(a - b).dt.days`."
+  },
+  {
+    "id": "py-date-month-start",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: дати та collections",
+    "title": "Перший день наступного місяця",
+    "statement": "Дано дату `d = date(2025, 12, 17)`. Знайдіть перший день наступного місяця і збережіть у `result` рядок у форматі ISO (`YYYY-MM-DD`).",
+    "datasets": [],
+    "starter": "from datetime import date, timedelta\n\nd = date(2025, 12, 17)\n\n# Ваш код\nresult = ...\n",
+    "solution": "from datetime import date, timedelta\n\nd = date(2025, 12, 17)\nresult = (d.replace(day=28) + timedelta(days=4)).replace(day=1).isoformat()",
+    "hints": [
+      "У будь-якому місяці 28-ге число існує.",
+      "Додайте 4 дні до 28-го: гарантовано потрапите в наступний місяць.",
+      "Потім `replace(day=1)` і `isoformat()`."
+    ],
+    "explanation": "Прийом «28-е + 4 дні» працює для будь-якого місяця. У Pandas — `MonthBegin` і `pd.offsets`."
+  },
+  {
+    "id": "py-date-weekday-counts",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: дати та collections",
+    "title": "Замовлення за днями тижня",
+    "statement": "Дано дати замовлень `dates` рядками ISO. Порахуйте кількість замовлень за днями тижня і збережіть у `result` словник `{номер_дня: кількість}` (`weekday()`: понеділок = 0).",
+    "datasets": [],
+    "starter": "dates = [\"2025-12-01\", \"2025-12-02\", \"2025-12-08\", \"2025-12-03\", \"2025-12-09\", \"2025-12-15\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "dates = [\"2025-12-01\", \"2025-12-02\", \"2025-12-08\", \"2025-12-03\", \"2025-12-09\", \"2025-12-15\"]\nfrom collections import Counter\nfrom datetime import date\n\nresult = dict(Counter(date.fromisoformat(s).weekday() for s in dates))",
+    "hints": [
+      "День тижня для дати — метод `weekday()`.",
+      "Підрахунок значень — це `collections.Counter`.",
+      "Перетворіть `Counter` на звичайний словник: `dict(...)`."
+    ],
+    "explanation": "1 і 8 грудня — понеділки, 2 і 9 — вівторки, 3-тє — середа, 15-те — понеділок. Збірка в `Counter` замінює ручний цикл."
+  },
+  {
+    "id": "py-coll-counter-top",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: дати та collections",
+    "title": "Два найчастіших слова",
+    "statement": "У списку `words` знайдіть два найчастіших слова і збережіть у `result` список цих слів від частішого до рідшого.",
+    "datasets": [],
+    "starter": "words = [\"email\", \"organic\", \"email\", \"referral\", \"organic\", \"email\", \"ads\", \"organic\", \"email\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "words = [\"email\", \"organic\", \"email\", \"referral\", \"organic\", \"email\", \"ads\", \"organic\", \"email\"]\nfrom collections import Counter\n\nresult = [w for w, _ in Counter(words).most_common(2)]",
+    "hints": [
+      "Частоти рахує `Counter(words)`.",
+      "Найчастіші повертає `.most_common(n)` — список пар `(слово, число)`.",
+      "Залиште лише слова: `[w for w, _ in ...]`."
+    ],
+    "explanation": "`most_common(n)` повертає пари у порядку спадання частоти. Аналог у Pandas — `value_counts().head(n)`."
+  },
+  {
+    "id": "py-coll-defaultdict-sum",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: дати та collections",
+    "title": "Сума за каналами через defaultdict",
+    "statement": "Список замовлень `orders` містить пари `(канал, сума)`. Порахуйте сумарну виручку за каналами і збережіть у `result` звичайний словник.",
+    "datasets": [],
+    "starter": "orders = [(\"email\", 450), (\"organic\", 1200), (\"email\", 90), (\"organic\", 300), (\"referral\", 75)]\n\n# Ваш код\nresult = ...\n",
+    "solution": "orders = [(\"email\", 450), (\"organic\", 1200), (\"email\", 90), (\"organic\", 300), (\"referral\", 75)]\nfrom collections import defaultdict\n\ntotals = defaultdict(int)\nfor channel, amount in orders:\n    totals[channel] += amount\nresult = dict(totals)",
+    "hints": [
+      "`defaultdict(int)` створює нуль під час першого звернення до ключа.",
+      "У циклі `totals[channel] += amount`.",
+      "Наприкінці перетворіть на звичайний словник: `dict(totals)`."
+    ],
+    "explanation": "`defaultdict` позбавляє від перевірок «чи є ключ». Це ручний аналог `groupby(...).sum()`."
+  },
+  {
+    "id": "py-stat-mean-median",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: статистика, JSON, CSV",
+    "title": "Середнє та медіана з викидом",
+    "statement": "Дано суми замовлень `orders = [120, 90, 150, 110, 95, 8000]`. Збережіть у `result` словник `{\"mean\": …, \"median\": …}` (обидва значення округліть до 1 знаку).",
+    "datasets": [],
+    "starter": "orders = [120, 90, 150, 110, 95, 8000]\n\n# Ваш код\nresult = ...\n",
+    "solution": "orders = [120, 90, 150, 110, 95, 8000]\nimport statistics\n\nresult = {\"mean\": round(statistics.mean(orders), 1), \"median\": round(statistics.median(orders), 1)}",
+    "hints": [
+      "Підключіть `statistics`.",
+      "Середнє — `mean`, медіана — `median`.",
+      "Округліть значення `round(x, 1)` і зберіть словник."
+    ],
+    "explanation": "Один викид у 8000 зсуває середнє майже на 1400, а медіана залишається поруч із типовими значеннями."
+  },
+  {
+    "id": "py-stat-sample-stdev",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: статистика, JSON, CSV",
+    "title": "Вибіркове стандартне відхилення",
+    "statement": "Для вибірки `values = [12, 15, 11, 18, 14]` порахуйте **вибіркове** стандартне відхилення (дільник n−1), округліть до 2 знаків і збережіть у `result`.",
+    "datasets": [],
+    "starter": "values = [12, 15, 11, 18, 14]\n\n# Ваш код\nresult = ...\n",
+    "solution": "values = [12, 15, 11, 18, 14]\nimport statistics\n\nresult = round(statistics.stdev(values), 2)",
+    "hints": [
+      "У модулі `statistics` є дві функції: `stdev` і `pstdev`.",
+      "Вибіркове відхилення (дільник n−1) — це `stdev`.",
+      "`round(..., 2)` для округлення."
+    ],
+    "explanation": "`stdev` — вибіркове, як `Series.std()` у Pandas; `pstdev` — для всієї генеральної сукупності, як `np.std()` за замовчуванням."
+  },
+  {
+    "id": "py-json-extract",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: статистика, JSON, CSV",
+    "title": "Дістати дані з JSON",
+    "statement": "У змінній `payload` — рядок JSON із замовленням. Знайдіть сумарну кількість товарів (`qty`) за всіма позиціями і збережіть у `result`.",
+    "datasets": [],
+    "starter": "payload = '{\"order_id\": 7, \"items\": [{\"sku\": \"A-1\", \"qty\": 2}, {\"sku\": \"B-7\", \"qty\": 1}, {\"sku\": \"A-1\", \"qty\": 4}]}'\n\n# Ваш код\nresult = ...\n",
+    "solution": "payload = '{\"order_id\": 7, \"items\": [{\"sku\": \"A-1\", \"qty\": 2}, {\"sku\": \"B-7\", \"qty\": 1}, {\"sku\": \"A-1\", \"qty\": 4}]}'\nimport json\n\ndata = json.loads(payload)\nresult = sum(item[\"qty\"] for item in data[\"items\"])",
+    "hints": [
+      "Рядок JSON перетворює на об’єкт `json.loads`.",
+      "Позиції лежать за ключем `\"items\"`.",
+      "Додайте `item[\"qty\"]` за всіма позиціями."
+    ],
+    "explanation": "`json.loads` повертає звичайні словники та списки, далі працює все, що ви знаєте про них."
+  },
+  {
+    "id": "py-json-dumps",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: статистика, JSON, CSV",
+    "title": "Упакувати в JSON",
+    "statement": "Дано словник `report = {\"period\": \"2025-12\", \"channel\": \"email\", \"orders\": 120, \"note\": None}`. Перетворіть його на рядок JSON із сортуванням ключів і без екранування кирилиці, результат збережіть у `result`.",
+    "datasets": [],
+    "starter": "report = {\"period\": \"2025-12\", \"channel\": \"email\", \"orders\": 120, \"note\": None}\n\n# Ваш код\nresult = ...\n",
+    "solution": "report = {\"period\": \"2025-12\", \"channel\": \"email\", \"orders\": 120, \"note\": None}\nimport json\n\nresult = json.dumps(report, sort_keys=True, ensure_ascii=False)",
+    "hints": [
+      "Функція `json.dumps` перетворює об’єкт на рядок.",
+      "Порядок ключів задає `sort_keys=True`.",
+      "Щоб кирилиця лишилася читабельною, потрібен `ensure_ascii=False`."
+    ],
+    "explanation": "`None` перетвориться на `null`. Параметри `sort_keys` і `ensure_ascii` роблять вивід передбачуваним і читабельним."
+  },
+  {
+    "id": "py-csv-parse-total",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: статистика, JSON, CSV",
+    "title": "Сума з CSV",
+    "statement": "У `text` лежить вміст CSV. Порахуйте сумарну суму замовлень (`amount`) каналу `email` і збережіть у `result`.",
+    "datasets": [],
+    "starter": "text = \"\"\"order_id,channel,amount\n1,email,450\n2,organic,1200.50\n3,email,90\n4,referral,75\n\"\"\"\n\n# Ваш код\nresult = ...\n",
+    "solution": "text = \"\"\"order_id,channel,amount\n1,email,450\n2,organic,1200.50\n3,email,90\n4,referral,75\n\"\"\"\nimport csv\nimport io\n\nrows = csv.DictReader(io.StringIO(text))\nresult = sum(float(r[\"amount\"]) for r in rows if r[\"channel\"] == \"email\")",
+    "hints": [
+      "`csv.DictReader` читає рядки як словники; файл замінить `io.StringIO(text)`.",
+      "Значення надходять рядками: приведіть `amount` до `float`.",
+      "Відфільтруйте рядки `channel == \"email\"`."
+    ],
+    "explanation": "`csv` не знає типів, тому числа приводять вручну. У Pandas `read_csv` робить це сам."
+  },
+  {
+    "id": "py-file-write-read",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: файли",
+    "title": "Записати і прочитати файл",
+    "statement": "Запишіть у файл `/tmp/note.txt` два рядки: `\"email: 120\"` і `\"organic: 480\"` (кожен завершується переходом на новий рядок). Потім прочитайте файл і збережіть у `result` його вміст.",
+    "datasets": [],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "path = \"/tmp/note.txt\"\nwith open(path, \"w\", encoding=\"utf-8\") as f:\n    f.write(\"email: 120\\n\")\n    f.write(\"organic: 480\\n\")\nwith open(path, encoding=\"utf-8\") as f:\n    result = f.read()",
+    "hints": [
+      "Запис — режим `\"w\"`, читання — за замовчуванням.",
+      "Використовуйте `with open(...) as f:`.",
+      "Метод `f.read()` повертає весь вміст рядком."
+    ],
+    "explanation": "`with` закриє файл сам. Наприкінці рядків стоять символи `\\n`, тому в результаті буде рівно два переходи на новий рядок."
+  },
+  {
+    "id": "py-file-count-lines",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: файли",
+    "title": "Рядки з ключовим словом",
+    "statement": "Запишіть у файл `/tmp/log.txt` рядки зі списку `lines`, потім прочитайте файл построково і порахуйте, скільки рядків містять слово `error` (без урахування регістру). Результат — у `result`.",
+    "datasets": [],
+    "starter": "lines = [\"start\", \"Error: no file\", \"ok\", \"ERROR timeout\", \"done\", \"warning\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "lines = [\"start\", \"Error: no file\", \"ok\", \"ERROR timeout\", \"done\", \"warning\"]\npath = \"/tmp/log.txt\"\nwith open(path, \"w\", encoding=\"utf-8\") as f:\n    f.write(\"\\n\".join(lines) + \"\\n\")\nresult = 0\nwith open(path, encoding=\"utf-8\") as f:\n    for line in f:\n        if \"error\" in line.lower():\n            result += 1",
+    "hints": [
+      "Запишіть рядки, склеївши їх через `\"\\n\"`.",
+      "Файл можна читати циклом `for line in f`.",
+      "Перевірка без урахування регістру: `\"error\" in line.lower()`."
+    ],
+    "explanation": "Построкове читання не завантажує весь файл у пам’ять — це важливо для великих логів."
+  },
+  {
+    "id": "py-path-parts",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: файли",
+    "title": "Частини шляху",
+    "statement": "Для шляху `\"/data/reports/2025-12.csv\"` збережіть у `result` словник з ключами `\"name\"` (ім’я файлу), `\"stem\"` (без розширення), `\"suffix\"` (розширення) і `\"folder\"` (назва батьківської папки).",
+    "datasets": [],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "from pathlib import Path\n\np = Path(\"/data/reports/2025-12.csv\")\nresult = {\"name\": p.name, \"stem\": p.stem, \"suffix\": p.suffix, \"folder\": p.parent.name}",
+    "hints": [
+      "Об’єкт шляху: `Path(\"...\")`. Сам файл для цього існувати не обов’язково.",
+      "Властивості: `.name`, `.stem`, `.suffix`, `.parent`.",
+      "Назва папки — `p.parent.name`."
+    ],
+    "explanation": "`pathlib` розбирає шлях без ручних операцій з рядками. Для справжніх файлів використовують `Path`."
+  },
+  {
+    "id": "py-file-json-roundtrip",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: файли",
+    "title": "JSON у файл і назад",
+    "statement": "Збережіть словник `config` у файл `/tmp/config.json` і прочитайте його назад. У `result` покладіть список `tags` з прочитаного словника.",
+    "datasets": [],
+    "starter": "config = {\"period\": \"2025-12\", \"tags\": [\"mobile\", \"promo\"], \"top\": 10}\n\n# Ваш код\nresult = ...\n",
+    "solution": "config = {\"period\": \"2025-12\", \"tags\": [\"mobile\", \"promo\"], \"top\": 10}\nimport json\nfrom pathlib import Path\n\npath = Path(\"/tmp/config.json\")\npath.write_text(json.dumps(config, ensure_ascii=False), encoding=\"utf-8\")\nloaded = json.loads(path.read_text(encoding=\"utf-8\"))\nresult = loaded[\"tags\"]",
+    "hints": [
+      "Запис тексту у файл: `Path.write_text`.",
+      "Словник у рядок — `json.dumps`, назад — `json.loads`.",
+      "Після читання дістаньте `loaded[\"tags\"]`."
+    ],
+    "explanation": "Подвійне перетворення «об’єкт → рядок JSON → файл → об’єкт» зберігає дані без втрат для базових типів."
+  },
+  {
+    "id": "py-err-safe-int-list",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: помилки",
+    "title": "Розбір із пропуском помилок",
+    "statement": "У списку `raw` значення надійшли рядками, частина з них — сміття. Збережіть у `result` кортеж `(сума_коректних_чисел, кількість_некоректних)`.",
+    "datasets": [],
+    "starter": "raw = [\"12\", \"7\", \"n/a\", \"30\", \"\", \"5.5\", \"9\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "raw = [\"12\", \"7\", \"n/a\", \"30\", \"\", \"5.5\", \"9\"]\ntotal = 0\nbad = 0\nfor item in raw:\n    try:\n        total += int(item)\n    except ValueError:\n        bad += 1\nresult = (total, bad)",
+    "hints": [
+      "Перетворення `int(item)` може викликати `ValueError`.",
+      "Обгорніть його в `try/except ValueError`.",
+      "У `except` збільшуйте лічильник некоректних значень."
+    ],
+    "explanation": "Значення `\"5.5\"` теж викликає `ValueError` у `int()`, тому потрапляє до «некоректних». Ловіть конкретний виняток, а не будь-які."
+  },
+  {
+    "id": "py-err-safe-divide",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: помилки",
+    "title": "Безпечне ділення",
+    "statement": "Напишіть функцію `ratio(a, b)`, що повертає `a / b`, а при діленні на нуль — `None`. Збережіть у `result` список значень `ratio` для пар із `pairs`.",
+    "datasets": [],
+    "starter": "pairs = [(10, 4), (1, 0), (9, 3), (0, 5)]\n\ndef ratio(a, b):\n    ...\n\nresult = [ratio(a, b) for a, b in pairs]\n",
+    "solution": "pairs = [(10, 4), (1, 0), (9, 3), (0, 5)]\ndef ratio(a, b):\n    try:\n        return a / b\n    except ZeroDivisionError:\n        return None\n\nresult = [ratio(a, b) for a, b in pairs]",
+    "hints": [
+      "Ділення на нуль викликає `ZeroDivisionError`.",
+      "У `except` поверніть `None`.",
+      "Застосуйте функцію до кожної пари генератором списку."
+    ],
+    "explanation": "Повернення `None` замість падіння зручне для подальшої фільтрації. У Pandas ділення на нуль дає `inf` або `NaN` без винятків."
+  },
+  {
+    "id": "py-err-validate-raise",
+    "type": "python",
+    "level": 3,
+    "topic": "Python: помилки",
+    "title": "Перевірка даних через raise",
+    "statement": "Напишіть функцію `validate(amounts)`: якщо список порожній — `raise ValueError(\"порожньо\")`; якщо є від’ємні значення — `raise ValueError(\"від’ємні\")`; інакше повернути `\"добре\"`. Збережіть у `result` список результатів для кожного набору з `cases`: або `\"добре\"`, або текст помилки.",
+    "datasets": [],
+    "starter": "cases = [[100, 200], [], [50, -5], [1]]\n\ndef validate(amounts):\n    ...\n\nresult = []\nfor case in cases:\n    try:\n        result.append(validate(case))\n    except ValueError as e:\n        result.append(str(e))\n",
+    "solution": "cases = [[100, 200], [], [50, -5], [1]]\ndef validate(amounts):\n    if not amounts:\n        raise ValueError(\"порожньо\")\n    if any(a < 0 for a in amounts):\n        raise ValueError(\"від’ємні\")\n    return \"добре\"\n\nresult = []\nfor case in cases:\n    try:\n        result.append(validate(case))\n    except ValueError as e:\n        result.append(str(e))",
+    "hints": [
+      "Виняток викликається оператором `raise ValueError(\"текст\")`.",
+      "Для кожного набору викликайте `validate` всередині `try/except ValueError as e`.",
+      "Текст помилки отримайте через `str(e)`."
+    ],
+    "explanation": "Так будують перевірки якості даних: розрахунок або йде далі, або зупиняється з зрозумілим повідомленням."
+  },
+  {
+    "id": "py-err-dict-get-fallback",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: помилки",
+    "title": "Пропущені ключі",
+    "statement": "У списку `events` у деяких записів немає ключа `amount`. Додайте значення `amount` і порахуйте, у скількох записів ключ відсутній. Збережіть у `result` кортеж `(сума, кількість_без_amount)`. Використовуйте `try/except KeyError`.",
+    "datasets": [],
+    "starter": "events = [{\"id\": 1, \"amount\": 450}, {\"id\": 2}, {\"id\": 3, \"amount\": 90}, {\"id\": 4}, {\"id\": 5, \"amount\": 10}]\n\n# Ваш код\nresult = ...\n",
+    "solution": "events = [{\"id\": 1, \"amount\": 450}, {\"id\": 2}, {\"id\": 3, \"amount\": 90}, {\"id\": 4}, {\"id\": 5, \"amount\": 10}]\ntotal = 0\nmissing = 0\nfor e in events:\n    try:\n        total += e[\"amount\"]\n    except KeyError:\n        missing += 1\nresult = (total, missing)",
+    "hints": [
+      "Звернення `e[\"amount\"]` викликає `KeyError`, якщо ключа немає.",
+      "Ловіть саме `KeyError`.",
+      "У `except` збільшуйте лічильник пропусків."
+    ],
+    "explanation": "Той самий результат можна отримати через `e.get(\"amount\", 0)`; `try/except` корисний, коли треба ще й порахувати пропуски."
+  }
+]

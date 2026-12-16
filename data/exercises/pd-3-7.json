@@ -1,0 +1,188 @@
+[
+  {
+    "id": "pd-merge-orders-users",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: merge",
+    "title": "Замовлення за країнами",
+    "statement": "З’єднайте завершені замовлення з користувачами і знайдіть три країни з найбільшою кількістю замовлень. Збережіть у `result` таблицю `country`, `orders` за спаданням кількості замовлень (за рівності — за `country`).",
+    "datasets": [
+      "orders",
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "done = orders[orders[\"status\"] == \"completed\"]\nm = done.merge(users[[\"id\", \"country\"]], left_on=\"user_id\", right_on=\"id\", how=\"left\", suffixes=(\"\", \"_u\"), validate=\"many_to_one\")\nresult = (m.groupby(\"country\").size().reset_index(name=\"orders\")\n          .sort_values([\"orders\", \"country\"], ascending=[False, True]).head(3).reset_index(drop=True))",
+    "hints": [
+      "З’єднання: `done.merge(users[[...]], left_on=\"user_id\", right_on=\"id\", how=\"left\")`.",
+      "Оскільки назви `id` збігаються, задайте `suffixes`.",
+      "Далі групування за `country`, сортування і `head(3)`."
+    ],
+    "explanation": "`validate=\"many_to_one\"` гарантує, що користувач у довіднику один, і кількість рядків після `merge` не зміниться.",
+    "ordered": true
+  },
+  {
+    "id": "pd-merge-no-orders",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: merge",
+    "title": "Користувачі без замовлень",
+    "statement": "Скільки користувачів не зробили **жодного** замовлення? Знайдіть їх через `merge(how=\"left\", indicator=True)` і збережіть число у `result`.",
+    "datasets": [
+      "users",
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "m = users.merge(orders[[\"user_id\"]].drop_duplicates(), left_on=\"id\", right_on=\"user_id\", how=\"left\", indicator=True)\nresult = int((m[\"_merge\"] == \"left_only\").sum())",
+    "hints": [
+      "Спочатку залиште унікальні `user_id` із замовлень, інакше рядки розмножаться.",
+      "`how=\"left\"` і `indicator=True` покажуть, у кого немає пари.",
+      "Рахуйте `_merge == \"left_only\"`."
+    ],
+    "explanation": "Індикатор `left_only` — це «анти-з’єднання». Результат збігається із SQL-запитом `LEFT JOIN ... IS NULL`.",
+    "altSolution": "result = int((~users[\"id\"].isin(orders[\"user_id\"])).sum())"
+  },
+  {
+    "id": "pd-merge-aggregate-first",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: merge",
+    "title": "Середнє замовлення за каналом залучення",
+    "statement": "Порахуйте виручку кожного завершеного замовлення (`quantity × unit_price − discount`), приєднайте канал залучення користувача і знайдіть **середнє замовлення за каналами**. Збережіть у `result` таблицю `channel`, `avg_order` (округліть до цілих), відсортовану за спаданням `avg_order`.",
+    "datasets": [
+      "orders",
+      "order_items",
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "items = order_items.assign(revenue=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"])\nper_order = items.groupby(\"order_id\", as_index=False)[\"revenue\"].sum()\ndone = orders[orders[\"status\"] == \"completed\"]\nm = (done.merge(per_order, left_on=\"id\", right_on=\"order_id\", validate=\"one_to_one\")\n         .merge(users[[\"id\", \"acquisition_channel\"]], left_on=\"user_id\", right_on=\"id\", suffixes=(\"\", \"_u\"), validate=\"many_to_one\"))\nresult = (m.groupby(\"acquisition_channel\")[\"revenue\"].mean().round(0)\n          .rename_axis(\"channel\").reset_index(name=\"avg_order\")\n          .sort_values(\"avg_order\", ascending=False).reset_index(drop=True))",
+    "hints": [
+      "Спочатку згорніть позиції до замовлення: `groupby(\"order_id\")[\"revenue\"].sum()`.",
+      "Далі приєднайте виручку до замовлень, а потім — користувачів, з `validate`.",
+      "Середнє за каналом: `groupby(...)[\"revenue\"].mean()`."
+    ],
+    "explanation": "Агрегація позицій **до** з’єднання не розмножує замовлення. Кожен `merge` з `validate` страхує від дублів.",
+    "ordered": true
+  },
+  {
+    "id": "pd-merge-category-revenue",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: merge",
+    "title": "Виручка за категоріями",
+    "statement": "З’єднайте `order_items` із завершеними замовленнями і товарами та порахуйте виручку (`quantity × unit_price − discount`) за категоріями. Збережіть у `result` таблицю `category`, `revenue` (округліть до цілих), відсортовану за спаданням виручки.",
+    "datasets": [
+      "orders",
+      "order_items",
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "items = order_items.assign(revenue=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"])\ndone = orders[orders[\"status\"] == \"completed\"][[\"id\"]]\nm = (items.merge(done, left_on=\"order_id\", right_on=\"id\")\n          .merge(products[[\"id\", \"category\"]], left_on=\"product_id\", right_on=\"id\", suffixes=(\"\", \"_p\")))\nresult = (m.groupby(\"category\")[\"revenue\"].sum().round(0)\n          .reset_index().sort_values(\"revenue\", ascending=False).reset_index(drop=True))",
+    "hints": [
+      "Виручку позиції порахуйте стовпцем.",
+      "Два ланцюжки `merge`: із завершеними замовленнями і з товарами.",
+      "Групування за `category`, сума і сортування."
+    ],
+    "explanation": "Той самий результат дає SQL-запит із трьома `JOIN`. Сума за категоріями має збігтися із загальною виручкою завершених замовлень.",
+    "ordered": true
+  },
+  {
+    "id": "pd-merge-indicator",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: merge",
+    "title": "Користувачі без підписки",
+    "statement": "Скільки користувачів із `users` жодного разу не оформлювали підписку, тобто не зустрічаються в `subscriptions`? Використайте `merge` з індикатором і збережіть число у `result`.",
+    "datasets": [
+      "users",
+      "subscriptions"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "subs = subscriptions[[\"user_id\"]].drop_duplicates()\nm = users.merge(subs, left_on=\"id\", right_on=\"user_id\", how=\"left\", indicator=True)\nresult = int((m[\"_merge\"] == \"left_only\").sum())",
+    "hints": [
+      "Потрібні унікальні `user_id` із `subscriptions`: в одного користувача може бути кілька підписок.",
+      "Ліве з’єднання `users` із ними за `id = user_id` і `indicator=True`.",
+      "`_merge == \"left_only\"` — користувачі без пари."
+    ],
+    "explanation": "Анти-з’єднання з індикатором — універсальний спосіб знаходити «об’єкти без подій». Унікальність правих ключів важлива: без `drop_duplicates()` користувачі з кількома підписками розмножилися б, хоча на сам підрахунок `left_only` це не вплине. Коротше те саме робить `~users[\"id\"].isin(subscriptions[\"user_id\"])`.",
+    "altSolution": "result = int((~users[\"id\"].isin(subscriptions[\"user_id\"])).sum())"
+  },
+  {
+    "id": "pd-concat-halves",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: concat",
+    "title": "Склеювання частин",
+    "statement": "Розділіть `orders` на замовлення 2024 року і замовлення 2025 року, потім склейте їх назад через `pd.concat` з `ignore_index=True`. Збережіть у `result` кортеж із трьох чисел: кількість рядків у частинах і в склеєній таблиці.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\ny = orders[\"ordered_at\"].dt.year\np24 = orders[y == 2024]\np25 = orders[y == 2025]\nwhole = pd.concat([p24, p25], ignore_index=True)\nresult = (len(p24), len(p25), len(whole))",
+    "hints": [
+      "Рік дати — `orders[\"ordered_at\"].dt.year`.",
+      "Склеювання: `pd.concat([p24, p25], ignore_index=True)`.",
+      "Звірте: сума частин дорівнює кількості рядків цілого."
+    ],
+    "explanation": "Сума частин збігається з кількістю рядків склеєної таблиці — обов’язкова перевірка після `concat`."
+  },
+  {
+    "id": "pd-concat-columns",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: concat",
+    "title": "Таблиці поруч за індексом",
+    "statement": "Порахуйте кількість завершених і скасованих замовлень за платформами і склейте результати поруч через `pd.concat(axis=1)`. Збережіть у `result` таблицю `platform`, `completed`, `cancelled`, `cancel_share` (частка скасованих серед завершених і скасованих, округліть до 3 знаків), відсортовану за `platform`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\ndone = orders[orders[\"status\"] == \"completed\"].groupby(\"platform\").size().rename(\"completed\")\ncancelled = orders[orders[\"status\"] == \"cancelled\"].groupby(\"platform\").size().rename(\"cancelled\")\nt = pd.concat([done, cancelled], axis=1)\nt[\"cancel_share\"] = (t[\"cancelled\"] / (t[\"completed\"] + t[\"cancelled\"])).round(3)\nresult = t.rename_axis(\"platform\").reset_index()",
+    "hints": [
+      "Два Series з одним індексом (`platform`) склеюються `pd.concat([a, b], axis=1)`.",
+      "Задайте назви Series через `rename(...)`, щоб стовпці отримали назви.",
+      "Частку рахуйте новим стовпцем; індекс поверніть методом `reset_index()`."
+    ],
+    "explanation": "Склеювання за `axis=1` вирівнює дані за індексом, а не за позицією: платформи збігаються автоматично.",
+    "ordered": true
+  },
+  {
+    "id": "pd-concat-source-labels",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: concat",
+    "title": "Мітка джерела при склеюванні",
+    "statement": "Візьміть по два замовлення з найменшим `id` для платформ `ios` і `web`, додайте стовпець `source` з назвою платформи і склейте в одну таблицю. Збережіть у `result` стовпці `id`, `source` (спочатку `ios`, потім `web`).",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\nios = orders[orders[\"platform\"] == \"ios\"].sort_values(\"id\").head(2).assign(source=\"ios\")\nweb = orders[orders[\"platform\"] == \"web\"].sort_values(\"id\").head(2).assign(source=\"web\")\nresult = pd.concat([ios, web], ignore_index=True)[[\"id\", \"source\"]]",
+    "hints": [
+      "Для кожної платформи: фільтр, `sort_values(\"id\")`, `head(2)`.",
+      "Мітку додає `assign(source=\"ios\")`.",
+      "Склейте `pd.concat([...], ignore_index=True)` і залиште два стовпці."
+    ],
+    "explanation": "Мітка джерела потрібна, щоб після склеювання не втратити, звідки прийшов рядок.",
+    "ordered": true
+  },
+  {
+    "id": "pd-concat-set-difference",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: concat",
+    "title": "Переглядали, але не купували",
+    "statement": "Скільки користувачів мають події в `events`, але не зробили жодного завершеного замовлення? Розв’яжіть через множини Python або `isin`. Збережіть число у `result`.",
+    "datasets": [
+      "orders",
+      "events"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "buyers = set(orders.loc[orders[\"status\"] == \"completed\", \"user_id\"])\nvisitors = set(events[\"user_id\"])\nresult = len(visitors - buyers)",
+    "hints": [
+      "Покупці: унікальні `user_id` завершених замовлень.",
+      "Відвідувачі: унікальні `user_id` з `events`.",
+      "Різниця множин: `visitors - buyers`."
+    ],
+    "explanation": "Операції над множинами — найшвидший спосіб порівняти аудиторії. У SQL це `EXCEPT`."
+  }
+]

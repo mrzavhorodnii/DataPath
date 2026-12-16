@@ -1,0 +1,304 @@
+---
+title: "Live-coding на SQL: ритуал розв’язання, 8 патернів і тренажер"
+section: "7.2 Кейси і live-coding"
+order: 5
+minutes: 35
+level: 2
+summary: "5-кроковий ритуал SQL-співбесіди, 8 бойових патернів (дедуплікація, DENSE_RANK, воронка, ковзне вікно, gaps & islands, когорти, NOT EXISTS) і тренажер на час."
+prerequisites:
+  - sql/window-functions-intro
+  - sql/cte
+related:
+  - sql/joins
+  - sql/ranking-functions
+  - sql/window-frames
+  - sql/cohorts-retention
+---
+
+## Навіщо це аналітику
+
+Live-coding з SQL — найчастіший етап відсіву для Junior і Middle аналітиків. Парадокс у тому, що на ньому провалюються не через незнання рідкісних розширень PostgreSQL, а через поспіх і три системні помилки: мовчазного набору коду з першої секунди, втрати рядків у `LEFT JOIN` і забутих `NULL` або дублів у ключах.
+
+Добра новина: 90% завдань на SQL-співбесідах — це варіації **восьми повторюваних патернів**. Якщо довести їх і короткий ритуал розв’язання до автоматизму, 20-хвилинне завдання розв’язується спокійно і з першого прогону.
+
+<Intuition>
+
+Інтерв’юер дивиться на live-coding не як на компілятор. Йому важливо, як ви думаєте про дані до першого рядка `SELECT`: чи перевірили, що є одним рядком таблиці (зерно), чи помітили можливе розмноження рядків при з’єднанні і чи вмієте розбивати складну логіку на читабельні <Glossary term="cte">CTE</Glossary>.
+
+</Intuition>
+
+## 5-кроковий ритуал на дзвінку
+
+1. **Перевірити зерно таблиці (30 сек):** що таке один рядок у кожній таблиці? Чи унікальний `user_id` або в клієнта може бути кілька замовлень/сесій?
+2. **Уточнити крайні випадки (30 сек):** чи можуть бути `NULL` у ключах і сумах? Як обробляємо нічиї (однакові суми в топ-N)? Чи потрібні клієнти з нулем замовлень?
+3. **Проговорити план у CTE (1 хв):** «Спочатку в першому CTE порахую суму за замовленнями, у другому — пронумерую за клієнтом, у фінальному `SELECT` відфільтрую ранг і порахую частку».
+4. **Написати чистий запит (5–10 хв):** зрозумілі аліаси (`o`, `oi`, `u`), один крок — один CTE, форматування по рядках.
+5. **Прогнати на подумки крайніх випадках (1 хв):** порожня права таблиця, дублі дат, ділення на нуль (`NULLIF(..., 0)`), фільтр після <Glossary term="window-function">віконної функції</Glossary>.
+
+## Дві пастки, на яких ріжуть найчастіше
+
+<CodeCompare>
+<Bad note="Фільтр правої таблиці в WHERE перетворює LEFT JOIN на INNER JOIN, а NOT IN із хоча б одним NULL у підзапиті повертає 0 рядків!">
+
+```sql
+-- Пастка 1: клієнти без грудневих замовлень зникли!
+SELECT u.id, COUNT(o.id) AS orders_cnt
+FROM users AS u
+LEFT JOIN orders AS o ON o.user_id = u.id
+WHERE o.status = 'completed'
+GROUP BY u.id;
+
+-- Пастка 2: якщо в banned_users.user_id є NULL, повернеться порожньо
+SELECT id FROM users
+WHERE id NOT IN (SELECT user_id FROM banned_users);
+```
+
+</Bad>
+<Good note="Умову на праву таблицю ставимо в ON, а anti-join пишемо через NOT EXISTS — безпечно щодо NULL.">
+
+```sql
+-- Клієнти без виконаних замовлень зберігаються з orders_cnt = 0
+SELECT u.id, COUNT(o.id) AS orders_cnt
+FROM users AS u
+LEFT JOIN orders AS o
+  ON o.user_id = u.id
+ AND o.status = 'completed'
+GROUP BY u.id;
+
+-- Anti-join: коректно працює навіть при NULL у banned_users
+SELECT u.id
+FROM users AS u
+WHERE NOT EXISTS (
+  SELECT 1 FROM banned_users AS b WHERE b.user_id = u.id
+);
+```
+
+</Good>
+</CodeCompare>
+
+## 8 бойових патернів SQL-співбесіди
+
+### 1. Дедуплікація: залишити найсвіжіший запис
+
+```sql
+WITH ranked AS (
+  SELECT *,
+         ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC, event_id DESC) AS rn
+  FROM order_events
+)
+SELECT * FROM ranked WHERE rn = 1;
+```
+
+### 2. Топ-N у групі і «друга за величиною зарплата» (`DENSE_RANK`)
+
+Коли в умові «друге значення без пропусків при рівності», використовуйте `DENSE_RANK()`, а для строго N рядків — `ROW_NUMBER()` із детермінованим тай-брейкером:
+
+```sql
+WITH ranked AS (
+  SELECT department, employee_id, salary,
+         DENSE_RANK() OVER (PARTITION BY department ORDER BY salary DESC) AS dr
+  FROM employees
+)
+SELECT department, employee_id, salary
+FROM ranked
+WHERE dr = 2;
+```
+
+### 3. Останній стан клієнта (PostgreSQL `DISTINCT ON` або `ROW_NUMBER`)
+
+```sql
+SELECT DISTINCT ON (user_id)
+  user_id, status, ordered_at
+FROM orders
+ORDER BY user_id, ordered_at DESC, id DESC;
+```
+
+### 4. Воронка конверсії за один прохід (`FILTER`)
+
+```sql
+SELECT
+  COUNT(DISTINCT user_id) FILTER (WHERE event_type = 'view')     AS step_view,
+  COUNT(DISTINCT user_id) FILTER (WHERE event_type = 'cart')     AS step_cart,
+  COUNT(DISTINCT user_id) FILTER (WHERE event_type = 'purchase') AS step_purchase
+FROM events
+WHERE event_time >= '2025-12-01' AND event_time < '2026-01-01';
+```
+
+### 5. Ковзне вікно за 7 днів (фільтр періоду — лише після вікна!)
+
+Щоб 1 грудня враховувалися останні дні листопада, вікно рахуємо в CTE на повному діапазоні, а цільовий місяць відбираємо ззовні:
+
+```sql
+WITH daily AS (
+  SELECT ordered_at::date AS day, COUNT(*) AS orders_cnt
+  FROM orders
+  WHERE status = 'completed'
+  GROUP BY 1
+),
+rolling AS (
+  SELECT day, orders_cnt,
+         ROUND(AVG(orders_cnt) OVER (
+           ORDER BY day
+           RANGE BETWEEN INTERVAL '6 days' PRECEDING AND CURRENT ROW
+         ), 1) AS ma7
+  FROM daily
+)
+SELECT day, orders_cnt, ma7
+FROM rolling
+WHERE day >= DATE '2025-12-01' AND day < DATE '2026-01-01'
+ORDER BY day;
+```
+
+### 6. Серії послідовних днів (Gaps & Islands)
+
+Віднімаємо порядковий номер дня від дати: для безперервної серії різниця дає однакову «якірну» дату:
+
+```sql
+WITH active_days AS (
+  SELECT DISTINCT user_id, event_time::date AS day
+  FROM events
+),
+islands AS (
+  SELECT user_id, day,
+         day - (ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY day))::int AS grp
+  FROM active_days
+)
+SELECT user_id, MIN(day) AS streak_start, MAX(day) AS streak_end, COUNT(*) AS streak_days
+FROM islands
+GROUP BY user_id, grp
+ORDER BY streak_days DESC;
+```
+
+### 7. Когортний Retention за місяцями
+
+```sql
+WITH first_order AS (
+  SELECT user_id, DATE_TRUNC('month', MIN(ordered_at))::date AS cohort_month
+  FROM orders
+  WHERE status = 'completed'
+  GROUP BY user_id
+),
+activity AS (
+  SELECT f.cohort_month,
+         (EXTRACT(YEAR FROM AGE(DATE_TRUNC('month', o.ordered_at), f.cohort_month)) * 12
+          + EXTRACT(MONTH FROM AGE(DATE_TRUNC('month', o.ordered_at), f.cohort_month)))::int AS month_n,
+         COUNT(DISTINCT o.user_id) AS users_cnt
+  FROM first_order AS f
+  JOIN orders AS o ON o.user_id = f.user_id AND o.status = 'completed'
+  GROUP BY 1, 2
+)
+SELECT cohort_month, month_n, users_cnt,
+       ROUND(100.0 * users_cnt / FIRST_VALUE(users_cnt) OVER (PARTITION BY cohort_month ORDER BY month_n), 1) AS retention_pct
+FROM activity
+ORDER BY cohort_month, month_n;
+```
+
+### 8. Anti-join: знайти рядки без пари (`NOT EXISTS`)
+
+Патерн із прикладу вище: `WHERE NOT EXISTS (SELECT 1 FROM ... WHERE ...)` — не ламається на `NULL`, не розмножує рядки і чітко виражає намір.
+
+<Mistake title="Ділити цілі числа в PostgreSQL без приведення типу">
+
+Вираз `COUNT(b) / COUNT(a)` у PostgreSQL виконує **цілочисельне ділення** і поверне `0` замість `0.42`. Завжди множіть на `100.0` або приводьте до `::numeric`, а знаменник захищайте через `NULLIF(..., 0)`.
+
+</Mistake>
+
+<Tip title="Проговорюйте те, що друкуєте">
+
+Три хвилини повної тиші на live-coding — головне джерело стресу і для вас, і для інтерв’юера. Короткі коментарі вголос («зараз перевірю зерно `order_items`, потім згорну до замовлення, щоб не розмножити суму») дають інтерв’юеру шанс вчасно підказати, якщо ви неправильно зрозуміли умову.
+
+</Tip>
+
+<RealWork>
+
+У робочих вітринах і на співбесіді `RANGE BETWEEN INTERVAL '6 days' PRECEDING` надійніше, ніж `ROWS BETWEEN 6 PRECEDING`, якщо в таблиці можуть бути дні без жодного замовлення: `ROWS` візьме 6 попередніх непорожніх рядків (можливо, за два тижні), а `RANGE` — строго календарне вікно в 7 днів.
+
+</RealWork>
+
+<Interview>
+
+Якщо інтерв’юер питає про продуктивність вашого запиту, назвіть три конкретні важелі: фільтрувати дані до `JOIN` і агрегацій, уникати функцій на індексованому стовпці в `WHERE` (писати `ordered_at >= '2025-12-01'`, а не `EXTRACT(MONTH FROM ordered_at) = 12`) і дивитися реальний план через `EXPLAIN ANALYZE`.
+
+</Interview>
+
+<Checkpoint
+  title="Чому зник січень?"
+  question="Аналітик рахує MoM-зростання виручки за 2025 рік через LAG(revenue) і в тому самому запиті пише WHERE ordered_at >= '2025-01-01'. Що повернеться для січня 2025 року і як виправити?"
+  answer="Для січня 2025 року LAG поверне NULL, бо WHERE відкинув грудень 2024 року до обчислення віконної функції. Виправлення: порахувати помісячну виручку і LAG() у CTE з включенням грудня 2024, а фільтр на 2025 рік перенести у зовнішній SELECT."
+/>
+
+## Тренажер live-coding на SQL
+
+Оберіть рівень, натисніть «Взяти завдання» і розв’язуйте вголос під таймер — не відкривайте підказки до завершення часу:
+
+<LiveCoding kind="sql" />
+
+## Перевірте себе
+
+<Quiz
+  id="interview-sql"
+  questions={[
+    {
+      question: "Що станеться із запитом `SELECT id FROM users WHERE id NOT IN (SELECT user_id FROM bans)`, якщо в `bans.user_id` є хоча б один `NULL`?",
+      options: [
+        "Запит відкине лише рядки зі значенням NULL і коректно поверне всіх інших клієнтів",
+        "Запит поверне нуль рядків через тризначну логіку порівняння з NULL",
+        "PostgreSQL зупинить виконання і видасть синтаксичну помилку недопустимого підзапиту",
+        "Підзапит автоматично замінить усі значення NULL на нулі перед порівнянням ідентифікаторів",
+      ],
+      answer: 1,
+      explanation: "Умова `id NOT IN (1, 2, NULL)` розкривається як `id <> 1 AND id <> 2 AND id <> NULL`, що дає `UNKNOWN` для будь-якого рядка. Використовуйте `NOT EXISTS`.",
+    },
+    {
+      question: "Яка віконна функція поверне ранг `2` для обох співробітників із другою за величиною зарплатою, навіть якщо максимум ділять двоє?",
+      options: [
+        "`DENSE_RANK()`",
+        "`ROW_NUMBER()` при сортуванні за спаданням зарплати без додаткових стовпців",
+        "`RANK()` з обов’язковим зазначенням рамки `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`",
+        "`NTILE(2)` з поділом таблиці на дві рівні частини за спаданням окладу",
+      ],
+      answer: 0,
+      explanation: "`ROW_NUMBER` дає 1, 2, 3, `RANK` пропускає 2 (1, 1, 3), і лише `DENSE_RANK` видає 1, 1, 2 без пропусків.",
+    },
+    {
+      question: "Куди потрібно помістити умову `o.status = 'completed'`, щоб `LEFT JOIN` зберіг клієнтів без виконаних замовлень?",
+      options: [
+        "У блок `WHERE` після всіх з’єднань, щоб прискорити фільтрацію за індексом таблиці",
+        "У блок `HAVING` після групування за ідентифікатором клієнта і підрахунку замовлень",
+        "В умову `ON` самого `LEFT JOIN`, а не в загальний блок `WHERE`",
+        "У окреме вікно `OVER (PARTITION BY o.status)` всередині агрегатної функції `COUNT`",
+      ],
+      answer: 2,
+      explanation: "Умова в `ON` фільтрує праву таблицю до доповнення `NULL`-рядками, а в `WHERE` відсікає всіх клієнтів без збігів.",
+    },
+    {
+      question: "Чому в завданні на 7-денне ковзне середнє за грудень не можна ставити `WHERE day >= '2025-12-01'` у тому самому `SELECT`, де обчислюється вікно?",
+      options: [
+        "PostgreSQL забороняє використовувати `WHERE` і віконні функції в одному запиті",
+        "Ковзне середнє працює лише на таблиці, що містить рівно 365 календарних днів",
+        "Такий фільтр змінює тип дати на рядок і ламає сортування всередині `ORDER BY`",
+        "`WHERE` виконується раніше за вікно, тому перші дні грудня втратять дані листопада",
+      ],
+      answer: 3,
+      explanation: "За порядком виконання SQL `WHERE` відсікає рядки до обчислення віконних функцій — потрібно рахувати вікно в CTE і фільтрувати період у зовнішньому запиті.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="interview-sql-cards"
+  cards={[
+    { front: "5 кроків ритуалу SQL live-coding", back: "Зерно таблиць → NULL і дублі → План у CTE вголос → Чистий код → Перевірка крайніх випадків." },
+    { front: "Anti-join без пастки NULL", back: "`WHERE NOT EXISTS (SELECT 1 FROM b WHERE b.user_id = u.id)` замість `NOT IN`." },
+    { front: "Gaps & Islands на датах", back: "Віднімаємо `ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY day)` від дати — безперервна серія отримує одну групу." },
+    { front: "Ділення і захист від нуля в PostgreSQL", back: "`ROUND(100.0 * num / NULLIF(den, 0), 1)` — і дробове ділення, і захист від `division by zero`." },
+    { front: "Чому `RANGE` краще за `ROWS` для ковзного вікна за датами", back: "`RANGE INTERVAL '6 days'` враховує календарні пропуски днів, а `ROWS 6 PRECEDING` просто бере 6 попередніх рядків." },
+  ]}
+/>
+
+## Підсумки
+
+- Починайте SQL live-coding не з коду, а з перевірки зерна таблиць, `NULL`, дублів і короткого плану CTE вголос.
+- Вісім патернів — дедуплікація, `DENSE_RANK`, останній стан, воронка через `FILTER`, ковзне вікно, gaps & islands, когорти і `NOT EXISTS` — закривають основну частину завдань на співбесіді.
+- Пам’ятайте три головні пастки PostgreSQL: правий фільтр `LEFT JOIN` у `WHERE`, `NULL` всередині `NOT IN` і цілочисельне ділення.
+- Тренуйтеся з таймером у тренажері live-coding вище без підказок, доки розв’язання середнього завдання не почне вкладатися в 15–20 хвилин.

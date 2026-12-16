@@ -1,0 +1,305 @@
+---
+title: "Об’єднання таблиць: merge, validate і захист від дублів"
+section: "3.3 Об’єднання таблиць"
+order: 6
+minutes: 55
+level: 2
+summary: "Аналог SQL JOIN у Pandas: типи how, on/left_on/right_on, діагностика через indicator=True, страховка validate від вибуху рядків і правило «агрегуй до merge»."
+prerequisites:
+  - pandas/features-pipelines
+related:
+  - sql/joins
+  - sql/join-duplicates
+---
+
+## Навіщо це аналітику
+
+У реальній базі потрібні поля майже завжди рознесені по різних таблицях: суми позицій — у `order_items`, статуси замовлень — у `orders`, категорії товарів — у `products`, країни і канали — у `users`. Щоб відповісти на просте питання *«який канал залучення дає найвищий середній чек?»*, таблиці треба з’єднати за ключем.
+
+У SQL це `JOIN`, у Pandas — <Glossary term="merge">`merge`</Glossary>. І головна небезпека та сама, що в SQL: неунікальний ключ мовчки розмножує рядки і завищує виручку в рази. Зате в Pandas є вбудований запобіжник, якого бракує в звичайному SQL — параметр **`validate`**.
+
+<DataFrameVisualizer initial="merge" />
+
+## Типи з’єднань (`how`) і імена ключів
+
+Параметр `how` задає, які рядки лишаться в результаті (за замовчуванням `how="inner"`):
+
+| `how` | Які рядки лишаються | Аналог у SQL |
+|---|---|---|
+| `"inner"` | лише співпавші пари | `INNER JOIN` |
+| `"left"` | усі ліві + співпавші праві (інакше `NaN`) | `LEFT JOIN` |
+| `"right"` | усі праві + співпавші ліві | `RIGHT JOIN` |
+| `"outer"` | усі рядки обох таблиць | `FULL OUTER JOIN` |
+| `"cross"` | усі можливі пари рядків | `CROSS JOIN` |
+
+Якщо імена стовпців-ключів збігаються, пишуть `on="user_id"`; якщо різняться — `left_on="user_id", right_on="id"`. Для однойменних неключових стовпців (наприклад, `id` в `orders` і `id` в `users`) задавайте `suffixes=("", "_user")` явно, щоб не отримати загадкові `id_x` і `id_y`:
+
+<PythonSandbox
+  datasets={["orders", "users"]}
+  code={`done = orders[orders["status"] == "completed"]
+
+merged = done.merge(
+    users[["id", "country", "acquisition_channel"]],
+    left_on="user_id",
+    right_on="id",
+    how="left",
+    suffixes=("", "_user"),
+    validate="many_to_one",
+)
+print("Рядків до merge:", len(done), "| після:", len(merged))
+
+(
+    merged.groupby("country", as_index=False)
+    .agg(orders=("id", "size"), buyers=("user_id", "nunique"))
+    .sort_values("orders", ascending=False)
+    .head(5)
+    .reset_index(drop=True)
+)`}
+/>
+
+Зауважте ще одну добру звичку: із правої таблиці `users` ми заздалегідь вибрали лише потрібні стовпці `[["id", "country", "acquisition_channel"]]` — таблиця після `merge` одразу чиста і не тягне зайву пам’ять.
+
+## Діагностика співпадінь і anti-join: `indicator=True`
+
+Як перевірити, чи всі рядки знайшли пару, або знайти користувачів **без жодного завершеного замовлення**? Передайте `indicator=True` — Pandas додасть стовпець `_merge` зі значеннями `"both"`, `"left_only"` або `"right_only"`:
+
+<PythonSandbox
+  datasets={["users", "orders"]}
+  code={`buyers = (
+    orders[orders["status"] == "completed"]
+    .groupby("user_id", as_index=False)
+    .agg(orders=("id", "size"))
+)
+
+m = users[["id", "acquisition_channel"]].merge(
+    buyers,
+    left_on="id",
+    right_on="user_id",
+    how="left",
+    indicator=True,
+    validate="one_to_one",
+)
+print(m["_merge"].value_counts())
+print("Користувачів без завершених замовлень:", (m["_merge"] == "left_only").sum())`}
+/>
+
+Рядки з `_merge == "left_only"` — це точний аналог `LEFT JOIN … WHERE right.key IS NULL` (анти-з’єднання). Якщо потрібен лише підрахунок або фільтрація без стовпців правої таблиці, коротше працює `~users["id"].isin(buyers["user_id"])`.
+
+## Вибух рядків і страховка `validate`
+
+Якщо з’єднати `orders` (1 рядок = замовлення) з `order_items` (кілька позицій на замовлення), кожне замовлення розмножиться за кількістю своїх позицій. Підсумовувати або рахувати стовпці таблиці `orders` після цього — тиха катастрофа.
+
+Параметр **`validate`** перевіряє кардинальність зв’язку під час виконання і **падає з `MergeError`**, якщо в ключі несподівано знайшлися дублі:
+- `"one_to_one"` (`"1:1"`) — ключі унікальні в обох таблицях;
+- `"many_to_one"` (`"m:1"`) — права таблиця є довідником з унікальним ключем;
+- `"one_to_many"` (`"1:m"`) — унікальний лівий ключ.
+
+Подивимося, як `validate` ловить помилку до того, як неправильні цифри потраплять у звіт:
+
+<PythonSandbox
+  expectError
+  datasets={["orders", "order_items"]}
+  code={`# Очікували 1:1, але в одного замовлення кілька позицій → MergeError рятує від тихих дублів!
+orders.merge(order_items, left_on="id", right_on="order_id", validate="one_to_one")`}
+/>
+
+## Золоте правило: агрегуй до `merge`
+
+Коли потрібно з’єднати таблицю фактів (`orders`) з детальнішою таблицею (`order_items`), спершу **згорніть детальну таблицю до зерна батька** через `groupby("order_id")`, а потім з’єднуйте з `validate="one_to_one"`.
+
+<CodeCompare>
+<Bad note="Замовлення розмножилися до 45 870 рядків: середнє по рядках рахує середній чек позиції, а не замовлення!">
+
+```python
+done = orders[orders["status"] == "completed"]
+m = done.merge(order_items, left_on="id", right_on="order_id")
+# len(m) = 45 870 замість 25 711!
+```
+
+</Bad>
+<Good note="Спершу згортаємо order_items до 1 рядка на замовлення, потім merge з validate='one_to_one'.">
+
+```python
+per_order = (
+    order_items
+    .assign(revenue=lambda d: d["quantity"] * d["unit_price"] - d["discount"])
+    .groupby("order_id", as_index=False)["revenue"].sum()
+)
+done = orders[orders["status"] == "completed"]
+m = done.merge(per_order, left_on="id", right_on="order_id", validate="one_to_one")
+```
+
+</Good>
+</CodeCompare>
+
+Пройдемо повний ланцюжок з двох безпечних `merge` із контролем кількості рядків: порахуємо середній чек і виручку завершених замовлень за каналами залучення:
+
+<PythonSandbox
+  datasets={["orders", "order_items", "users"]}
+  code={`per_order = (
+    order_items
+    .assign(revenue=lambda d: d["quantity"] * d["unit_price"] - d["discount"])
+    .groupby("order_id", as_index=False)["revenue"]
+    .sum()
+)
+
+done = orders[orders["status"] == "completed"]
+mart = (
+    done[["id", "user_id", "platform"]]
+    .merge(per_order, left_on="id", right_on="order_id", how="left", validate="one_to_one")
+    .merge(
+        users[["id", "acquisition_channel"]],
+        left_on="user_id",
+        right_on="id",
+        how="left",
+        suffixes=("", "_u"),
+        validate="many_to_one",
+    )
+)
+assert len(mart) == len(done), "Кількість замовлень змінилася після merge!"
+
+(
+    mart.groupby("acquisition_channel", as_index=False)
+    .agg(orders=("id", "size"), revenue=("revenue", "sum"), avg_check=("revenue", "mean"))
+    .round({"revenue": 0, "avg_check": 0})
+    .sort_values("avg_check", ascending=False)
+    .reset_index(drop=True)
+)`}
+/>
+
+Погляньте на рядок `assert len(mart) == len(done)`: разом із `validate=` вона гарантує, що жодне замовлення не загубилося і не роздвоїлося.
+
+## З’єднання за індексом і за кількома ключами
+
+Якщо ключ справа знаходиться в індексі (наприклад, результат `groupby` без `reset_index`), замість `right_on` передайте `right_index=True`. А для складеного ключа передавайте список стовпців `on=["user_id", "platform"]`:
+
+<PythonSandbox
+  datasets={["users", "orders"]}
+  code={`first_order = orders.groupby("user_id")["ordered_at"].min().rename("first_order")
+
+u = users[["id", "registered_at"]].merge(first_order, left_on="id", right_index=True, how="left", validate="one_to_one")
+print("Користувачів із хоча б одним замовленням:", u["first_order"].notna().sum(), "з", len(u))
+u.head(5)`}
+/>
+
+## SQL ↔ Pandas: з’єднання поруч
+
+<SqlPandasTable category="З’єднання" />
+
+<RealWork>
+
+Звичка писати `validate="m:1"` (або `"1:1"`) і перевіряти `len` до/після `merge` рятує від найчастішої помилки в аналітиці. Колись у довідник користувачів потрапить дубль `user_id` через баг у CRM — ваш скрипт із `validate` чесно зупиниться з зрозумілою помилкою, а не відправить керівництву подвоєну виручку.
+
+</RealWork>
+
+<Interview>
+
+«Як переконатися, що `merge` не зламав дані?» — перевірити три речі:
+1. Указати `validate` (`"1:1"` або `"m:1"`), щоб виключити дублі в ключі.
+2. Звірити `len(after)` із `len(before)` (і контрольну суму ключової метрики).
+3. Перевірити `indicator=True` (`_merge.value_counts()`), щоб побачити частку рядків без пари.
+
+</Interview>
+
+<Checkpoint
+  title="Звідки взялися зайві 900 ₴"
+  question="За замовлення №1 заплатили 900 ₴ (у ньому дві позиції), за замовлення №2 — 600 ₴ (одна позиція). Після merge сума поля order_total зросла з 1 500 ₴ до 2 400 ₴. Що сталося і як виправити?"
+  answer="Замовлення №1 розмножилося на два рядки позицій, і його сума 900 ₴ просумувалася двічі. Щоб об’єднувати без спотворення, або підсумуйте виручку на рівні позицій (quantity * unit_price - discount), або попередньо агрегуйте позиції до 1 рядка на order_id і з’єднуйте з validate='one_to_one'."
+/>
+
+## Практика
+
+Усі завдання розв’язуються лише тим, що вже пройдено до цього уроку. Завдання розбиті за рівнями: ідіть згори вниз.
+
+### Рівень 1: новий прийом
+
+Один прийом із цього уроку, майже без зв’язку з іншими темами.
+
+<PandasExercise id="pd-merge-inner-toy" />
+
+<PandasExercise id="pd-merge-left-toy" />
+
+### Рівень 2: разом із пройденим
+
+Прийом із уроку потрібно поєднати з тим, що ви вже знаєте з попередніх уроків.
+
+<PandasExercise id="pd-merge-orders-users" />
+
+<PandasExercise id="pd-new-merge-anti-products" />
+
+### Рівень 3: самостійна задача
+
+Завдання цілком: план розв’язання придумуєте самі. Нових тем тут немає, лише те, що вже пройдено.
+
+<PandasExercise id="pd-merge-aggregate-first" />
+
+<PandasExercise id="pd-merge-category-revenue" />
+
+## Перевірте себе
+
+<Quiz
+  id="pandas-merge"
+  questions={[
+    {
+      question: "Яку помилку ловить параметр `validate=\"many_to_one\"` під час з’єднання `orders.merge(users, ...)`?",
+      options: [
+        "Невідповідність типів даних між ключами `user_id` і `id` у лівій і правій таблицях",
+        "Дублі ключа в правій таблиці `users`, здатні розмножити замовлення",
+        "Відсутність пари в правій таблиці для частини замовлень під час використання `how=\"left\"`",
+        "Наявність однойменних стовпців в обох таблицях без явного параметра `suffixes`",
+      ],
+      answer: 1,
+      explanation: "`many_to_one` (`m:1`) перевіряє, що ключ у правій таблиці-довіднику унікальний; за дублів `merge` падає з `MergeError`.",
+    },
+    {
+      question: "Який тип `how` у `merge` збереже всі рядки лівої таблиці, навіть якщо пари праворуч не знайшлося?",
+      options: [
+        "`how=\"inner\"` (стоїть за замовчуванням)",
+        "`how=\"right\"`",
+        "`how=\"left\"`",
+        "`how=\"cross\"`",
+      ],
+      answer: 2,
+      explanation: "`how=\"left\"` — аналог `LEFT JOIN`: усі ліві рядки лишаються, а незіставлені праві стовпці заповнюються `NaN`.",
+    },
+    {
+      question: "Що додає параметр `indicator=True` до результату `merge`?",
+      options: [
+        "Стовпець `_merge`: `both`, `left_only` або `right_only`",
+        "Стовпець `_dups` з точною кількістю знайдених співпадінь ключа в правій таблиці",
+        "Булевий стовпець `_valid`, що показує, чи пройшла перевірка унікальності всіх ключів",
+        "Автоматичне видалення рядків, для яких не знайшлося пари в правій таблиці",
+      ],
+      answer: 0,
+      explanation: "За стовпцем `_merge` зручно діагностувати втрати даних і робити anti-join (`_merge == \"left_only\"`).",
+    },
+    {
+      question: "Чому не можна підсумовувати поле `order_total` з таблиці `orders` після `merge` з `order_items`?",
+      options: [
+        "Після `merge` тип стовпця `order_total` автоматично змінюється на рядковий `object`",
+        "Pandas автоматично замінює повторювані суми замовлень на `NaN` після з’єднання",
+        "`merge` за замовчуванням відкидає замовлення, в яких більше однієї товарної позиції",
+        "Сума замовлення повториться на кожній його позиції і завищить підсумок",
+      ],
+      answer: 3,
+      explanation: "За зв’язку один-до-багатьох батьківські значення дублюються; спершу згорніть дочірню таблицю до рівня батька.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="pandas-merge-cards"
+  cards={[
+    { front: "Безпечний merge з довідником", back: "`a.merge(b[cols], left_on=\"user_id\", right_on=\"id\", how=\"left\", suffixes=(\"\", \"_u\"), validate=\"m:1\")`." },
+    { front: "Анти-з’єднання (anti-join)", back: "`merge(..., how=\"left\", indicator=True)` і `_merge == \"left_only\"`, або `~a[\"id\"].isin(b[\"id\"])`." },
+    { front: "Агрегуй до merge", back: "За зв’язку 1:N спершу згорніть дочірню таблицю `groupby(parent_id)` до 1 рядка на ключ, потім `merge(..., validate=\"1:1\")`." },
+    { front: "Перевірка після merge", back: "Завжди перевіряйте `len` до/після, контрольну суму і розподіл `_merge`." },
+  ]}
+/>
+
+## Підсумки
+
+- `merge` — аналог SQL `JOIN` (`inner`, `left`, `right`, `outer`, `cross`); відбирайте потрібні стовпці довідника заздалегідь і задавайте `suffixes` явно.
+- `validate` (`"1:1"`, `"m:1"`, `"1:m"`) захищає від тихого розмноження рядків за дублів ключа.
+- `indicator=True` додає стовпець `_merge` — найкращий інструмент діагностики співпадінь і anti-join (`left_only`).
+- За зв’язку один-до-багатьох агрегуйте детальну таблицю **до** з’єднання і звіряйте `len` після кожного `merge`.

@@ -1,0 +1,157 @@
+[
+  {
+    "id": "pd-feat-revenue-column",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: ознаки",
+    "title": "Виручка позицій",
+    "statement": "Додайте в `order_items` стовпець `revenue = quantity × unit_price − discount` і збережіть у `result` загальну виручку за всіма позиціями, округлену до цілих.",
+    "datasets": [
+      "order_items"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "items = order_items.assign(revenue=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"])\nresult = int(round(items[\"revenue\"].sum()))",
+    "hints": [
+      "Стовпець створюється виразом над стовпцями цілком.",
+      "Або через `assign(revenue=...)`.",
+      "Сума — `items[\"revenue\"].sum()`."
+    ],
+    "explanation": "Розрахунок іде без циклу за рядками. Цей стовпець знадобиться майже в кожному наступному аналізі."
+  },
+  {
+    "id": "pd-feat-where-discount",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: ознаки",
+    "title": "Частка позицій зі знижкою",
+    "statement": "Створіть булеву ознаку «є знижка» (`discount > 0`) і збережіть у `result` частку позицій зі знижкою, округлену до 3 знаків.",
+    "datasets": [
+      "order_items"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "has_discount = order_items[\"discount\"] > 0\nresult = round(float(has_discount.mean()), 3)",
+    "hints": [
+      "Булева ознака виходить порівнянням стовпця.",
+      "Середнє булевого стовпця — частка `True`.",
+      "Округліть `round(..., 3)`."
+    ],
+    "explanation": "Булеві ознаки найзручніші: `mean()` дає частку, `sum()` — кількість."
+  },
+  {
+    "id": "pd-feat-select-segments",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: ознаки",
+    "title": "Сегменти позицій",
+    "statement": "Розбийте позиції `order_items` за виручкою (`quantity × unit_price − discount`) через `np.select`: від 20000 — `\"VIP\"`, від 5000 — `\"велика\"`, від 1000 — `\"середня\"`, інакше `\"дрібна\"`. Збережіть у `result` словник `{сегмент: кількість позицій}`.",
+    "datasets": [
+      "order_items"
+    ],
+    "starter": "import pandas as pd\nimport numpy as np\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\nimport numpy as np\nrev = order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"]\nseg = np.select([rev >= 20000, rev >= 5000, rev >= 1000], [\"VIP\", \"велика\", \"середня\"], default=\"дрібна\")\nresult = pd.Series(seg).value_counts().to_dict()",
+    "hints": [
+      "Умови йдуть від найсуворішого порогу до м’якого.",
+      "`np.select([c1, c2, c3], [v1, v2, v3], default=\"дрібна\")`.",
+      "Підрахунок — `pd.Series(seg).value_counts().to_dict()`."
+    ],
+    "explanation": "`np.select` перевіряє умови по порядку. Якщо почати з `>= 1000`, усі дорогі позиції потрапили б у «середню»."
+  },
+  {
+    "id": "pd-feat-daypart-share",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: ознаки",
+    "title": "Частки замовлень за часом доби",
+    "statement": "Для кожного замовлення визначте час доби за годиною: до 6 — `\"ніч\"`, до 12 — `\"ранок\"`, до 18 — `\"день\"`, інакше `\"вечір\"`. Збережіть у `result` словник `{час доби: частка замовлень}` (округліть до 3 знаків).",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "import pandas as pd\nimport numpy as np\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\nimport numpy as np\nhour = orders[\"ordered_at\"].dt.hour\npart = np.select([hour < 6, hour < 12, hour < 18], [\"ніч\", \"ранок\", \"день\"], default=\"вечір\")\nresult = pd.Series(part).value_counts(normalize=True).round(3).to_dict()",
+    "hints": [
+      "Година замовлення — `orders[\"ordered_at\"].dt.hour`.",
+      "Час доби — `np.select` з трьома умовами і `default=\"вечір\"`.",
+      "Частки — `value_counts(normalize=True)`."
+    ],
+    "explanation": "Ознака часу доби виходить з години без циклів; частки рахуються тим самим `value_counts`."
+  },
+  {
+    "id": "pd-cut-age-groups",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: cut, qcut, map",
+    "title": "Вікові групи",
+    "statement": "Допустимим вважайте вік від 14 до 100 років. Розбийте користувачів на групи за допомогою `pd.cut` (межі `13, 24, 34, 44, 100`; мітки `\"14-24\"`, `\"25-34\"`, `\"35-44\"`, `\"45+\"`) і збережіть у `result` таблицю `age_group`, `users` у порядку груп. Користувачів без допустимого віку не враховуйте.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "import pandas as pd\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\nage = users[\"age\"].where(users[\"age\"].between(14, 100))\ngroup = pd.cut(age, bins=[13, 24, 34, 44, 100], labels=[\"14-24\", \"25-34\", \"35-44\", \"45+\"])\nresult = group.value_counts(sort=False).rename_axis(\"age_group\").reset_index(name=\"users\")\nresult[\"age_group\"] = result[\"age_group\"].astype(str)",
+    "hints": [
+      "Неможливі значення віку перетворіть на `NaN`: `where(between(14, 100))`.",
+      "`pd.cut(age, bins=[...], labels=[...])` створює категорії.",
+      "Частоти за порядком груп: `value_counts(sort=False)`; назви стовпців — через `rename_axis` і `reset_index`."
+    ],
+    "explanation": "`sort=False` зберігає порядок категорій. Значення без групи (пропуски) у `value_counts` не потрапляють.",
+    "ordered": true
+  },
+  {
+    "id": "pd-qcut-price-quartiles",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: cut, qcut, map",
+    "title": "Квартилі цін",
+    "statement": "Розбийте товари за ціною на 4 квартилі (`pd.qcut`, мітки `\"Q1\"`–`\"Q4\"`) і збережіть у `result` таблицю `quartile`, `avg_price` (середня ціна, округлена до цілих) за порядком квартилів.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "import pandas as pd\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\nq = pd.qcut(products[\"price\"], 4, labels=[\"Q1\", \"Q2\", \"Q3\", \"Q4\"])\nresult = (products.assign(quartile=q).groupby(\"quartile\", observed=True)[\"price\"].mean().round(0)\n          .reset_index(name=\"avg_price\"))\nresult[\"quartile\"] = result[\"quartile\"].astype(str)",
+    "hints": [
+      "Квартилі за значенням — `pd.qcut(price, 4, labels=[...])`.",
+      "Додайте їх стовпцем: `products.assign(quartile=q)`, потім `groupby(\"quartile\", observed=True)`.",
+      "Середнє ціни і `reset_index(name=\"avg_price\")`."
+    ],
+    "explanation": "Кожен квартиль містить приблизно чверть товарів. Середня ціна верхнього квартиля значно вища за нижні: розподіл скошений.",
+    "ordered": true
+  },
+  {
+    "id": "pd-map-device-group",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: cut, qcut, map",
+    "title": "Групування пристроїв за словником",
+    "statement": "Зіставте пристрої `ios` і `android` із групою `\"mobile\"`, а `web` — із `\"desktop\"` через `map`. Збережіть у `result` словник `{група: кількість користувачів}`.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "group = {\"ios\": \"mobile\", \"android\": \"mobile\", \"web\": \"desktop\"}\nresult = users[\"device\"].map(group).value_counts().to_dict()",
+    "hints": [
+      "Словник відповідностей уже готовий в умові.",
+      "`users[\"device\"].map(group)` створює стовпець груп.",
+      "Частоти — `value_counts().to_dict()`."
+    ],
+    "explanation": "Якщо в даних з’явиться новий пристрій, `map` поверне для нього `NaN`: так словник сам перевіряє свою повноту."
+  },
+  {
+    "id": "pd-cut-price-segments",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: cut, qcut, map",
+    "title": "Цінові сегменти",
+    "statement": "Розбийте товари за ціною на сегменти: до 1000 включно — `\"дешеві\"`, до 5000 — `\"середні\"`, вище — `\"дорогі\"` (`pd.cut` з межами `[0, 1000, 5000, 100000]`). Збережіть у `result` таблицю `segment`, `products` у порядку сегментів.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "import pandas as pd\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\nseg = pd.cut(products[\"price\"], [0, 1000, 5000, 100000], labels=[\"дешеві\", \"середні\", \"дорогі\"])\nresult = seg.value_counts(sort=False).rename_axis(\"segment\").reset_index(name=\"products\")\nresult[\"segment\"] = result[\"segment\"].astype(str)",
+    "hints": [
+      "Межі й мітки передаються в `pd.cut(..., [0, 1000, 5000, 100000], labels=[...])`.",
+      "Праві межі включено: ціна рівно 1000 — «дешеві».",
+      "Частоти в порядку категорій — `value_counts(sort=False)`."
+    ],
+    "explanation": "Права межа включена за замовчуванням: ціна 1000 потрапляє в перший кошик, а 1001 — у другий.",
+    "ordered": true
+  }
+]

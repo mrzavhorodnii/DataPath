@@ -1,0 +1,162 @@
+[
+  {
+    "id": "m5-ctr-channel",
+    "type": "python",
+    "level": 2,
+    "topic": "Метрики: реклама",
+    "title": "CTR за каналами",
+    "statement": "Для рекламних даних 2025 року (`marketing_spend`, `date` від 1 січня 2025 до 31 грудня) знайдіть за каналами CTR = кліки / покази × 100 (2 знаки). Канали без показів (`impressions = 0`) виключіть. Збережіть у `result` таблицю `channel`, `ctr_pct`, відсортовану за `channel`.",
+    "datasets": [
+      "marketing_spend"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "ms = marketing_spend[(marketing_spend[\"date\"] >= \"2025-01-01\") & (marketing_spend[\"date\"] < \"2026-01-01\")]\ng = ms.groupby(\"channel\").agg(imp=(\"impressions\", \"sum\"), clicks=(\"clicks\", \"sum\")).reset_index()\ng = g[g[\"imp\"] > 0]\ng[\"ctr_pct\"] = (g[\"clicks\"] / g[\"imp\"] * 100).round(2)\nresult = g[[\"channel\", \"ctr_pct\"]].sort_values(\"channel\").reset_index(drop=True)",
+    "hints": [
+      "Спочатку суми показів і кліків за каналами: `groupby(\"channel\").agg(...)`.",
+      "Виключіть рядки з `imp == 0`.",
+      "CTR = `clicks / imp * 100`, округліть до 2 знаків."
+    ],
+    "explanation": "Найбільш клікабельний канал — paid_search (4,53%), найслабший — social_ads (1,11%).",
+    "ordered": true
+  },
+  {
+    "id": "m5-cpc-monthly",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: реклама",
+    "title": "Ціна кліку paid_search за місяцями",
+    "statement": "Для каналу `paid_search` у 2025 році за місяцями (`YYYY-MM`) знайдіть CPC = витрати / кліки (1 знак). Збережіть у `result` таблицю `month`, `cpc`, відсортовану за місяцем.",
+    "datasets": [
+      "marketing_spend"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "ms = marketing_spend[(marketing_spend[\"channel\"] == \"paid_search\") & (marketing_spend[\"date\"] >= \"2025-01-01\") & (marketing_spend[\"date\"] < \"2026-01-01\")].copy()\nms[\"month\"] = ms[\"date\"].dt.strftime(\"%Y-%m\")\ng = ms.groupby(\"month\").agg(spend=(\"spend\", \"sum\"), clicks=(\"clicks\", \"sum\")).reset_index()\ng[\"cpc\"] = (g[\"spend\"] / g[\"clicks\"]).round(1)\nresult = g[[\"month\", \"cpc\"]]",
+    "hints": [
+      "Залиште канал `paid_search` і 2025 рік.",
+      "Місяць: `date.dt.strftime(\"%Y-%m\")`.",
+      "CPC місяця = сума витрат / сума кліків (не середнє денних CPC!)."
+    ],
+    "explanation": "CPC рахують як відношення сум: усереднення денних значень помиляється через різні обсяги.",
+    "ordered": true
+  },
+  {
+    "id": "m5-cpa-formula",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: реклама",
+    "title": "Зв’язок CPM, CPC і CTR",
+    "statement": "Для каналу `paid_search` за 2025 рік порахуйте CPM напряму (`витрати / покази × 1000`) і через CPC та CTR (`CPC × CTR × 1000`, де CTR — частка, а не відсоток). Збережіть у `result` словник `{\"cpm\": ..., \"from_cpc_ctr\": ...}`, обидва значення округліть до цілого — вони мають збігтися.",
+    "datasets": [
+      "marketing_spend"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "ms = marketing_spend[(marketing_spend[\"date\"] >= \"2025-01-01\") & (marketing_spend[\"date\"] < \"2026-01-01\")]\nps = ms[ms[\"channel\"] == \"paid_search\"]\nspend, imp, clicks = ps[\"spend\"].sum(), ps[\"impressions\"].sum(), ps[\"clicks\"].sum()\ncpc, ctr = spend / clicks, clicks / imp\nresult = {\"cpm\": round(spend / imp * 1000), \"from_cpc_ctr\": round(cpc * ctr * 1000)}",
+    "hints": [
+      "Суми: `spend`, `impressions`, `clicks` за каналом.",
+      "CPC = spend / clicks, CTR = clicks / impressions (частка).",
+      "CPM = spend / impressions × 1000 і `CPC × CTR × 1000`."
+    ],
+    "explanation": "Тотожність CPM = CPC × CTR × 1000 показує, що ціна показу складається з ціни кліку та клікабельності."
+  },
+  {
+    "id": "m5-sql-cpm-channel",
+    "type": "sql",
+    "level": 2,
+    "topic": "Метрики: реклама",
+    "title": "CPM за каналами",
+    "statement": "За 2025 рік за каналами реклами порахуйте CPM = `1000 · сума витрат / сума показів` (округліть до цілого). Канали без показів виключіть. Поверніть `channel`, `cpm`; відсортуйте за `channel`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT channel,\n       round(1000 * sum(spend) / sum(impressions)) AS cpm\nFROM marketing_spend\nWHERE date >= '2025-01-01' AND date < '2026-01-01'\nGROUP BY channel\nHAVING sum(impressions) > 0\nORDER BY channel;",
+    "hints": [
+      "Сумуйте `spend` і `impressions` за каналами.",
+      "CPM = `1000 * sum(spend) / sum(impressions)`.",
+      "Канали без показів приберіть через `HAVING sum(impressions) > 0`."
+    ],
+    "explanation": "Умова за агрегатом — `HAVING`; вона прибирає referral, у якого немає показів.",
+    "ordered": true
+  },
+  {
+    "id": "m5-cac-channel",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: CAC і ROMI",
+    "title": "CAC за каналами",
+    "statement": "`u` — користувачі, зареєстровані з 1 січня по 2 жовтня 2025 (з каналом `channel`), `spend` — витрати за каналами за той самий період. Знайдіть CAC = витрати / кількість користувачів за платними каналами (де витрати відомі). Збережіть у `result` таблицю `channel`, `users`, `cac` (до цілого), відсортовану за `channel`.",
+    "datasets": [
+      "users",
+      "marketing_spend"
+    ],
+    "starter": "import pandas as pd\n\nu = users[(users[\"registered_at\"] >= \"2025-01-01\") & (users[\"registered_at\"] < \"2025-10-03\")][[\"id\", \"registered_at\", \"acquisition_channel\"]].rename(columns={\"acquisition_channel\": \"channel\"})\nspend = marketing_spend[(marketing_spend[\"date\"] >= \"2025-01-01\") & (marketing_spend[\"date\"] <= \"2025-10-02\")].groupby(\"channel\")[\"spend\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nu = users[(users[\"registered_at\"] >= \"2025-01-01\") & (users[\"registered_at\"] < \"2025-10-03\")][[\"id\", \"registered_at\", \"acquisition_channel\"]].rename(columns={\"acquisition_channel\": \"channel\"})\nspend = marketing_spend[(marketing_spend[\"date\"] >= \"2025-01-01\") & (marketing_spend[\"date\"] <= \"2025-10-02\")].groupby(\"channel\")[\"spend\"].sum()\nt = pd.DataFrame({\"users\": u.groupby(\"channel\").size(), \"spend\": spend}).dropna()\nt[\"cac\"] = (t[\"spend\"] / t[\"users\"]).round()\nresult = t[[\"users\", \"cac\"]].reset_index().rename(columns={\"index\": \"channel\"}).sort_values(\"channel\").reset_index(drop=True)\nresult[\"users\"] = result[\"users\"].astype(int)",
+    "hints": [
+      "Кількість користувачів за каналами: `u.groupby(\"channel\").size()`.",
+      "Зберіть таблицю `pd.DataFrame({\"users\": ..., \"spend\": ...})` і видаліть `NaN` (органіка).",
+      "CAC = spend / users, округліть."
+    ],
+    "explanation": "Найдорожчий клієнт — із affiliate (4 631 ₴), найдешевший — з e-mail (417 ₴).",
+    "ordered": true
+  },
+  {
+    "id": "m5-roas-channel",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: CAC і ROMI",
+    "title": "ROAS за каналами",
+    "statement": "До витрат `spend` і користувачів `u` із попереднього завдання додайте виручку за 90 днів після реєстрації: сума `quantity * unit_price - discount` за виконаними замовленнями користувача, зробленими протягом 90 днів після `registered_at`. Збережіть у `result` таблицю `channel`, `roas` (виручка за 90 днів / витрати, 2 знаки) для платних каналів, відсортовану за `channel`.",
+    "datasets": [
+      "users",
+      "orders",
+      "order_items",
+      "marketing_spend"
+    ],
+    "starter": "import pandas as pd\n\nu = users[(users[\"registered_at\"] >= \"2025-01-01\") & (users[\"registered_at\"] < \"2025-10-03\")][[\"id\", \"registered_at\", \"acquisition_channel\"]].rename(columns={\"acquisition_channel\": \"channel\"})\nspend = marketing_spend[(marketing_spend[\"date\"] >= \"2025-01-01\") & (marketing_spend[\"date\"] <= \"2025-10-02\")].groupby(\"channel\")[\"spend\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nu = users[(users[\"registered_at\"] >= \"2025-01-01\") & (users[\"registered_at\"] < \"2025-10-03\")][[\"id\", \"registered_at\", \"acquisition_channel\"]].rename(columns={\"acquisition_channel\": \"channel\"})\nspend = marketing_spend[(marketing_spend[\"date\"] >= \"2025-01-01\") & (marketing_spend[\"date\"] <= \"2025-10-02\")].groupby(\"channel\")[\"spend\"].sum()\ndone = orders[orders[\"status\"] == \"completed\"][[\"id\", \"user_id\", \"ordered_at\"]]\nitems = order_items.assign(revenue=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"])\nm = items.merge(done, left_on=\"order_id\", right_on=\"id\").merge(u, left_on=\"user_id\", right_on=\"id\", suffixes=(\"\", \"_u\"))\nm = m[m[\"ordered_at\"] < m[\"registered_at\"] + pd.Timedelta(days=90)]\nrev = m.groupby(\"channel\")[\"revenue\"].sum()\nt = pd.DataFrame({\"revenue\": rev, \"spend\": spend}).dropna()\nt[\"roas\"] = (t[\"revenue\"] / t[\"spend\"]).round(2)\nresult = t[[\"roas\"]].reset_index().rename(columns={\"index\": \"channel\"}).sort_values(\"channel\").reset_index(drop=True)",
+    "hints": [
+      "Виручка за позиціями: `quantity * unit_price - discount`, приєднайте замовлення та користувачів.",
+      "Вікно: `ordered_at < registered_at + pd.Timedelta(days=90)`.",
+      "ROAS = виручка за 90 днів / витрати; органіку (без витрат) приберіть `dropna()`."
+    ],
+    "explanation": "ROAS від 5,9 (affiliate) до 102 (e-mail): усі платні канали окупаються за виручкою багаторазово.",
+    "ordered": true
+  },
+  {
+    "id": "m5-breakeven-roas",
+    "type": "python",
+    "level": 2,
+    "topic": "Метрики: CAC і ROMI",
+    "title": "Беззбитковий ROAS",
+    "statement": "Валова маржа магазину — частка виручки, що залишається після собівартості (за виконаними замовленнями та позиціями з відомою `products.cost`). Реклама окупається за валовим прибутком, коли `ROAS × маржа = 1`. Збережіть у `result` словник `{\"margin_pct\": ..., \"breakeven_roas\": ...}`: маржа у відсотках (1 знак) і беззбитковий ROAS `1 / маржа` (1 знак).",
+    "datasets": [
+      "order_items",
+      "orders",
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "d = order_items.merge(orders[orders[\"status\"] == \"completed\"][[\"id\"]], left_on=\"order_id\", right_on=\"id\").merge(products[[\"id\", \"cost\"]], left_on=\"product_id\", right_on=\"id\", suffixes=(\"\", \"_p\"))\nd = d[d[\"cost\"].notna()]\nrevenue = (d[\"quantity\"] * d[\"unit_price\"] - d[\"discount\"]).sum()\nmargin = 1 - (d[\"quantity\"] * d[\"cost\"]).sum() / revenue\nresult = {\"margin_pct\": round(margin * 100, 1), \"breakeven_roas\": round(1 / margin, 1)}",
+    "hints": [
+      "Маржа = 1 − собівартість / виручка, за позиціями з відомою `cost`.",
+      "Беззбитковий ROAS = 1 / маржа.",
+      "Округліть значення."
+    ],
+    "explanation": "Маржа 38,4% → беззбитковий ROAS ≈ 2,6: поки ROAS вищий, реклама приносить прибуток."
+  },
+  {
+    "id": "m5-sql-spend-channel",
+    "type": "sql",
+    "level": 2,
+    "topic": "Метрики: CAC і ROMI",
+    "title": "Витрати за каналами та частки",
+    "statement": "Для періоду з 1 січня по 2 жовтня 2025 (включно) порахуйте за каналами суму витрат (`round(sum(spend))`) і частку каналу в загальних витратах у відсотках (1 знак). Поверніть `channel`, `spend`, `share_pct`; відсортуйте за `spend` за спаданням.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT channel,\n       round(sum(spend)) AS spend,\n       round(100.0 * sum(spend) / sum(sum(spend)) OVER (), 1) AS share_pct\nFROM marketing_spend\nWHERE date >= '2025-01-01' AND date <= '2025-10-02'\nGROUP BY channel\nORDER BY sum(spend) DESC;",
+    "hints": [
+      "Згрупуйте за каналом і сумуйте `spend`.",
+      "Загальна сума — віконна функція `sum(sum(spend)) OVER ()`.",
+      "Частку помножте на 100, округліть; відсортуйте за сумою за спаданням."
+    ],
+    "explanation": "Віконна функція над агрегатом дає змогу порахувати частку в одному запиті.",
+    "ordered": true
+  }
+]

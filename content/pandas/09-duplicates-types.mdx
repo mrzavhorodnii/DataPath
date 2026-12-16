@@ -1,0 +1,258 @@
+---
+title: "Дублікати, типи та нормалізація довідників"
+section: "3.4 Очищення і «брудні» дані"
+order: 9
+minutes: 45
+level: 2
+summary: "Як знаходити та прибирати дублі (drop_duplicates, keep='last'), безпечно приводити типи (to_numeric, astype, nullable-типи, category), чистити категорії (replace vs map) і збирати чисту функцію очищення."
+prerequisites:
+  - pandas/missing-values
+related:
+  - sql/window-classic-tasks
+---
+
+## Навіщо це аналітику
+
+У сирих вивантаженнях з CRM і трекерів постійно трапляються три тихі хвороби:
+1. **Повторювані події** — у `events` ShopFlow лежить 512 повних дублів з різними `id`.
+2. **Неправильні типи** — суми з комою (`"1200,5"`) і сміття (`"n/a"`) завантажуються як текст, і їх не можна додати.
+3. **Різнобій у категоріях** — у `users.gender` поруч із `F` і `M` живуть `female` і `male`.
+
+Мета цього уроку — навчитися привести таблицю до правила **«один рядок — один факт, один стовпець — один тип, одна категорія — одне написання»** і упакувати цю логіку у відтворювану функцію.
+
+## Дублікати: `duplicated` і `drop_duplicates`
+
+Завжди починайте з **ключа дубля** (`subset`) — які стовпці роблять два рядки одним і тим самим фактом? Спочатку подивіться самі повтори (`keep=False`), і лише потім видаляйте (`keep="first"` або `"last"`):
+
+<PythonSandbox
+  datasets={["events"]}
+  code={`key_cols = [c for c in events.columns if c != "id"]
+
+# Подивимося на пару справжніх дублів поруч
+dups_view = events[events.duplicated(subset=key_cols, keep=False)].sort_values(key_cols)
+print("Зайвих копій:", events.duplicated(subset=key_cols).sum(), "з", len(events))
+
+clean_events = events.drop_duplicates(subset=key_cols, keep="first")
+print("Після очищення:", len(clean_events))
+dups_view[["id", "user_id", "session_id", "event_ts", "event_type"]].head(4)`}
+/>
+
+<CodeCompare>
+<Bad note="Без subset унікальне поле id маскує всі 512 дублів — таблиця взагалі не очиститься.">
+
+```python
+clean = events.drop_duplicates()
+# Видалилося 0 рядків із 512 дублів!
+```
+
+</Bad>
+<Good note="Виключаємо технічний id з ключа дубля і звіряємо розмір до й після.">
+
+```python
+key_cols = [c for c in events.columns if c != "id"]
+clean = events.drop_duplicates(subset=key_cols, keep="first")
+```
+
+</Good>
+</CodeCompare>
+
+## Патерн «останній запис клієнта» без віконних функцій
+
+Зв’язка `sort_values` + `drop_duplicates(subset="user_id", keep="last")` — один із найчастіших і найшвидших патернів в аналітиці (аналог `ROW_NUMBER() … ORDER BY started_at DESC` = 1 у SQL). Знайдіть останній тариф підписки кожного передплатника в `subscriptions`:
+
+<PythonSandbox
+  datasets={["subscriptions"]}
+  code={`last_sub = (
+    subscriptions
+    .sort_values(["user_id", "started_at", "id"])
+    .drop_duplicates(subset="user_id", keep="last")
+)
+
+print("Усього записів підписок:", len(subscriptions), "| унікальних користувачів:", len(last_sub))
+last_sub.groupby("plan", as_index=False).agg(users=("user_id", "size")).sort_values("users", ascending=False).reset_index(drop=True)`}
+/>
+
+Зверніть увагу на `id` наприкінці `sort_values(["user_id", "started_at", "id"])`: це тай-брейкер, який робить результат відтворюваним, якщо два записи збіглися за датою.
+
+## Приведення типів: `astype`, `to_numeric`, nullable-типи і `category`
+
+- **`astype(тип)`** — пряме перетворення, коли стовпець уже чистий (`"int64"`, `"float64"`, `"Int64"`, `"string"`, `"boolean"`, `"category"`). Якщо трапиться сміття на кшталт `"n/a"`, `astype` чесно впаде.
+- **`pd.to_numeric(s, errors="coerce")`** — безпечний розбір «брудних» чисел: усе, що не схоже на число, перетворюється на `NaN` (потім обов’язково перевірте, скільки рядків стали пропусками!).
+- **`category`** — компактний тип для стовпців з невеликою кількістю повторюваних значень (`status`, `platform`, `plan`): економить пам’ять і прискорює групування.
+
+<PythonSandbox
+  code={`import pandas as pd
+
+raw = pd.DataFrame({
+    "order_id": ["101", "102", "103", "104"],
+    "amount": ["450", "1200,5", "n/a", "90"],
+    "channel": ["email", "organic", "email", "organic"],
+})
+
+clean = raw.assign(
+    order_id=lambda d: d["order_id"].astype("Int64"),
+    amount=lambda d: pd.to_numeric(d["amount"].str.replace(",", ".", regex=False), errors="coerce"),
+    channel=lambda d: d["channel"].astype("category"),
+)
+print("Нечислові amount → NaN:", clean["amount"].isna().sum())
+print("Типи:", clean.dtypes.to_dict())
+clean`}
+/>
+
+## Уніфікація категорій: `replace` проти `map`
+
+У `users.gender` разом із `F` і `M` трапляються `female` і `male`. Чим відрізняються `replace` і `map` під час очищення довідника?
+- **`replace({...})`** замінює **лише перелічені** ключі, решту значень залишає незмінними;
+- **`map({...})`** підставляє за словником, а все, чого **немає в словнику**, перетворює на `NaN` (зручно як перевірку, що ви не пропустили жодного варіанта).
+
+<PythonSandbox
+  datasets={["users"]}
+  code={`print("До очищення:", users["gender"].value_counts(dropna=False).to_dict())
+
+fixed_replace = users["gender"].replace({"female": "F", "male": "M"}).fillna("unknown")
+print("Після replace + fillna:", fixed_replace.value_counts().to_dict())
+
+full_map = {"F": "F", "M": "M", "female": "F", "male": "M"}
+fixed_map = users["gender"].map(full_map).fillna("unknown")
+print("Збігається з map:", fixed_replace.equals(fixed_map))`}
+/>
+
+## Відтворювана функція очищення + журнал
+
+Не розкидайте очищення по десятку розрізнених комірок. Зберіть усі правила для таблиці в одну чисту функцію `clean_users(df)` (з `rename`, `replace`, `where`, `astype`) і підключайте її через `.pipe(clean_users)`:
+
+<PythonSandbox
+  datasets={["users"]}
+  code={`def clean_users(df):
+    return (
+        df.rename(columns={"acquisition_channel": "channel"})
+        .assign(
+            age=lambda d: d["age"].where(d["age"].between(14, 100)).astype("Int64"),
+            gender=lambda d: d["gender"].replace({"female": "F", "male": "M"}).fillna("unknown").astype("category"),
+            device=lambda d: d["device"].astype("category"),
+            channel=lambda d: d["channel"].astype("category"),
+        )
+    )
+
+u_clean = users.pipe(clean_users)
+print("Типи після clean_users:", u_clean.dtypes.to_dict())
+u_clean.head(5)`}
+/>
+
+Подивіться на стовпець `age`: він став `Int64` — цілі числа **разом із пропусками** `<NA>`, без дробового `.0`!
+
+<RealWork>
+
+Практичний порядок очищення будь-якої нової таблиці: **схема і назви** (`rename`) → **типи** (`to_numeric`, `astype`) → **значення і категорії** (`replace`, `where`, `fillna`) → **дублікати** (`drop_duplicates`) → **контрольна звірка** (`shape`, `isna().sum()`, суми). Зберігайте функцію `clean_*` на початку нотатника або в окремому модулі, щоб не чистити одну й ту саму таблицю по-різному у двох звітах.
+
+</RealWork>
+
+<Interview>
+
+«Як отримати останній запис для кожного клієнта в Pandas?» — відсортувати за ключем, датою і `id`-тай-брейкером, потім `drop_duplicates("user_id", keep="last")`. Це швидше, чистіше і коротше, ніж громіздити `groupby().apply(...)`.
+
+</Interview>
+
+<Checkpoint
+  title="Коли однакові суми — не дубль"
+  question="У таблиці замовлень два рядки одного користувача мають однакову суму і однаковий час до хвилини, але різні id і різні списки товарів в order_items. Чи можна видалити один із них через drop_duplicates(['user_id', 'ordered_at'])?"
+  answer="Ні. Збіг часу і суми — привід перевірити джерело, а не автоматичний вирок. Різні позиції в order_items доводять, що це два окремі замовлення; сліпий drop_duplicates за вузьким набором стовпців знищив би реальну виручку."
+/>
+
+## Практика
+
+Усі завдання розв’язуються лише тим, що вже пройдено до цього уроку. Завдання поділені за рівнями: ідіть згори вниз.
+
+### Рівень 1: новий прийом
+
+Один прийом із цього уроку, майже без зв’язку з іншими темами.
+
+<PandasExercise id="pd-dedup-unique-users" />
+
+<PandasExercise id="pd-types-astype" />
+
+### Рівень 2: разом із пройденим
+
+Прийом з уроку потрібно поєднати з тим, що ви вже знаєте з попередніх уроків.
+
+<PandasExercise id="pd-dedup-events-count" />
+
+<PandasExercise id="pd-types-to-numeric" />
+
+<PandasExercise id="pd-types-gender-unify" />
+
+### Рівень 3: самостійне завдання
+
+Завдання цілком: план розв’язання придумуєте самі. Нових тем тут немає, лише те, що вже пройдено.
+
+<PandasExercise id="pd-dedup-keep-last" />
+
+## Перевірте себе
+
+<Quiz
+  id="pandas-duplicates-types"
+  questions={[
+    {
+      question: "Що робить `subscriptions.sort_values([\"user_id\", \"started_at\", \"id\"]).drop_duplicates(\"user_id\", keep=\"last\")`?",
+      options: [
+        "Видаляє всіх користувачів, у яких було більше однієї підписки за весь період",
+        "Залишає по одній найпізнішій підписці для кожного користувача",
+        "Залишає першу підписку кожного користувача і сортує таблицю за спаданням `id`",
+        "Видаляє лише точні копії рядків, що збігаються одразу за всіма стовпцями таблиці",
+      ],
+      answer: 1,
+      explanation: "Після сортування за зростанням дати `keep=\"last\"` зберігає останній рядок для кожного `user_id`.",
+    },
+    {
+      question: "Що поверне `pd.to_numeric(pd.Series([\"10\", \"bad\", \"25\"]), errors=\"coerce\")`?",
+      options: [
+        "Помилку `ValueError` на другому елементі, бо `\"bad\"` не можна перетворити на число",
+        "Рядковий Series без змін, пропустивши перетворення через помилку",
+        "Дійсний Series `[10.0, NaN, 25.0]`, перетворивши сміття на пропуск",
+        "Цілий Series `[10, 0, 25]`, замінивши нерозпізнаний рядок нулем",
+      ],
+      answer: 2,
+      explanation: "`errors=\"coerce\"` замінює нечислові значення на `NaN`, після чого їх легко порахувати через `isna().sum()`.",
+    },
+    {
+      question: "У чому ключова відмінність `s.replace({\"male\": \"M\"})` від `s.map({\"male\": \"M\"})`?",
+      options: [
+        "`replace` залишить значення `\"F\"` і `\"M\"` незмінними, а `map` перетворить усе поза словником на `NaN`",
+        "`map` змінює Series на місці і повертає `None`, а `replace` повертає новий Series",
+        "`replace` працює лише з числами, тоді як `map` призначений виключно для тексту",
+        "`map` пропускає відсутні ключі, а `replace` замінює всі не вказані значення на `NaN`",
+      ],
+      answer: 0,
+      explanation: "`replace` точково виправляє перелічені значення; `map` вимагає повну відповідність словника (інакше `NaN`).",
+    },
+    {
+      question: "Для яких стовпців особливо вигідно приводити тип до `category`?",
+      options: [
+        "Для унікальних ідентифікаторів (`user_id`, `session_id`), де кожен рядок відрізняється",
+        "Для стовпців із числами з плаваючою комою і високою точністю після коми",
+        "Для стовпців з датами і позначками часу замість типу `datetime64[ns]`",
+        "Для стовпців із великою кількістю рядків і невеликим набором повторюваних значень",
+      ],
+      answer: 3,
+      explanation: "Тип `category` зберігає компактний словник категорій і цілочислові коди, помітно скорочуючи витрати пам’яті.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="pandas-duplicates-types-cards"
+  cards={[
+    { front: "Видалення дублів", back: "`df.drop_duplicates(subset=cols, keep=\"first\"|\"last\")`; спочатку подивіться самі дублі через `keep=False`." },
+    { front: "Останній запис групи", back: "`df.sort_values([\"user_id\", \"ts\", \"id\"]).drop_duplicates(\"user_id\", keep=\"last\")`." },
+    { front: "Безпечне приведення чисел", back: "`pd.to_numeric(s, errors=\"coerce\")` — сміття стає `NaN`; перевірте `isna().sum()`." },
+    { front: "replace проти map", back: "`replace({...})` виправляє лише перелічене; `map({...})` перетворює все решту на `NaN`." },
+  ]}
+/>
+
+## Підсумки
+
+- Перед `drop_duplicates` визначте бізнес-ключ дубля (`subset`) і перевірте знайдені копії очима (`keep=False`).
+- Зв’язка `sort_values` + `drop_duplicates(subset=key, keep="last")` швидко розв’язує завдання «останній запис сутності» без віконних функцій.
+- Для брудних чисел використовуйте `pd.to_numeric(..., errors="coerce")`; для цілих з пропусками — `Int64`; для категорій, що повторюються, — `category`.
+- `replace` виправляє окремі брудні значення, а `map` перевіряє повноту словника.
+- Збирайте правила очищення таблиці в окрему функцію `clean_*(df)` і підключайте її через `.pipe()`.

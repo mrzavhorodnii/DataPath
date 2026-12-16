@@ -1,0 +1,92 @@
+[
+  {
+    "id": "sql-select-where-01",
+    "type": "sql",
+    "level": 1,
+    "topic": "Вибірка та фільтрація",
+    "title": "Користувачі з Польщі на iOS",
+    "statement": "Виведіть `id`, `registered_at` і `city` користувачів з Польщі, які користуються iOS (`device = 'ios'`).\n\nВідсортуйте за `id` за зростанням.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\nSELECT\nFROM users\n",
+    "solution": "SELECT id, registered_at, city\nFROM users\nWHERE country = 'Польща'\n  AND device = 'ios'\nORDER BY id;",
+    "ordered": true,
+    "hints": [
+      "Умов дві, і обидві мають виконуватися одночасно, отже, їх потрібно з’єднати через `AND`.",
+      "Текстові значення пишуться в одинарних лапках: `country = 'Польща'`. Подвійні лапки в PostgreSQL означають назву стовпця.",
+      "`SELECT id, registered_at, city FROM users WHERE country = 'Польща' AND device = 'ios' ORDER BY id;`"
+    ],
+    "explanation": "`WHERE` відбирає рядки до всіх інших кроків запиту, а `ORDER BY` наприкінці впорядковує результат.\n\nЗверніть увагу на порядок написання: `SELECT → FROM → WHERE → ORDER BY`, хоча логічно база виконує `FROM → WHERE → SELECT → ORDER BY`."
+  },
+  {
+    "id": "sql-aggregation-aov-by-platform",
+    "type": "sql",
+    "level": 2,
+    "topic": "Агрегація та JOIN",
+    "title": "Середній чек за платформами",
+    "statement": "Порахуйте середній чек виконаних замовлень (`status = 'completed'`) окремо для кожної платформи (`orders.platform`).\n\nСередній чек = виручка ÷ кількість замовлень, де виручка за позицією — це `quantity * unit_price - discount`. Виведіть стовпці `platform` і `aov`, значення `aov` округліть до двох знаків. Відсортуйте за `platform`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT\n    o.platform,\n    round(sum(i.quantity * i.unit_price - i.discount) / count(DISTINCT o.id), 2) AS aov\nFROM orders o\nJOIN order_items i ON i.order_id = o.id\nWHERE o.status = 'completed'\nGROUP BY o.platform\nORDER BY o.platform;",
+    "ordered": true,
+    "hints": [
+      "Сума замовлення зберігається не в `orders`, а в `order_items`: таблиці потрібно з’єднати за `order_items.order_id = orders.id`.",
+      "Після JOIN кожне замовлення повторюється стільки разів, скільки в ньому позицій. Тому кількість замовлень потрібно рахувати як `count(DISTINCT o.id)`, а не `count(*)`.",
+      "`SELECT o.platform, round(sum(i.quantity * i.unit_price - i.discount) / count(DISTINCT o.id), 2) AS aov FROM orders o JOIN order_items i ON i.order_id = o.id WHERE o.status = 'completed' GROUP BY o.platform ORDER BY o.platform;`"
+    ],
+    "explanation": "Класична пастка: після з’єднання «один до багатьох» рядків стало більше, ніж замовлень. Виручка складається за позиціями, а ділити її потрібно на **унікальні** замовлення.\n\nЯкщо написати `avg(...)` за позиціями, вийде середня сума позиції, а не середній чек."
+  },
+  {
+    "id": "sql-window-top-product-per-category",
+    "type": "sql",
+    "level": 3,
+    "topic": "Віконні функції",
+    "title": "Найприбутковіший за виручкою товар у кожній категорії",
+    "statement": "Для кожної категорії товарів (`products.category`) знайдіть товар з найбільшою сумарною виручкою за всіма позиціями замовлень (виручка = `quantity * unit_price - discount`, статус замовлення не враховуємо).\n\nВиведіть `category`, `name` і `revenue` (виручка, округлена до цілого). Відсортуйте за `category`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH sales AS (\n    SELECT p.category, p.name,\n           sum(i.quantity * i.unit_price - i.discount) AS revenue\n    FROM order_items i\n    JOIN products p ON p.id = i.product_id\n    GROUP BY p.category, p.name\n)\nSELECT category, name, round(revenue) AS revenue\nFROM (\n    SELECT *, row_number() OVER (PARTITION BY category ORDER BY revenue DESC) AS rn\n    FROM sales\n) ranked\nWHERE rn = 1\nORDER BY category;",
+    "ordered": true,
+    "hints": [
+      "Спочатку порахуйте виручку за кожним товаром (це `GROUP BY` за категорією та назвою), а потім виберіть найкращий товар усередині категорії.",
+      "Вибір «першого в групі» робиться віконною функцією: `row_number() OVER (PARTITION BY category ORDER BY revenue DESC)`. Фільтрувати за нею в тому самому SELECT не можна — загорніть запит у підзапит або CTE.",
+      "`WITH sales AS (SELECT p.category, p.name, sum(i.quantity * i.unit_price - i.discount) AS revenue FROM order_items i JOIN products p ON p.id = i.product_id GROUP BY p.category, p.name) SELECT category, name, round(revenue) AS revenue FROM (SELECT *, row_number() OVER (PARTITION BY category ORDER BY revenue DESC) AS rn FROM sales) ranked WHERE rn = 1 ORDER BY category;`"
+    ],
+    "explanation": "Це шаблон «топ-N у групі»: агрегат → ранжування вікном → фільтр за рангом ззовні. Фільтр за віконною функцією в `WHERE` того самого запиту неможливий, бо вікна обчислюються після `WHERE`.\n\nЯкщо потрібно залишити всіх за рівної виручки, використовуйте `rank()` замість `row_number()`."
+  },
+  {
+    "id": "sql-keys-look-table",
+    "type": "sql",
+    "level": 1,
+    "topic": "Таблиці та ключі",
+    "title": "Погляньте на таблицю",
+    "statement": "**Що потрібно зробити:** Виведіть таблицю `subscriptions` — підписки користувачів — цілком: усі стовпці та всі рядки. Після `FROM` пишеться **назва таблиці** — `subscriptions`, а не назва бази.\n\n**Що помітити в результаті** (для себе, на перевірку це не впливає): стовпець `id` — первинний ключ, він не повторюється, а `user_id` — зовнішній ключ на `users`, і у користувача 1 він трапляється двічі. Відповідь — у розборі після перевірки.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT * FROM subscriptions;",
+    "hints": [
+      "Потрібна конструкція `SELECT * FROM назва_таблиці`.",
+      "Зірочка `*` означає «всі стовпці».",
+      "`SELECT * FROM subscriptions;`"
+    ],
+    "explanation": "`SELECT * FROM таблиця` показує таблицю цілком. У `subscriptions` у користувача 1 дві підписки — отже, `user_id` у цій таблиці повторюється, а `id` унікальний: так виглядає зв’язок «один до багатьох».",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-keys-order-items",
+    "type": "sql",
+    "level": 1,
+    "topic": "Таблиці та ключі",
+    "title": "Складений ключ у позиціях замовлення",
+    "statement": "**Що потрібно зробити:** Виведіть таблицю `order_items` цілком — усі стовпці та всі рядки. Перевірка приймає саме такий результат.\n\n**Що помітити в результаті** (для себе, на перевірку це не впливає): знайдіть замовлення, у якого дві позиції. У нього значення `order_id` повторюється, але пара `order_id` + `product_id` — ні. Відповідь — у розборі після перевірки.",
+    "dataset": "toy",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT * FROM order_items;",
+    "hints": [
+      "Потрібна таблиця `order_items` з навчальної бази.",
+      "`SELECT * FROM ...` покаже всі стовпці та рядки.",
+      "`SELECT * FROM order_items;`"
+    ],
+    "explanation": "Первинний ключ `order_items` складений: пара `(order_id, product_id)` унікальна, а сам `order_id` може повторюватися — у замовлення 5 дві позиції. Тому рядків в `order_items` більше, ніж замовлень.",
+    "checkColumnNames": true
+  }
+]

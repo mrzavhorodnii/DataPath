@@ -1,0 +1,60 @@
+[
+  {
+    "id": "pd-plot-values-for-bar",
+    "type": "python",
+    "level": 1,
+    "topic": "Pandas: візуалізація та продуктивність",
+    "title": "Дані для стовпчастого графіка",
+    "statement": "Для графіка «замовлення за платформами» підготуйте дані: порахуйте завершені замовлення за платформами і збережіть у `result` таблицю `platform`, `orders`, відсортовану за `orders` за зростанням (щоб стовпці вишикувалися від меншого до більшого).",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "done = orders[orders[\"status\"] == \"completed\"]\nresult = done.groupby(\"platform\").size().reset_index(name=\"orders\").sort_values([\"orders\", \"platform\"]).reset_index(drop=True)",
+    "hints": [
+      "Спочатку агрегат: `groupby(\"platform\").size()`.",
+      "`reset_index(name=\"orders\")` перетворює результат на таблицю.",
+      "Сортування за зростанням: `sort_values([\"orders\", \"platform\"])`."
+    ],
+    "explanation": "Будь-який графік будується з підготовленої агрегованої таблиці. Основна робота аналітика — підготувати дані, сам `.plot()` — один рядок.",
+    "ordered": true
+  },
+  {
+    "id": "pd-plot-histogram-bins",
+    "type": "python",
+    "level": 2,
+    "topic": "Pandas: візуалізація та продуктивність",
+    "title": "Дані для гістограми",
+    "statement": "Розбийте ціни товарів на 5 інтервалів однакової ширини (`pd.cut(price, bins=5)`) і збережіть у `result` кількість товарів у кожному інтервалі списком за порядком інтервалів.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\nresult = pd.cut(products[\"price\"], bins=5).value_counts(sort=False).tolist()",
+    "hints": [
+      "Інтервали однакової ширини: `pd.cut(products[\"price\"], bins=5)`.",
+      "Кількість значень в інтервалах — `value_counts(sort=False)`.",
+      "Перетворіть на список: `.tolist()`."
+    ],
+    "explanation": "Гістограма — це лічильники за інтервалами. Через довгий правий хвіст майже всі товари потрапляють в перший інтервал."
+  },
+  {
+    "id": "pd-plot-correlation",
+    "type": "python",
+    "level": 3,
+    "topic": "Pandas: візуалізація та продуктивність",
+    "title": "Кореляція ціни та собівартості",
+    "statement": "Порахуйте коефіцієнт кореляції Пірсона між `price` і `cost` для товарів з відомою собівартістю. Збережіть у `result` значення, округлене до 3 знаків.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "p = products.dropna(subset=[\"cost\"])\nresult = round(float(p[\"cost\"].corr(p[\"price\"])), 3)",
+    "hints": [
+      "Товари без собівартості потрібно виключити: `dropna(subset=[\"cost\"])`.",
+      "Кореляція двох стовпців — `a.corr(b)`.",
+      "Округліть до 3 знаків."
+    ],
+    "explanation": "Значення близько 1 означає майже лінійний зв’язок. Графік розсіювання показав би це наочно, а число — коротко."
+  }
+]

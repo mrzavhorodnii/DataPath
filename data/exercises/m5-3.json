@@ -1,0 +1,213 @@
+[
+  {
+    "id": "m5-retention-d7",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: утримання",
+    "title": "Retention D7: точковий і ковзний",
+    "statement": "У `first` — день першої події кожного користувача застосунку, у `e` — усі події з датою `day`. Для когорти тих, у кого перший день у **вересні 2025**, знайдіть Retention D7 двома способами: **classic** (активний рівно на 7-й день після першого) і **rolling** (активний на 7-й день або пізніше). Збережіть у `result` словник `{\"classic\": ..., \"rolling\": ...}` у відсотках з 1 знаком.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "import pandas as pd\n\ne = events.assign(day=events[\"event_ts\"].dt.normalize())\nfirst = e.groupby(\"user_id\")[\"day\"].min().rename(\"first_day\")\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\ne = events.assign(day=events[\"event_ts\"].dt.normalize())\nfirst = e.groupby(\"user_id\")[\"day\"].min().rename(\"first_day\")\ncohort = first[(first >= \"2025-09-01\") & (first < \"2025-10-01\")]\nact = e[e[\"user_id\"].isin(cohort.index)][[\"user_id\", \"day\"]].drop_duplicates()\nact[\"k\"] = (act[\"day\"] - act[\"user_id\"].map(cohort)).dt.days\nresult = {\"classic\": round(act[act[\"k\"] == 7][\"user_id\"].nunique() / len(cohort) * 100, 1), \"rolling\": round(act[act[\"k\"] >= 7][\"user_id\"].nunique() / len(cohort) * 100, 1)}",
+    "hints": [
+      "Когорта: `first[(first >= \"2025-09-01\") & (first < \"2025-10-01\")]`.",
+      "Зсув дня: `(act[\"day\"] - act[\"user_id\"].map(cohort)).dt.days`.",
+      "Classic — `k == 7`, rolling — `k >= 7`; діліть на розмір когорти."
+    ],
+    "explanation": "Rolling-retention завжди не менший за classic: він зараховує і тих, хто повернувся пізніше 7-го дня."
+  },
+  {
+    "id": "m5-return-rate",
+    "type": "python",
+    "level": 2,
+    "topic": "Метрики: утримання",
+    "title": "Return Rate: частка повторних покупців",
+    "statement": "Для виконаних замовлень (`status == 'completed'`) порахуйте кількість замовлень кожного покупця. Збережіть у `result` словник `{\"ge2\": ..., \"ge3\": ...}`: відсоток покупців із 2 і більше та з 3 і більше замовленнями, округлені до 1 знаку.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "c = orders[orders[\"status\"] == \"completed\"].groupby(\"user_id\").size()\nresult = {\"ge2\": round((c >= 2).mean() * 100, 1), \"ge3\": round((c >= 3).mean() * 100, 1)}",
+    "hints": [
+      "Замовлення покупця: `groupby(\"user_id\").size()`.",
+      "Частка покупців — середнє булевої маски `c >= 2`.",
+      "Помножте на 100 і округліть."
+    ],
+    "explanation": "84% покупців ShopFlow повертаються за другим замовленням — рекордний показник навчального датасету."
+  },
+  {
+    "id": "m5-churn-nov",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: утримання",
+    "title": "Churn підписок у листопаді",
+    "statement": "У `subscriptions` у кожної підписки є `started_at` і `ended_at` (`NaT` — діє). Для листопада 2025 знайдіть churn: серед підписок, активних на 1 листопада (почалися до 1 листопада і не закінчилися до цієї дати), частку тих, хто закінчився в листопаді. Збережіть у `result` відсоток із 2 знаками.",
+    "datasets": [
+      "subscriptions"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\nm0, m1 = pd.Timestamp(\"2025-11-01\"), pd.Timestamp(\"2025-12-01\")\nactive = (subscriptions[\"started_at\"] < m0) & (subscriptions[\"ended_at\"].isna() | (subscriptions[\"ended_at\"] >= m0))\nleft = active & (subscriptions[\"ended_at\"] >= m0) & (subscriptions[\"ended_at\"] < m1)\nresult = round(left.sum() / active.sum() * 100, 2)",
+    "hints": [
+      "Активні на 1 листопада: `started_at < m0` і (`ended_at` порожньо або `>= m0`).",
+      "Пішли в листопаді: із активних ті, у кого `m0 <= ended_at < m1`.",
+      "Churn = пішли / активні × 100."
+    ],
+    "explanation": "7,76%: за листопад пішли 28 з 361 підписки."
+  },
+  {
+    "id": "m5-sql-repeat-buyers",
+    "type": "sql",
+    "level": 2,
+    "topic": "Метрики: утримання",
+    "title": "Повторні покупці",
+    "statement": "Кількість покупців з виконаними замовленнями, кількість покупців із двома і більше замовленнями та частка повторних у відсотках. Поверніть стовпці `buyers`, `repeat_buyers`, `repeat_pct` (відсоток округліть до 1 знаку).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS buyers,\n       count(*) FILTER (WHERE n >= 2) AS repeat_buyers,\n       round(100.0 * count(*) FILTER (WHERE n >= 2) / count(*), 1) AS repeat_pct\nFROM (\n  SELECT user_id, count(*) AS n\n  FROM orders\n  WHERE status = 'completed'\n  GROUP BY user_id\n) t;",
+    "hints": [
+      "Спочатку порахуйте замовлення на покупця у вкладеному запиті.",
+      "У зовнішньому запиті використовуйте `count(*) FILTER (WHERE n >= 2)`.",
+      "Частка = повторні / усі × 100, округліть до 1 знаку."
+    ],
+    "explanation": "Повторні покупці — основа виручки магазину; частка рахується від усіх покупців, а не від усіх користувачів."
+  },
+  {
+    "id": "m5-cohort-size",
+    "type": "python",
+    "level": 2,
+    "topic": "Метрики: когорти",
+    "title": "Розміри когорт за місяцями",
+    "statement": "Когорта — місяць першого виконаного замовлення клієнта. Для когорт із січня по червень 2025 знайдіть кількість клієнтів у кожній. Збережіть у `result` таблицю `cohort` (рядок `YYYY-MM`), `customers`, відсортовану за `cohort`.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "import pandas as pd\n\no = orders[orders[\"status\"] == \"completed\"].copy()\no[\"order_month\"] = o[\"ordered_at\"].dt.to_period(\"M\")\nfirst = o.groupby(\"user_id\")[\"order_month\"].min().rename(\"cohort\")\no = o.merge(first, on=\"user_id\")\no[\"k\"] = (o[\"order_month\"] - o[\"cohort\"]).apply(lambda p: p.n)\nactive = o.pivot_table(index=\"cohort\", columns=\"k\", values=\"user_id\", aggfunc=\"nunique\")\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\no = orders[orders[\"status\"] == \"completed\"].copy()\no[\"order_month\"] = o[\"ordered_at\"].dt.to_period(\"M\")\nfirst = o.groupby(\"user_id\")[\"order_month\"].min().rename(\"cohort\")\no = o.merge(first, on=\"user_id\")\no[\"k\"] = (o[\"order_month\"] - o[\"cohort\"]).apply(lambda p: p.n)\nactive = o.pivot_table(index=\"cohort\", columns=\"k\", values=\"user_id\", aggfunc=\"nunique\")\nsize = active[0].loc[\"2025-01\":\"2025-06\"].astype(int)\nresult = size.rename(\"customers\").reset_index()\nresult[\"cohort\"] = result[\"cohort\"].astype(str)",
+    "hints": [
+      "У `active[0]` — розмір когорти (нульовий період).",
+      "Виберіть за міткою: `.loc[\"2025-01\":\"2025-06\"]`.",
+      "Перетворіть на таблицю `reset_index()` і приведіть `cohort` до рядка."
+    ],
+    "explanation": "У січні 133 нових покупці, у червні 169. Зростання немонотонне. Щоб пояснити динаміку виручки, також потрібно перевірити повторні замовлення та середній чек.",
+    "ordered": true
+  },
+  {
+    "id": "m5-cohort-m1",
+    "type": "python",
+    "level": 2,
+    "topic": "Метрики: когорти",
+    "title": "Утримання когорти на першому місяці",
+    "statement": "У `active` — таблиця «когорта × зсув місяця» (кількість активних клієнтів). Знайдіть утримання на першому місяці для когорти `2024-03`: частку клієнтів когорти, які знову замовили в наступному місяці, у відсотках з 1 знаком.",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "import pandas as pd\n\no = orders[orders[\"status\"] == \"completed\"].copy()\no[\"order_month\"] = o[\"ordered_at\"].dt.to_period(\"M\")\nfirst = o.groupby(\"user_id\")[\"order_month\"].min().rename(\"cohort\")\no = o.merge(first, on=\"user_id\")\no[\"k\"] = (o[\"order_month\"] - o[\"cohort\"]).apply(lambda p: p.n)\nactive = o.pivot_table(index=\"cohort\", columns=\"k\", values=\"user_id\", aggfunc=\"nunique\")\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\no = orders[orders[\"status\"] == \"completed\"].copy()\no[\"order_month\"] = o[\"ordered_at\"].dt.to_period(\"M\")\nfirst = o.groupby(\"user_id\")[\"order_month\"].min().rename(\"cohort\")\no = o.merge(first, on=\"user_id\")\no[\"k\"] = (o[\"order_month\"] - o[\"cohort\"]).apply(lambda p: p.n)\nactive = o.pivot_table(index=\"cohort\", columns=\"k\", values=\"user_id\", aggfunc=\"nunique\")\nresult = round(active.loc[\"2024-03\", 1] / active.loc[\"2024-03\", 0] * 100, 1)",
+    "hints": [
+      "`active.loc[когорта, зсув]` — кількість активних.",
+      "Утримання = активні в місяці 1 / розмір когорти (місяць 0).",
+      "Помножте на 100 і округліть."
+    ],
+    "explanation": "Для когорти березня 2024 на другому місяці повертаються 62,6% клієнтів."
+  },
+  {
+    "id": "m5-repeat-channel",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: когорти",
+    "title": "Повторна покупка за 30 днів за каналами",
+    "statement": "Для клієнтів, перше виконане замовлення яких зроблено до 1 листопада 2025, знайдіть за каналами залучення (`users.acquisition_channel`) частку тих, хто зробив **друге** виконане замовлення протягом 30 днів після першого. Збережіть у `result` таблицю `acquisition_channel`, `customers`, `repeat_30d_pct` (відсотки з 1 знаком), відсортовану за каналом.",
+    "datasets": [
+      "orders",
+      "users"
+    ],
+    "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\no = orders[orders[\"status\"] == \"completed\"].sort_values([\"user_id\", \"ordered_at\", \"id\"]).copy()\no[\"rn\"] = o.groupby(\"user_id\").cumcount() + 1\nf = o[o[\"rn\"] == 1][[\"user_id\", \"ordered_at\"]].rename(columns={\"ordered_at\": \"t1\"})\ns = o[o[\"rn\"] == 2][[\"user_id\", \"ordered_at\"]].rename(columns={\"ordered_at\": \"t2\"})\nm = f.merge(s, on=\"user_id\", how=\"left\").merge(users[[\"id\", \"acquisition_channel\"]], left_on=\"user_id\", right_on=\"id\")\nm = m[m[\"t1\"] < \"2025-11-01\"]\nm[\"repeat\"] = m[\"t2\"] <= m[\"t1\"] + pd.Timedelta(days=30)\nresult = m.groupby(\"acquisition_channel\").agg(customers=(\"user_id\", \"size\"), repeat_30d_pct=(\"repeat\", lambda x: round(x.mean() * 100, 1))).reset_index()",
+    "hints": [
+      "Пронумеруйте замовлення клієнта: `sort_values` і `groupby(\"user_id\").cumcount() + 1`.",
+      "Перше і друге замовлення — окремі таблиці, об’єднайте `merge(..., how=\"left\")`.",
+      "Умова: `t2 <= t1 + pd.Timedelta(days=30)`; для клієнтів без другого замовлення буде `False`."
+    ],
+    "explanation": "Вікно 30 днів показує швидку повторну покупку; у referral та organic вона вища, ніж у партнерського каналу.",
+    "ordered": true
+  },
+  {
+    "id": "m5-funnel-steps",
+    "type": "python",
+    "level": 2,
+    "topic": "Метрики: конверсія",
+    "title": "Воронка: кількість сесій на кожному кроці",
+    "statement": "Для кожної сесії визначено, чи були в ній події `view_item`, `add_to_cart`, `checkout`, `purchase` (у `ps[\"types\"]` — множина типів подій). Збережіть у `result` словник `{\"sessions\": ..., \"viewed\": ..., \"carted\": ..., \"checkout\": ..., \"purchased\": ...}` — кількість сесій на кожному кроці.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "import pandas as pd\n\nps = events.groupby(\"session_id\")[\"event_type\"].agg(set)\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nps = events.groupby(\"session_id\")[\"event_type\"].agg(set)\nresult = {\n    \"sessions\": len(ps),\n    \"viewed\": int(ps.map(lambda s: \"view_item\" in s).sum()),\n    \"carted\": int(ps.map(lambda s: \"add_to_cart\" in s).sum()),\n    \"checkout\": int(ps.map(lambda s: \"checkout\" in s).sum()),\n    \"purchased\": int(ps.map(lambda s: \"purchase\" in s).sum()),\n}",
+    "hints": [
+      "Для кожного кроку: `ps.map(lambda s: \"назва\" in s)` — булевий Series.",
+      "Сума булевого Series — кількість сесій.",
+      "Приведіть значення до `int`."
+    ],
+    "explanation": "61 307 → 42 688 → 19 717 → 11 621 → 6 411: воронка звужується на кожному кроці."
+  },
+  {
+    "id": "m5-add-to-cart-rate",
+    "type": "python",
+    "level": 3,
+    "topic": "Метрики: конверсія",
+    "title": "Add-to-Cart Rate за платформами",
+    "statement": "У `ps` — сесії з платформою та прапорцями `viewed`, `carted`, `bought`. Для кожної платформи знайдіть Add-to-Cart Rate: частку сесій з кошиком серед сесій з переглядом товару, у відсотках з 1 знаком. Збережіть у `result` таблицю `platform`, `add_to_cart_rate_pct`, відсортовану за платформою.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "import pandas as pd\n\nps = events.groupby(\"session_id\").agg(platform=(\"platform\", \"first\"), types=(\"event_type\", set))\nps[\"viewed\"] = ps[\"types\"].map(lambda s: \"view_item\" in s)\nps[\"carted\"] = ps[\"types\"].map(lambda s: \"add_to_cart\" in s)\nps[\"bought\"] = ps[\"types\"].map(lambda s: \"purchase\" in s)\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nps = events.groupby(\"session_id\").agg(platform=(\"platform\", \"first\"), types=(\"event_type\", set))\nps[\"viewed\"] = ps[\"types\"].map(lambda s: \"view_item\" in s)\nps[\"carted\"] = ps[\"types\"].map(lambda s: \"add_to_cart\" in s)\nps[\"bought\"] = ps[\"types\"].map(lambda s: \"purchase\" in s)\nv = ps[ps[\"viewed\"]]\nresult = (v.groupby(\"platform\")[\"carted\"].mean() * 100).round(1).rename(\"add_to_cart_rate_pct\").reset_index().sort_values(\"platform\").reset_index(drop=True)",
+    "hints": [
+      "Залиште лише сесії з переглядом: `ps[ps[\"viewed\"]]`.",
+      "Середнє булевого стовпця `carted` за платформою — частка.",
+      "Помножте на 100, округліть, `reset_index()`."
+    ],
+    "explanation": "Частка тих, хто переглядав, і додав товар до кошика, на обох платформах близько 46%.",
+    "ordered": true
+  },
+  {
+    "id": "m5-abandonment",
+    "type": "python",
+    "level": 2,
+    "topic": "Метрики: конверсія",
+    "title": "Cart Abandonment за платформами",
+    "statement": "У `ps` — сесії з прапорцями `carted`, `bought`. Для кожної платформи знайдіть Cart Abandonment = 100 − (сесії з покупкою серед сесій з кошиком) / (сесії з кошиком) × 100, у відсотках з 1 знаком. Збережіть у `result` таблицю `platform`, `abandonment_pct`, відсортовану за платформою.",
+    "datasets": [
+      "events"
+    ],
+    "starter": "import pandas as pd\n\nps = events.groupby(\"session_id\").agg(platform=(\"platform\", \"first\"), types=(\"event_type\", set))\nps[\"viewed\"] = ps[\"types\"].map(lambda s: \"view_item\" in s)\nps[\"carted\"] = ps[\"types\"].map(lambda s: \"add_to_cart\" in s)\nps[\"bought\"] = ps[\"types\"].map(lambda s: \"purchase\" in s)\n\n# Ваш код\nresult = ...\n",
+    "solution": "import pandas as pd\n\nps = events.groupby(\"session_id\").agg(platform=(\"platform\", \"first\"), types=(\"event_type\", set))\nps[\"viewed\"] = ps[\"types\"].map(lambda s: \"view_item\" in s)\nps[\"carted\"] = ps[\"types\"].map(lambda s: \"add_to_cart\" in s)\nps[\"bought\"] = ps[\"types\"].map(lambda s: \"purchase\" in s)\nc = ps[ps[\"carted\"]]\nresult = (100 - c.groupby(\"platform\")[\"bought\"].mean() * 100).round(1).rename(\"abandonment_pct\").reset_index().sort_values(\"platform\").reset_index(drop=True)",
+    "hints": [
+      "Сесії з кошиком: `ps[ps[\"carted\"]]`.",
+      "Частка покупок серед них — середнє булевого `bought` за платформою.",
+      "Abandonment = 100 − частка × 100."
+    ],
+    "explanation": "Близько двох третин кошиків не завершуються покупкою на будь-якій платформі.",
+    "ordered": true
+  },
+  {
+    "id": "m5-sql-cr-platform",
+    "type": "sql",
+    "level": 3,
+    "topic": "Метрики: конверсія",
+    "title": "Конверсія сесій за платформами",
+    "statement": "Для всіх сесій у `events` знайдіть платформу (`platform`), кількість сесій, кількість сесій із покупкою (`event_type = 'purchase'`) і конверсію у відсотках з 2 знаками. Поверніть `platform`, `sessions`, `purchases`, `cr_pct`; відсортуйте за `platform`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "WITH ps AS (\n  SELECT session_id, min(platform) AS platform, bool_or(event_type = 'purchase') AS bought\n  FROM events\n  GROUP BY session_id\n)\nSELECT platform,\n       count(*) AS sessions,\n       count(*) FILTER (WHERE bought) AS purchases,\n       round(100.0 * count(*) FILTER (WHERE bought) / count(*), 2) AS cr_pct\nFROM ps\nGROUP BY platform\nORDER BY platform;",
+    "hints": [
+      "Згорніть події до сесій: `GROUP BY session_id`.",
+      "Прапорець покупки: `bool_or(event_type = 'purchase')`.",
+      "Потім згрупуйте сесії за платформою і порахуйте `count(*) FILTER (WHERE bought)`."
+    ],
+    "explanation": "Спочатку згортаємо події до сесій — одиниць підрахунку конверсії, потім рахуємо частку.",
+    "ordered": true
+  }
+]

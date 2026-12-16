@@ -1,0 +1,274 @@
+---
+title: "Сегментація: ABC-аналіз, RFM, медіана і перцентилі"
+section: "1.8 Аналітичні патерни"
+order: 38
+minutes: 70
+level: 3
+summary: "Як ділити товари й клієнтів на сегменти: ABC-аналіз за накопиченою часткою виручки, RFM-сегментація на NTILE і чому замість середнього потрібні медіана та перцентилі."
+prerequisites:
+  - sql/revenue-metrics
+---
+
+## Навіщо це аналітику
+
+Чотири тисячі покупців і триста товарів неможливо обговорювати по одному. Аналітик групує їх у **сегменти**, для кожного з яких є своя дія: лояльним — програма бонусів, «сплячим» — реактиваційна розсилка, товарам-лідерам — гарантія наявності, «хвосту» — розпродаж. У цьому уроці три інструменти: ABC-аналіз (товари за внеском у виручку), RFM (клієнти за поведінкою) і перцентилі — правильні описові статистики для сильно скошених даних.
+
+<Intuition>
+
+ABC — це принцип Парето: невелика частина товарів приносить більшу частину грошей. Ми вишиковуємо товари від найприбутковіших, йдемо списком, накопичуємо частку виручки і проводимо дві лінії: до 80% — група A, до 95% — B, решта — C. RFM — три запитання до клієнта: коли він купував востаннє, як часто і на яку суму.
+
+</Intuition>
+
+## ABC-аналіз товарів
+
+Алгоритм складається з трьох кроків:
+
+1. порахувати виручку за кожним товаром;
+2. упорядкувати товари за виручкою за спаданням і обчислити **накопичену частку** — віконна сума, поділена на загальний підсумок;
+3. призначити групу за порогами 80% і 95%.
+
+<SqlSandbox
+  code={`WITH revenue AS (
+  SELECT p.id,
+         p.name,
+         sum(i.quantity * i.unit_price - i.discount) AS revenue
+  FROM products p
+  JOIN order_items i ON i.product_id = p.id
+  JOIN orders o      ON o.id = i.order_id
+  WHERE o.status = 'completed'
+  GROUP BY p.id, p.name
+),
+cumulative AS (
+  SELECT id, name, revenue,
+         sum(revenue) OVER (ORDER BY revenue DESC, id) / sum(revenue) OVER () AS cum_share
+  FROM revenue
+)
+SELECT CASE WHEN cum_share <= 0.80 THEN 'A'
+            WHEN cum_share <= 0.95 THEN 'B'
+            ELSE 'C' END                              AS abc_group,
+       count(*)                                       AS products,
+       round(100.0 * sum(revenue) / (SELECT sum(revenue) FROM revenue), 1) AS revenue_pct
+FROM cumulative
+GROUP BY 1
+ORDER BY 1;`}
+/>
+
+Сума з `ORDER BY` у вікні — це наростаючий підсумок (ми розбирали його в уроці про рамки); ділення на `sum(revenue) OVER ()` дає частку від загального підсумку. Результат — класична картина: приблизно 18% товарів дають 80% виручки (група A), група C — половина асортименту, але лише 5% виручки.
+
+<Mistake title="нічиї в ORDER BY накопичення">
+
+Якщо у двох товарів однакова виручка і ви впорядкували лише за `revenue`, `RANGE` за замовчуванням об’єднає їх в одну «точку», і межа груп зсунеться. Додавайте унікальний тай-брейкер (`revenue DESC, id`), як у запиті вище.
+
+</Mistake>
+
+## RFM: сегментація клієнтів
+
+<Glossary term="rfm">RFM</Glossary> описує клієнта трьома числами:
+
+- **R** (recency) — скільки днів минуло з останньої покупки (менше — краще);
+- **F** (frequency) — скільки замовлень зроблено;
+- **M** (monetary) — на яку суму куплено.
+
+Кожну метрику переводять у бал від 1 до 3 функцією `NTILE(3)`, де 3 — найкращий. Для давності порядок зворотний: свіжі клієнти отримують високий бал. Дату звіту фіксуємо явно (тут — `2026-01-01`): `current_date` зробив би запит неперевірюваним і залежним від дня запуску.
+
+<SqlSandbox
+  code={`WITH customers AS (
+  SELECT o.user_id,
+         date '2026-01-01' - max(o.ordered_at)::date          AS recency_days,
+         count(DISTINCT o.id)                                  AS frequency,
+         sum(i.quantity * i.unit_price - i.discount)           AS monetary
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY o.user_id
+),
+scored AS (
+  SELECT *,
+         ntile(3) OVER (ORDER BY recency_days DESC, user_id) AS r,
+         ntile(3) OVER (ORDER BY frequency, user_id)         AS f,
+         ntile(3) OVER (ORDER BY monetary, user_id)          AS m
+  FROM customers
+)
+SELECT r, f, m, count(*) AS customers
+FROM scored
+GROUP BY r, f, m
+ORDER BY customers DESC
+LIMIT 5;`}
+/>
+
+З 27 можливих поєднань балів (3×3×3) обговорювати незручно, тому їх зводять до **іменованих сегментів**:
+
+<SqlSandbox
+  code={`WITH customers AS (
+  SELECT o.user_id,
+         date '2026-01-01' - max(o.ordered_at)::date          AS recency_days,
+         count(DISTINCT o.id)                                  AS frequency,
+         sum(i.quantity * i.unit_price - i.discount)           AS monetary
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY o.user_id
+),
+scored AS (
+  SELECT *,
+         ntile(3) OVER (ORDER BY recency_days DESC, user_id) AS r,
+         ntile(3) OVER (ORDER BY frequency, user_id)         AS f
+  FROM customers
+)
+SELECT CASE WHEN r = 3 AND f = 3 THEN 'Лояльні'
+            WHEN r = 3 AND f = 1 THEN 'Нові'
+            WHEN r = 1 AND f >= 2 THEN 'Під загрозою відтоку'
+            WHEN r = 1 THEN 'Відійшли'
+            ELSE 'Середина' END              AS segment,
+       count(*)                              AS customers,
+       round(avg(monetary))                  AS avg_revenue,
+       round(avg(recency_days))              AS avg_days_since_last,
+       round(avg(frequency), 1)              AS avg_orders
+FROM scored
+GROUP BY 1
+ORDER BY customers DESC;`}
+/>
+
+Кожен сегмент тепер має профіль і дію. «Під загрозою відтоку» — це клієнти з багатою історією (в середньому близько 9 замовлень), але давно не заходили: найцінніша аудиторія для реактивації. «Лояльні» — свіжі й часті, приносять максимум грошей на людину.
+
+<Mistake title="NTILE і однакові значення">
+
+Частота замовлень у багатьох клієнтів збігається (наприклад, рівно 1 замовлення). `NTILE` мусить поділити рядки на рівні кошики, тому однакові значення **опиняться в різних кошиках**, а які саме — вирішує порядок рядків. Без тай-брейкера (`ORDER BY frequency, user_id`) результат може змінюватися від запуску до запуску. Якщо важливо, щоб однакові значення завжди потрапляли в один сегмент, задавайте межі вручну через `CASE` за порогами.
+
+</Mistake>
+
+## Медіана і перцентилі замість середнього
+
+Суми замовлень, ціни, час сесій розподілені **скошено**: багато невеликих значень і кілька величезних. Середнє арифметичне тягнеться вгору «хвостом», а **медіана** (значення посередині) описує типовий випадок. У PostgreSQL є сортувальні агрегати `percentile_cont` (з інтерполяцією) і `percentile_disc` (реальне значення з набору):
+
+<SqlSandbox
+  code={`WITH order_totals AS (
+  SELECT o.id,
+         sum(i.quantity * i.unit_price - i.discount) AS total
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY o.id
+)
+SELECT round(avg(total))                                          AS mean,
+       round(percentile_cont(0.5)  WITHIN GROUP (ORDER BY total)) AS median,
+       round(percentile_cont(0.9)  WITHIN GROUP (ORDER BY total)) AS p90,
+       round(percentile_cont(0.99) WITHIN GROUP (ORDER BY total)) AS p99
+FROM order_totals;`}
+/>
+
+Середній чек удвічі вищий за медіану: кілька дорогих замовлень (електроніка) «перетягують» середнє. Для звіту «скільки платить типовий клієнт» беріть медіану, для оцінки виручки — суму і середнє; корисно показувати обидва числа.
+
+Ті самі агрегати зручно рахувати за групами, наприклад за категоріями товарів, і одразу порівнювати із середнім:
+
+<SqlSandbox
+  code={`SELECT category,
+       round(avg(price))                                           AS mean_price,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY price))   AS median_price,
+       mode() WITHIN GROUP (ORDER BY brand)                        AS popular_brand
+FROM products
+GROUP BY category
+ORDER BY category;`}
+/>
+
+`mode() WITHIN GROUP (ORDER BY …)` повертає найчастіше значення. У «Електроніки» середнє помітно вище за медіану: у категорії є дуже дорогі моделі.
+
+<Tip title="перцентилі в сегментації">
+
+`ntile(10)` ділить клієнтів на децилі, а `percentile_cont` знаходить значення порогу. Перша функція відповідає на «в який дециль потрапив клієнт», друга — «з якої суми починається верхній дециль». Потрібні обидві функції.
+
+</Tip>
+
+<RealWork>
+
+ABC-аналіз визначає закупівлі та склад: товари групи A не мають закінчуватися, група C — кандидати на виведення з асортименту. RFM використовують CRM-команди для розсилок і бонусів; пороги та назви сегментів узгоджують із маркетингом. А звичка показувати медіану поруч із середнім захищає від найчастішої помилки у звітах: «середній чек виріс» через одне величезне замовлення.
+
+</RealWork>
+
+<Interview>
+
+«Як порахувати, яка частка виручки припадає на топ-10% клієнтів?» — порахувати виручку на клієнта, розбити `ntile(10) OVER (ORDER BY revenue DESC)` і поділити виручку першого децилю на загальну. Ще питання: «чому середній чек не підходить?» — бо розподіл скошений; назвіть медіану і перцентилі.
+
+</Interview>
+
+## Практика
+
+<SqlExercise id="sql-seg-order-stats" />
+
+<SqlExercise id="sql-seg-median-vs-mean" />
+
+<SqlExercise id="sql-seg-abc-electronics" />
+
+<SqlExercise id="sql-seg-rfm-segments" />
+
+<SqlExercise id="sql-seg-top-decile" />
+
+## Перевірте себе
+
+<Quiz
+  id="segmentation"
+  questions={[
+    {
+      question: "Як визначити групу A в ABC-аналізі?",
+      options: [
+        "Товари з найвищою ціною",
+        "Товари з найбільшою кількістю замовлень",
+        "Перші 10 товарів",
+        "Товари, що формують перші ~80% накопиченої виручки при сортуванні за спаданням внеску",
+      ],
+      answer: 3,
+      explanation: "Товари сортують за виручкою за спаданням, рахують накопичену частку і беруть тих, хто вкладається в 80%.",
+    },
+    {
+      question: "Що означають літери R, F, M у RFM?",
+      options: [
+        "Revenue, Frequency, Margin",
+        "Recency, Frequency, Monetary",
+        "Rating, Funnel, Metric",
+        "Retention, Funnel, Money",
+      ],
+      answer: 1,
+      explanation: "Давність останньої покупки, частота покупок і сума покупок.",
+    },
+    {
+      question: "Чому в `NTILE` потрібно додавати тай-брейкер до `ORDER BY`?",
+      options: [
+        "Щоб запит виконувався швидше",
+        "Бо без нього буде помилка",
+        "Щоб отримати дробові номери кошиків",
+        "Бо однакові значення все одно будуть розподілені по різних кошиках, і порядок рядків визначає які",
+      ],
+      answer: 3,
+      explanation: "`NTILE` ділить за кількістю рядків, а не за значеннями. Без унікального порядку результат на однакових значеннях нестабільний.",
+    },
+    {
+      question: "Коли краще показувати медіану замість середнього?",
+      options: [
+        "Коли значення розподілені симетрично",
+        "Коли розподіл скошений і є рідкісні дуже великі значення",
+        "Коли в даних мало рядків",
+        "Ніколи",
+      ],
+      answer: 1,
+      explanation: "Викиди тягнуть середнє вгору; медіана описує типове значення і стійка до них.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="segmentation-cards"
+  cards={[
+    { front: "ABC-аналіз", back: "Накопичена частка виручки за товарами, відсортованими за спаданням: A — до 80%, B — до 95%, C — решта." },
+    { front: "RFM", back: "Recency (давність), Frequency (частота), Monetary (сума); бали через `NTILE(3)` або `NTILE(5)`." },
+    { front: "Медіана в PostgreSQL", back: "`percentile_cont(0.5) WITHIN GROUP (ORDER BY x)`; найчастіше — `mode() WITHIN GROUP (ORDER BY x)`." },
+    { front: "Пастка NTILE", back: "Однакові значення потрапляють у різні кошики; задавайте унікальний тай-брейкер." },
+  ]}
+/>
+
+## Підсумки
+
+- ABC-аналіз: виручка за товарами, накопичена частка віконною сумою, групи за порогами 80% і 95%.
+- RFM: давність, частота і сума покупок переводяться в бали `NTILE`; бали згортають у зрозумілі сегменти з дією для кожного.
+- У `NTILE` і накопиченнях додавайте тай-брейкер, щоб результат був відтворюваним.
+- Для скошених даних показуйте медіану і перцентилі (`percentile_cont`) поруч із середнім.
+- Дату звіту фіксуйте явно, а не через `current_date`.

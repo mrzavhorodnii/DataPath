@@ -1,0 +1,383 @@
+[
+  {
+    "id": "sql-join-orders-by-country",
+    "type": "sql",
+    "level": 1,
+    "topic": "JOIN",
+    "title": "Замовлення за країнами",
+    "statement": "Порахуйте кількість замовлень за країнами покупців. Виведіть `country` і `orders`, відсортуйте за кількістю замовлень за спаданням, а за рівності — за назвою країни.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT u.country, count(*) AS orders\nFROM orders o\nJOIN users u ON u.id = o.user_id\nGROUP BY u.country\nORDER BY orders DESC, u.country;",
+    "hints": [
+      "Країна зберігається в `users`, а замовлення — в `orders`: таблиці пов’язані за `orders.user_id = users.id`.",
+      "Після з’єднання групуйте за країною та рахуйте рядки.",
+      "`FROM orders o JOIN users u ON u.id = o.user_id GROUP BY u.country`"
+    ],
+    "explanation": "Зерно тут — замовлення, і кожне замовлення належить одному користувачеві, тому `count(*)` після з’єднання «багато до одного» рахує саме замовлення.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-join-top-products",
+    "type": "sql",
+    "level": 2,
+    "topic": "JOIN",
+    "title": "Найпопулярніші товари",
+    "statement": "Серед **виконаних** замовлень знайдіть п’ять товарів, які продали найбільшою кількістю штук. Виведіть `name` і `units` (сума `quantity`). За рівності — за назвою.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT p.name, sum(i.quantity) AS units\nFROM order_items i\nJOIN orders   o ON o.id = i.order_id\nJOIN products p ON p.id = i.product_id\nWHERE o.status = 'completed'\nGROUP BY p.name\nORDER BY units DESC, p.name\nLIMIT 5;",
+    "hints": [
+      "Потрібні три таблиці: позиції, замовлення (для статусу) і товари (для назви).",
+      "Статус — умова за рядком, у `WHERE`. Кількість штук — `sum(i.quantity)`.",
+      "`ORDER BY units DESC, p.name LIMIT 5`"
+    ],
+    "explanation": "Ланцюжок `order_items → orders` і `order_items → products` — типова зірка: у центрі таблиця фактів (позиції), навколо — довідники.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-join-users-with-zero-orders",
+    "type": "sql",
+    "level": 2,
+    "topic": "LEFT JOIN",
+    "title": "Замовлення користувачів, включно з нульовими",
+    "statement": "Для користувачів з `id` від 1 до 10 виведіть `id` і `orders` — кількість їхніх замовлень (включно з 0). Відсортуйте за `id`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT u.id, count(o.id) AS orders\nFROM users u\nLEFT JOIN orders o ON o.user_id = u.id\nWHERE u.id <= 10\nGROUP BY u.id\nORDER BY u.id;",
+    "hints": [
+      "Потрібно зберегти всіх користувачів, навіть без замовлень: `LEFT JOIN` від `users`.",
+      "Для користувача без замовлень права частина порожня, тому рахуйте `count(o.id)`, а не `count(*)`.",
+      "Фільтр за `u.id` — умова на ліву таблицю, їй місце в `WHERE`."
+    ],
+    "explanation": "`count(o.id)` ігнорує NULL і чесно дає 0 там, де пари немає. Умову на ліву таблицю (`u.id <= 10`) безпечно тримати в `WHERE`: вона не відкидає рядки через NULL праворуч.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-join-left-on-vs-where",
+    "type": "sql",
+    "level": 3,
+    "topic": "LEFT JOIN",
+    "title": "Країни й покупці",
+    "statement": "Для кожної країни виведіть `country` і `buyers` — кількість **користувачів**, які зробили хоча б одне **виконане** замовлення. Країни без таких користувачів теж мають бути в результаті (з нулем). Відсортуйте за `country`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT u.country,\n       count(DISTINCT o.user_id) AS buyers\nFROM users u\nLEFT JOIN orders o\n       ON o.user_id = u.id\n      AND o.status = 'completed'\nGROUP BY u.country\nORDER BY u.country;",
+    "hints": [
+      "Потрібно зберегти всі країни, тому з’єднання — `LEFT JOIN` від `users`.",
+      "Умова за статусом стосується правої таблиці: якщо поставити її в `WHERE`, країни без виконаних замовлень зникнуть. Її місце — в `ON`.",
+      "`count(DISTINCT o.user_id)` порахує унікальних покупців і поверне 0 для країн без замовлень."
+    ],
+    "explanation": "Якщо перенести `o.status = 'completed'` у `WHERE`, з’єднання перетвориться на `INNER` і зникнуть країни без виконаних замовлень. Умова в `ON` обмежує лише те, які пари вважаються знайденими.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT c.country,\n       (SELECT count(DISTINCT o.user_id)\n        FROM orders o\n        JOIN users u ON u.id = o.user_id\n        WHERE u.country = c.country AND o.status = 'completed') AS buyers\nFROM (SELECT DISTINCT country FROM users) c\nORDER BY c.country;"
+  },
+  {
+    "id": "sql-self-managers",
+    "type": "sql",
+    "level": 2,
+    "topic": "Self JOIN",
+    "title": "Співробітник і його керівник",
+    "statement": "Виведіть для перших шести співробітників (за `id`) стовпці `id`, `full_name` і `manager` — ім’я керівника. У головного керівника `manager` залишиться порожнім.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT e.id, e.full_name, m.full_name AS manager\nFROM employees e\nLEFT JOIN employees m ON m.id = e.manager_id\nORDER BY e.id\nLIMIT 6;",
+    "hints": [
+      "Таблицю `employees` потрібно з’єднати із самою собою під двома псевдонімами: співробітник і керівник.",
+      "Зв’язок: `m.id = e.manager_id`. Щоб не втратити головного без керівника, з’єднання має бути `LEFT JOIN`.",
+      "`SELECT e.id, e.full_name, m.full_name AS manager ... ORDER BY e.id LIMIT 6`"
+    ],
+    "explanation": "`INNER JOIN` відкинув би генерального директора, у якого `manager_id` порожній. Self JOIN працює як із будь-якою іншою таблицею: псевдоніми потрібні лише для того, щоб розрізняти дві ролі однієї таблиці.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-self-top-managers",
+    "type": "sql",
+    "level": 2,
+    "topic": "Self JOIN",
+    "title": "Керівники з найбільшою командою",
+    "statement": "Знайдіть трьох співробітників з найбільшою кількістю **прямих** підлеглих. Виведіть `full_name` і `direct_reports`. За рівності — за алфавітом `full_name`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT m.full_name,\n       count(e.id) AS direct_reports\nFROM employees m\nLEFT JOIN employees e ON e.manager_id = m.id\nGROUP BY m.id, m.full_name\nORDER BY direct_reports DESC, m.full_name\nLIMIT 3;",
+    "hints": [
+      "Керівник — одна «копія» таблиці, підлеглий — інша: з’єднання `e.manager_id = m.id`.",
+      "Рахуйте `count(e.id)`: у рядових співробітників підлеглих немає, і їм потрібен нуль, а не одиниця.",
+      "Групуйте за `m.id` і `m.full_name`: імена можуть повторюватися."
+    ],
+    "explanation": "У `GROUP BY` стоїть ключ `m.id`, а не лише ім’я: два різні співробітники можуть бути тезками. Для глибоких рівнів ієрархії знадобиться рекурсивний CTE.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-anti-users-without-orders",
+    "type": "sql",
+    "level": 2,
+    "topic": "Anti-join",
+    "title": "Користувачі без замовлень",
+    "statement": "Скільки користувачів не зробили жодного замовлення (в будь-якому статусі)? Виведіть одне число в стовпці `users_without_orders`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS users_without_orders\nFROM users u\nWHERE NOT EXISTS (\n  SELECT 1 FROM orders o WHERE o.user_id = u.id\n);",
+    "hints": [
+      "Потрібні користувачі, для яких немає жодного рядка в `orders`.",
+      "Найнадійніший спосіб — `NOT EXISTS` з підзапитом за `o.user_id = u.id`.",
+      "Альтернатива: `LEFT JOIN orders o ON o.user_id = u.id WHERE o.id IS NULL`."
+    ],
+    "explanation": "Обидва способи дають одне й те саме число. `NOT IN (SELECT user_id FROM orders)` теж спрацював би тут, але лише тому, що `orders.user_id` не буває порожнім. Звичка писати `NOT EXISTS` страхує від NULL.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-semi-retained-2024",
+    "type": "sql",
+    "level": 2,
+    "topic": "Semi-join",
+    "title": "Користувачі 2024 року, що купили у 2025",
+    "statement": "Скільки користувачів, зареєстрованих **до** 1 січня 2025 року, зробили хоча б одне **виконане** замовлення починаючи з 1 січня 2025? Виведіть одне число в стовпці `retained_users`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS retained_users\nFROM users u\nWHERE u.registered_at < '2025-01-01'\n  AND EXISTS (\n    SELECT 1\n    FROM orders o\n    WHERE o.user_id = u.id\n      AND o.status = 'completed'\n      AND o.ordered_at >= '2025-01-01'\n  );",
+    "hints": [
+      "Користувачів потрібно відфільтрувати за датою реєстрації та наявністю відповідного замовлення.",
+      "«Хоча б одне замовлення» — це `EXISTS`, а не `JOIN`: так не доведеться прибирати дублі.",
+      "У підзапиті: зв’язок `o.user_id = u.id`, статус `completed` і дата замовлення `>= '2025-01-01'`."
+    ],
+    "explanation": "Це основа метрики утримання: «скільки тих, хто прийшов у минулому періоді, повернулися в цьому». `EXISTS` виключає розмноження користувачів, які купували багато разів.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-anti-buyers-without-subscription",
+    "type": "sql",
+    "level": 3,
+    "topic": "Anti-join",
+    "title": "Покупці без підписки",
+    "statement": "Скільки користувачів зробили хоча б одне виконане замовлення, але **ніколи** не оформлювали підписку? Виведіть одне число в стовпці `buyers_without_subscription`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS buyers_without_subscription\nFROM users u\nWHERE EXISTS     (SELECT 1 FROM orders o        WHERE o.user_id = u.id AND o.status = 'completed')\n  AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id);",
+    "hints": [
+      "Потрібні дві умови: «є виконане замовлення» і «немає підписок».",
+      "Першу виражає `EXISTS`, другу — `NOT EXISTS`.",
+      "Обидва підзапити пов’язуються із зовнішнім `users u` за ключем користувача."
+    ],
+    "explanation": "Комбінація `EXISTS` і `NOT EXISTS` легко читається як бізнес-формулювання і не розмножує рядки. Ця група — природна аудиторія для пропозиції підписки.",
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT count(*) AS buyers_without_subscription\nFROM (\n  SELECT user_id FROM orders WHERE status = 'completed'\n  EXCEPT\n  SELECT user_id FROM subscriptions\n) t;"
+  },
+  {
+    "id": "sql-dup-multi-subscribers",
+    "type": "sql",
+    "level": 2,
+    "topic": "Дублікати JOIN",
+    "title": "Користувачі з кількома підписками",
+    "statement": "Знайдіть користувачів, у яких більше одного запису в `subscriptions`. Виведіть `user_id` і `subscriptions` (кількість записів). Відсортуйте за кількістю записів за спаданням, потім за `user_id`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT user_id, count(*) AS subscriptions\nFROM subscriptions\nGROUP BY user_id\nHAVING count(*) > 1\nORDER BY subscriptions DESC, user_id;",
+    "hints": [
+      "Потрібні групи за `user_id` з кількістю записів більше одного.",
+      "Умова на кількість записів — умова на агрегат, отже, `HAVING`.",
+      "`GROUP BY user_id HAVING count(*) > 1 ORDER BY subscriptions DESC, user_id`"
+    ],
+    "explanation": "Запит `GROUP BY ключ HAVING count(*) > 1` — стандартна перевірка унікальності. Якщо він повертає рядки, ключ не можна безпечно з’єднувати «як є».",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-dup-rows-vs-orders",
+    "type": "sql",
+    "level": 2,
+    "topic": "Дублікати JOIN",
+    "title": "Скільки рядків дає з’єднання",
+    "statement": "З’єднайте виконані замовлення з підписками за `user_id` і виведіть одним рядком: `rows_after_join` — кількість рядків після з’єднання та `distinct_orders` — кількість унікальних замовлень у ньому.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*)             AS rows_after_join,\n       count(DISTINCT o.id) AS distinct_orders\nFROM orders o\nJOIN subscriptions s ON s.user_id = o.user_id\nWHERE o.status = 'completed';",
+    "hints": [
+      "З’єднання — звичайний `JOIN subscriptions s ON s.user_id = o.user_id`, фільтр за статусом у `WHERE`.",
+      "Два лічильники: усі рядки та унікальні ідентифікатори замовлень.",
+      "`count(*)` і `count(DISTINCT o.id)`"
+    ],
+    "explanation": "Перше число більше за друге — частина замовлень повторилася, бо у їхніх власників кілька підписок. Саме таке порівняння варто робити після кожного підозрілого з’єднання.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-dup-subscriber-revenue",
+    "type": "sql",
+    "level": 3,
+    "topic": "Дублікати JOIN",
+    "title": "Виручка підписників без розмноження",
+    "statement": "Порахуйте виручку виконаних замовлень тих користувачів, у яких є принаймні одна підписка. Виручка — сума `quantity * unit_price - discount` по позиціях. Виведіть `revenue`, округлену до гривні.\n\nРезультат не має бути завищеним через користувачів з кількома підписками.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT round(sum(i.quantity * i.unit_price - i.discount)) AS revenue\nFROM orders o\nJOIN order_items i ON i.order_id = o.id\nWHERE o.status = 'completed'\n  AND EXISTS (\n    SELECT 1 FROM subscriptions s WHERE s.user_id = o.user_id\n  );",
+    "hints": [
+      "Підписки потрібні лише як умова «у користувача вони є», а дані з них не беремо.",
+      "Умова наявності без розмноження рядків — `EXISTS`.",
+      "`AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = o.user_id)`"
+    ],
+    "explanation": "Прямий `JOIN subscriptions` розмножив би замовлення користувачів з кількома підписками та завищив би виручку. `EXISTS` залишає зерно «позиція замовлення» незачепленим.",
+    "checkColumnNames": true,
+    "interview": true,
+    "altSolution": "SELECT round(sum(i.quantity * i.unit_price - i.discount)) AS revenue\nFROM orders o\nJOIN order_items i ON i.order_id = o.id\nWHERE o.status = 'completed'\n  AND o.user_id IN (SELECT user_id FROM subscriptions);"
+  },
+  {
+    "id": "sql-set-union-all-total",
+    "type": "sql",
+    "level": 2,
+    "topic": "UNION",
+    "title": "Канали залучення та рядок «РАЗОМ»",
+    "statement": "Виведіть кількість користувачів за каналами залучення і в кінці — загальний підсумок одним рядком з назвою `РАЗОМ`. Стовпці: `segment` і `users`. Відсортуйте за `users` за спаданням, потім за `segment` (підсумок буде першим рядком).",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT acquisition_channel AS segment, count(*) AS users\nFROM users\nGROUP BY acquisition_channel\nUNION ALL\nSELECT 'РАЗОМ', count(*)\nFROM users\nORDER BY users DESC, segment;",
+    "hints": [
+      "Два запити з однаковою структурою: за каналами та загальний підсумок. Склейте їх через `UNION ALL`.",
+      "У другому запиті замість назви каналу — константа `'РАЗОМ'`.",
+      "Імена стовпців задаються в першому запиті; `ORDER BY` стоїть один раз у самому кінці."
+    ],
+    "explanation": "Саме `UNION ALL`, а не `UNION`: дублікати тут неможливі, а зайве порівняння рядків — зайва робота. Сортування в кінці стосується всього об’єднання.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-set-intersect-users",
+    "type": "sql",
+    "level": 2,
+    "topic": "INTERSECT",
+    "title": "Купили й повернули",
+    "statement": "Знайдіть користувачів, у яких є і виконані, і повернені замовлення. Виведіть `user_id` п’яти користувачів з найменшими ідентифікаторами.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT user_id FROM orders WHERE status = 'completed'\nINTERSECT\nSELECT user_id FROM orders WHERE status = 'returned'\nORDER BY user_id\nLIMIT 5;",
+    "hints": [
+      "Потрібні користувачі, які потрапили в **обидва** набори: виконані та повернені.",
+      "Перетин двох результатів — `INTERSECT`.",
+      "`ORDER BY` і `LIMIT` пишуться один раз у самому кінці."
+    ],
+    "explanation": "`INTERSECT` сам прибирає дублікати: користувач із кількома виконаними замовленнями зустрінеться один раз. Той самий результат можна отримати й іншими способами — про це пізніше в курсі.",
+    "ordered": true,
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-set-except-churned",
+    "type": "sql",
+    "level": 3,
+    "topic": "EXCEPT",
+    "title": "Купили у 2024, але не повернулися у 2025",
+    "statement": "Знайдіть користувачів, у яких є виконані замовлення **до** 1 січня 2025 року, але немає жодного виконаного замовлення починаючи з цієї дати. Виведіть `user_id` п’яти користувачів з найменшими ідентифікаторами.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT user_id FROM orders\nWHERE status = 'completed' AND ordered_at <  '2025-01-01'\nEXCEPT\nSELECT user_id FROM orders\nWHERE status = 'completed' AND ordered_at >= '2025-01-01'\nORDER BY user_id\nLIMIT 5;",
+    "hints": [
+      "Потрібна різниця множин: ті, хто купував раніше, мінус ті, хто купував пізніше.",
+      "`A EXCEPT B` залишає рядки A, яких немає в B. Порядок частин важливий.",
+      "Обидві частини — той самий запит з різними межами за `ordered_at`."
+    ],
+    "explanation": "Це базова постановка метрики відтоку: хто був активний в одному періоді і зник у наступному. Пізніше ми побачимо й інші способи записати той самий запит; вибір між ними — питання читабельності.",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-join-cross-grid",
+    "type": "sql",
+    "level": 3,
+    "topic": "CROSS JOIN",
+    "title": "Календар тижня з нульовими днями",
+    "statement": "Виведіть кількість замовлень за кожен день з 1 по 7 січня 2024 року включно. Стовпці: `day` (тип `date`) і `orders`. Дні без замовлень мають залишитися в результаті з нулем. Відсортуйте за `day`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT d::date     AS day,\n       count(o.id) AS orders\nFROM generate_series(date '2024-01-01', date '2024-01-07', interval '1 day') AS d\nLEFT JOIN orders o\n       ON o.ordered_at >= d AND o.ordered_at < d + interval '1 day'\nGROUP BY 1\nORDER BY 1;",
+    "hints": [
+      "Спочатку потрібен календар із семи днів: `generate_series(початок, кінець, interval '1 day')`.",
+      "До календаря приєднуються замовлення через `LEFT JOIN` з умовою «замовлення потрапило в добу `d`».",
+      "Рахуйте `count(o.id)`, а не `count(*)`, щоб порожній день дав 0."
+    ],
+    "explanation": "`generate_series` створює рядки там, де в даних їх немає. `LEFT JOIN` зберігає дні без замовлень, а `count(o.id)` коректно рахує їх нулями. Так будують будь-які звіти «за періодами без пропусків».",
+    "ordered": true,
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-anti-users-no-orders-join",
+    "type": "sql",
+    "level": 2,
+    "topic": "Anti-join",
+    "title": "Користувачі без замовлень",
+    "statement": "Скільки користувачів не зробили жодного замовлення (в будь-якому статусі)? Виведіть одне число в стовпці `users_without_orders`. Використовуйте `LEFT JOIN` і перевірку на порожнечу.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(*) AS users_without_orders\nFROM users u\nLEFT JOIN orders o ON o.user_id = u.id\nWHERE o.id IS NULL;",
+    "hints": [
+      "Потрібні користувачі, для яких немає жодного рядка в `orders`: з’єднання `LEFT JOIN` від `users`.",
+      "Після з’єднання в таких користувачів `o.id` порожній.",
+      "`LEFT JOIN orders o ON o.user_id = u.id WHERE o.id IS NULL`, потім `count(*)`."
+    ],
+    "explanation": "`LEFT JOIN` зберігає всіх користувачів, а `o.id IS NULL` залишає лише тих, для кого пари не знайшлося. Перевіряти потрібно первинний ключ правої таблиці: він не буває порожнім у справжніх рядків.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-join-retained-2024",
+    "type": "sql",
+    "level": 2,
+    "topic": "Semi-join",
+    "title": "Користувачі 2024 року, що купили у 2025",
+    "statement": "Скільки користувачів, зареєстрованих **до** 1 січня 2025 року, зробили хоча б одне **виконане** замовлення починаючи з 1 січня 2025? Виведіть одне число в стовпці `retained_users`. З’єднайте користувачів із замовленнями та порахуйте **унікальних** користувачів.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(DISTINCT u.id) AS retained_users\nFROM users u\nJOIN orders o ON o.user_id = u.id\nWHERE u.registered_at < '2025-01-01'\n  AND o.status = 'completed'\n  AND o.ordered_at >= '2025-01-01';",
+    "hints": [
+      "Потрібні користувачі та їхні замовлення: `JOIN` за `o.user_id = u.id`.",
+      "Умови на реєстрацію, статус і дату замовлення — у `WHERE`.",
+      "Один користувач міг купити кілька разів, тому рахуйте `count(DISTINCT u.id)`."
+    ],
+    "explanation": "Це основа метрики утримання: «скільки тих, хто прийшов у минулому періоді, повернулися в цьому». Без `DISTINCT` ви порахували б замовлення, а не користувачів.",
+    "checkColumnNames": true
+  },
+  {
+    "id": "sql-join-buyers-without-subscription",
+    "type": "sql",
+    "level": 3,
+    "topic": "Anti-join",
+    "title": "Покупці без підписки",
+    "statement": "Скільки користувачів зробили хоча б одне виконане замовлення, але **ніколи** не оформлювали підписку? Виведіть одне число в стовпці `buyers_without_subscription`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT count(DISTINCT u.id) AS buyers_without_subscription\nFROM users u\nJOIN orders o ON o.user_id = u.id AND o.status = 'completed'\nLEFT JOIN subscriptions s ON s.user_id = u.id\nWHERE s.id IS NULL;",
+    "hints": [
+      "Потрібні дві умови: «є виконане замовлення» і «немає підписок».",
+      "Перша — внутрішнє з’єднання із замовленнями, друга — `LEFT JOIN` із підписками та перевірка `IS NULL`.",
+      "Рахуйте `count(DISTINCT u.id)`: у користувача може бути багато замовлень."
+    ],
+    "explanation": "Комбінація внутрішнього й лівого з’єднань легко читається як бізнес-формулювання. Ця група — природна аудиторія для пропозиції підписки.",
+    "checkColumnNames": true,
+    "interview": true
+  },
+  {
+    "id": "sql-dup-two-children",
+    "type": "sql",
+    "level": 3,
+    "topic": "Дублікати JOIN",
+    "title": "Замовлення й підписки без подвійного рахунку",
+    "statement": "Для користувачів, у яких є і замовлення, і підписки, порахуйте кількість замовлень (будь-якого статусу) і кількість підписок. Виведіть п’ятьох з найбільшою кількістю замовлень: `user_id`, `orders`, `subscriptions`; за рівності — за `user_id`.",
+    "dataset": "shopflow",
+    "starter": "-- Ваш запит\n",
+    "solution": "SELECT o.user_id,\n       count(DISTINCT o.id) AS orders,\n       count(DISTINCT s.id) AS subscriptions\nFROM orders o\nJOIN subscriptions s ON s.user_id = o.user_id\nGROUP BY o.user_id\nORDER BY orders DESC, o.user_id\nLIMIT 5;",
+    "hints": [
+      "У користувача багато замовлень і може бути кілька підписок: після з’єднання кожна пара «замовлення — підписка» стане окремим рядком.",
+      "Порахуйте, скільки рядків дасть користувач із 51 замовленням і двома підписками, і порівняйте з `count(*)`.",
+      "Рахуйте унікальні ключі: `count(DISTINCT o.id)` і `count(DISTINCT s.id)`."
+    ],
+    "explanation": "Дві «дочірні» таблиці, приєднані до одного батька, перемножуються: 51 замовлення × 2 підписки = 102 рядки, і `count(*)` поставив би такого користувача першим. `count(DISTINCT ...)` за ключами кожної таблиці прибирає подвійний рахунок; на великих даних надійніше спочатку агрегувати кожну таблицю окремо, а потім з’єднувати.",
+    "ordered": true,
+    "checkColumnNames": true
+  }
+]

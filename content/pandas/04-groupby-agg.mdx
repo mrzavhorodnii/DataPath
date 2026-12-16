@@ -1,0 +1,275 @@
+---
+title: "Групування та агрегація: groupby і named agg"
+section: "3.2 Групування, ознаки та пайплайни"
+order: 4
+minutes: 50
+level: 2
+summary: "Аналог GROUP BY у Pandas: split–apply–combine, named aggregation, size проти count, умовні агрегати через булеві стовпці і головна пастка dropna=False."
+prerequisites:
+  - pandas/selecting-filtering
+related:
+  - sql/group-by-having
+  - sql/conditional-aggregation
+---
+
+## Навіщо це аналітику
+
+В аналітиці майже не буває запитань «в середньому по лікарні». Завжди потрібні розрізи: виручка за товарами, частка скасувань за платформами, середній чек за каналами. У PostgreSQL це `GROUP BY`, у Pandas — <Glossary term="groupby">`groupby`</Glossary>.
+
+Механіка називається **split → apply → combine**: таблиця розбивається на групи за ключем, всередині кожної групи рахується агрегат, потім підсумки склеюються назад у таблицю. Ви вже знаєте цю ідею з SQL — у цьому уроці перенесемо її в Pandas і одразу закриємо три відмінності, на яких помиляються навіть досвідчені SQL-аналітики.
+
+<DataFrameVisualizer initial="groupby" />
+
+## Базове групування: `size()` проти `count()`
+
+Почнемо з першої розбіжності з SQL: у Pandas `size()` і `count()` рахують **різні речі**:
+- `size()` рахує **кількість рядків** у групі (як `COUNT(*)` у SQL, включно з пропусками);
+- `count()` рахує **кількість непорожніх значень** у конкретному стовпці (як `COUNT(col)` у SQL).
+
+Погляньте на таблицю `orders`: стовпець `promo_code` заповнений лише в частині замовлень, тому `size()` і `count()` за ним дадуть радикально різні цифри:
+
+<PythonSandbox
+  datasets={["orders"]}
+  code={`print("size() — усього рядків за платформами:")
+print(orders.groupby("platform").size())
+
+print()
+print("count() за promo_code — лише замовлення З промокодом:")
+print(orders.groupby("platform")["promo_code"].count())`}
+/>
+
+## Іменовані агрегати: `agg(ім’я=("стовпець", "функція"))`
+
+Коли для кожної групи потрібно одразу кілька метрик, не використовуйте словник зі списками (він створює незручні дворівневі заголовки стовпців). Стандарт сучасного Pandas — **named aggregation**: `нове_ім’я=("стовпець", "агрегат")`.
+
+Порахуємо для кожного товару в `order_items` кількість унікальних замовлень, кількість позицій, виручку і середній чек позиції. Щоб результат став звичайною плоскою таблицею (як у SQL), додамо `.reset_index()`:
+
+<PythonSandbox
+  datasets={["order_items"]}
+  code={`rev = order_items.copy()
+rev["revenue"] = rev["quantity"] * rev["unit_price"] - rev["discount"]
+
+by_product = (
+    rev.groupby("product_id")
+    .agg(
+        orders=("order_id", "nunique"),
+        lines=("order_id", "size"),
+        revenue=("revenue", "sum"),
+        avg_line=("revenue", "mean"),
+        max_line=("revenue", "max"),
+    )
+    .round({"revenue": 0, "avg_line": 0})
+    .reset_index()
+    .sort_values("revenue", ascending=False)
+)
+by_product.head(5)`}
+/>
+
+В `agg` працюють усі вбудовані агрегати (`"sum"`, `"mean"`, `"median"`, `"min"`, `"max"`, `"size"`, `"count"`, `"nunique"`, `"std"`, `"first"`, `"last"`) і власні функції (наприклад, `lambda s: s.max() - s.min()`).
+
+## Кілька ключів, `as_index=False` і `rename`
+
+За замовчуванням ключі групування стають **індексом** (а за кількох ключів — складеним `MultiIndex`). Якщо одразу передати `as_index=False`, ключі лишаться звичайними стовпцями. А щоб задати охайну назву підсумковому стовпцю після `.size()`, використовують `.rename(columns=...)`:
+
+<PythonSandbox
+  datasets={["orders"]}
+  code={`summary = (
+    orders.groupby(["platform", "status"], as_index=False)
+    .size()
+    .rename(columns={"size": "orders"})
+    .sort_values(["platform", "orders"], ascending=[True, False])
+    .reset_index(drop=True)
+)
+summary`}
+/>
+
+## Головна пастка Pandas після SQL: `dropna=False`
+
+У PostgreSQL `GROUP BY promo_code` складає всі `NULL` в одну окрему групу, тому сума рядків за групами завжди дорівнює `COUNT(*)`. У Pandas все **навпаки**: за замовчуванням стоїть `dropna=True`, і рядки з `NaN` у ключі **мовчки відкидаються**!
+
+<CodeCompare>
+<Bad note="20 886 замовлень без промокоду (70% таблиці!) зникли зі звіту без жодного попередження.">
+
+```python
+orders.groupby("promo_code").size()
+# Сума за групами: 9 074 із 29 960!
+```
+
+</Bad>
+<Good note="dropna=False зберігає пропуски окремою групою — контрольна сума сходиться з len(orders).">
+
+```python
+orders.groupby("promo_code", dropna=False).size()
+# Сума за групами: рівно 29 960
+```
+
+</Good>
+</CodeCompare>
+
+Перевіримо контрольну суму наживо:
+
+<PythonSandbox
+  datasets={["orders"]}
+  code={`print("Усього замовлень:", len(orders))
+print("Сума груп за замовчуванням (dropna=True):", orders.groupby("promo_code").size().sum())
+print("Сума груп з dropna=False:", orders.groupby("promo_code", dropna=False).size().sum())
+
+orders.groupby("promo_code", dropna=False).size().rename_axis("promo_code").reset_index(name="orders").sort_values("orders", ascending=False)`}
+/>
+
+## Умовні агрегати і лідер групування (`idxmax`)
+
+У SQL для конверсії всередині `GROUP BY` пишуть `COUNT(*) FILTER (WHERE status = 'completed')`. У Pandas той самий прийом працює ще простіше через булеві стовпці: `sum` дає кількість, а `mean` — одразу частку!
+
+А якщо потрібна не сама максимальна цифра, а **назва групи-лідера**, замість `max()` беруть `idxmax()` (і `idxmin()` для мінімуму):
+
+<PythonSandbox
+  datasets={["orders"]}
+  code={`o = orders.copy()
+o["is_completed"] = o["status"] == "completed"
+o["has_promo"] = o["promo_code"].notna()
+
+rates = (
+    o.groupby("platform")
+    .agg(
+        orders=("id", "size"),
+        completed=("is_completed", "sum"),
+        completed_rate=("is_completed", "mean"),
+        promo_share=("has_promo", "mean"),
+    )
+    .round({"completed_rate": 3, "promo_share": 3})
+)
+print("Лідер за кількістю замовлень:", rates["orders"].idxmax(), "—", rates["orders"].max())
+rates.reset_index()`}
+/>
+
+## SQL ↔ Pandas: агрегація поруч
+
+Порівняйте і запустіть ключові запити `GROUP BY` і `HAVING` в обох інструментах:
+
+<SqlPandasTable category="Агрегація" />
+
+<Tip title="Контрольна сума після кожного groupby">
+
+Візьміть за правило звіряти: сума за групами (`.sum()`) має сходитися з підсумком за вихідною таблицею (до групування). Якщо підсумок «схуд» — майже напевно в ключі групування були `NaN`, а параметр `dropna=False` не вказано.
+
+</Tip>
+
+<RealWork>
+
+Звіт у Pandas зазвичай виглядає як одна читабельна зв’язка: відбір потрібних рядків → `groupby(keys, dropna=False)` → `agg(...)` з зрозумілими іменами стовпців → `reset_index()` → `sort_values(...)`. Такий код не потрібно коментувати — його логіка читається згори вниз, як SQL-запит.
+
+</RealWork>
+
+<Interview>
+
+Три поширені запитання:
+1. *«Чим `size()` відрізняється від `count()` у `groupby`?»* — `size` рахує всі рядки групи (включно з `NaN`), `count` — лише непорожні значення конкретного стовпця.
+2. *«Як `groupby` у Pandas поводиться з `NaN` у ключі порівняно з SQL `GROUP BY`?»* — SQL збирає `NULL` в окрему групу, а Pandas за замовчуванням їх відкидає; потрібен `dropna=False`.
+3. *«Як порахувати аналог `HAVING count(*) > 40`?»* — спершу згрупувати, потім відфільтрувати отриману таблицю звичайною маскою.
+
+</Interview>
+
+<Checkpoint
+  title="Три числа з однієї групи"
+  question="У групі 4 рядки. У стовпці user_id лежать значення 7, 7, 9 і пропуск NaN. Що повернуть size(), count() і nunique() для цього стовпця?"
+  answer="size() поверне 4 (усі рядки групи), count() — 3 (непорожні значення), nunique() — 2 (унікальні непорожні ідентифікатори 7 і 9). Якщо потрібно рахувати унікальних клієнтів, завжди перевіряйте, скільки рядків лишилися без user_id."
+/>
+
+## Практика
+
+Усі завдання розв’язуються лише тим, що вже пройдено до цього уроку. Завдання розбиті за рівнями: ідіть згори вниз.
+
+### Рівень 1: новий прийом
+
+Один прийом із цього уроку, майже без зв’язку з іншими темами.
+
+<PandasExercise id="pd-group-orders-by-platform" />
+
+<PandasExercise id="pd-group-mean-price" />
+
+### Рівень 2: разом із пройденим
+
+Прийом із уроку потрібно поєднати з тим, що ви вже знаєте з попередніх уроків.
+
+<PandasExercise id="pd-group-multi-agg" />
+
+<PandasExercise id="pd-group-two-keys" />
+
+<PandasExercise id="pd-group-top-channel" />
+
+### Рівень 3: самостійне завдання
+
+Завдання цілком: план розв’язання придумуєте самі. Нових тем тут немає, лише те, що вже пройдено.
+
+<PandasExercise id="pd-group-promo-dropna" />
+
+## Перевірте себе
+
+<Quiz
+  id="pandas-groupby"
+  questions={[
+    {
+      question: "Що станеться з рядками, у яких у ключі групування `promo_code` стоїть `NaN`, під час виклику `orders.groupby(\"promo_code\").size()`?",
+      options: [
+        "Вони потраплять в окрему групу `NaN`, точно так само, як у `GROUP BY` у PostgreSQL",
+        "Вони будуть мовчки відкинуті, якщо явно не передати `dropna=False`",
+        "Pandas зупинить виконання з помилкою `ValueError`, вимагаючи заповнити пропуски",
+        "Пропуски автоматично замінюються порожнім рядком і об’єднуються з першою категорією",
+      ],
+      answer: 1,
+      explanation: "На відміну від SQL, у Pandas `groupby` за замовчуванням використовує `dropna=True`, через що можна втратити значну частину таблиці.",
+    },
+    {
+      question: "Чим `orders.groupby(\"platform\").size()` відрізняється від `orders.groupby(\"platform\")[\"promo_code\"].count()`?",
+      options: [
+        "`size()` рахує всі рядки групи, а `count()` — непорожні значення `promo_code`",
+        "`size()` повертає кількість унікальних платформ у таблиці, а `count()` — загальну суму всіх замовлень",
+        "`count()` включає пропуски в підрахунок рядків групи, а `size()` відкидає рядки з будь-якими `NaN`",
+        "Методи працюють однаково і відрізняються лише іменем підсумкового стовпця в результуючій таблиці",
+      ],
+      answer: 0,
+      explanation: "`size()` — аналог `COUNT(*)`, а `count()` за стовпцем — аналог `COUNT(col)` без `NULL`.",
+    },
+    {
+      question: "Що робить запис `df.groupby(\"category\").agg(n=(\"id\", \"size\"), avg_price=(\"price\", \"mean\"))`?",
+      options: [
+        "Рахує два числа для всієї таблиці цілком і складає їх у словник з ключами `n` і `avg_price`",
+        "Видаляє всі стовпці, крім `id` і `price`, і сортує категорії за спаданням середньої ціни",
+        "Викликає помилку: в `agg` не можна одночасно застосовувати агрегати до різних стовпців",
+        "Рахує для кожної категорії кількість рядків і середню ціну, одразу називаючи стовпці `n` і `avg_price`",
+      ],
+      answer: 3,
+      explanation: "Іменована агрегація задає формат `нове_ім’я=(\"стовпець\", \"функція\")` і одразу видає плоскі, читабельні імена стовпців.",
+    },
+    {
+      question: "Що поверне `users.groupby(\"acquisition_channel\").size().idxmax()`?",
+      options: [
+        "Найбільшу кількість користувачів серед усіх каналів залучення за весь період",
+        "Позицію рядка-лідера (ціле число від 0 до кількості каналів у відсортованій таблиці)",
+        "Назву каналу (мітку індексу) з максимумом користувачів",
+        "Таблицю з двох стовпців: назва каналу та кількість його користувачів",
+      ],
+      answer: 2,
+      explanation: "`max()` повертає найбільше значення, а `idxmax()` — мітку індексу, на якій цей максимум досягнуто.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="pandas-groupby-cards"
+  cards={[
+    { front: "Named aggregation", back: "`df.groupby(\"g\").agg(total=(\"x\", \"sum\"), n=(\"id\", \"nunique\")).reset_index()`." },
+    { front: "size() проти count()", back: "`size()` — усі рядки групи (`COUNT(*)`); `count()` — лише непорожні значення стовпця (`COUNT(col)`)." },
+    { front: "Пастка NaN у ключі", back: "На відміну від SQL, `groupby` відкидає `NaN` у ключі; зберігає їх `dropna=False`." },
+    { front: "Умовний агрегат", back: "Булевий стовпець + `agg(n=(\"flag\", \"sum\"), share=(\"flag\", \"mean\"))` — аналог `FILTER (WHERE ...)`." },
+  ]}
+/>
+
+## Підсумки
+
+- `groupby` реалізує схему *split → apply → combine* — прямий аналог `GROUP BY` із SQL.
+- Для кількох метрик використовуйте іменовані агрегати `agg(name=("col", "func"))` і повертайте ключі в стовпці (`as_index=False` або `reset_index()`).
+- Пам’ятайте дві відмінності від SQL: `groupby` за замовчуванням відкидає `NaN` у ключі (`dropna=False` повертає їх), а `size()` і `count()` різняться на пропусках.
+- Булеві ознаки всередині `agg` рахують кількість (`sum`) і частку (`mean`) за один прохід; `idxmax()` знаходить ключ групи-лідера.
+- Перевіряйте контрольну суму після групування — це найшвидший спосіб помітити втрачені рядки.

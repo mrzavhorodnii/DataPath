@@ -1,0 +1,239 @@
+[
+  {
+    "id": "st-promo-bias",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: вибірки й оцінювання",
+    "title": "Зсув: чек лише за замовленнями з промокодом",
+    "statement": "Для виконаних замовлень у таблиці `d` є `total` (сума замовлення) і `promo` (промокод, `NaN` — замовлення без промокоду). Збережіть у `result` словник `{\"all\": ..., \"promo\": ..., \"no_promo\": ...}`: середній чек за всіма замовленнями, лише з промокодом і лише без, округлені до цілого.",
+    "datasets": [
+      "order_items",
+      "orders"
+    ],
+    "starter": "o = order_items.merge(orders[[\"id\", \"status\", \"promo_code\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\nd = o[o[\"status\"] == \"completed\"].groupby(\"order_id\").agg(total=(\"revenue\", \"sum\"), promo=(\"promo_code\", \"first\"))\n\n# Ваш код\nresult = ...\n",
+    "solution": "o = order_items.merge(orders[[\"id\", \"status\", \"promo_code\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\nd = o[o[\"status\"] == \"completed\"].groupby(\"order_id\").agg(total=(\"revenue\", \"sum\"), promo=(\"promo_code\", \"first\"))\nresult = {\"all\": round(d[\"total\"].mean()), \"promo\": round(d[d[\"promo\"].notna()][\"total\"].mean()), \"no_promo\": round(d[d[\"promo\"].isna()][\"total\"].mean())}",
+    "hints": [
+      "Замовлення з промокодом: `d[d[\"promo\"].notna()]`.",
+      "Без промокоду: `d[d[\"promo\"].isna()]`.",
+      "Для кожної вибірки візьміть `[\"total\"].mean()` і `round`."
+    ],
+    "explanation": "Вибірка лише із замовлень з промокодом зміщена: чек на 8% нижчий від реального, і збільшення кількості таких замовлень цього не виправить."
+  },
+  {
+    "id": "st-sample-mean",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика: вибірки й оцінювання",
+    "title": "Похибка вибіркового середнього",
+    "statement": "У `check` — сума кожного виконаного замовлення. Для `n` у `(10, 100, 1000)` візьміть вибірку `check.sample(n, random_state=1)` і знайдіть її середнє. Збережіть у `result` список із трьох середніх, округлених до цілого.",
+    "datasets": [
+      "order_items",
+      "orders"
+    ],
+    "starter": "o = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "o = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\nresult = [round(check.sample(n, random_state=1).mean()) for n in (10, 100, 1000)]",
+    "hints": [
+      "`check.sample(n, random_state=1)` — випадкова вибірка з n замовлень.",
+      "Середнє — метод `.mean()`.",
+      "Список через генератор за `n in (10, 100, 1000)`."
+    ],
+    "explanation": "Вибірка з 10 замовлень промахується на 3 400 ₴, із 1000 — на 160 ₴: випадкова похибка зменшується зі зростанням n."
+  },
+  {
+    "id": "st-strata-share",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: вибірки й оцінювання",
+    "title": "Частки каналів залучення в сукупності",
+    "statement": "Збережіть у `result` таблицю `acquisition_channel`, `share` — частка користувачів кожного каналу серед усіх користувачів (`users`), округлена до 3 знаків, відсортована за `share` за спаданням, потім за назвою каналу.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "g = users[\"acquisition_channel\"].value_counts(normalize=True).round(3).rename(\"share\").reset_index()\nresult = g.sort_values([\"share\", \"acquisition_channel\"], ascending=[False, True]).reset_index(drop=True)",
+    "hints": [
+      "`value_counts(normalize=True)` повертає частки.",
+      "`round(3)`, `rename(\"share\")`, `reset_index()`.",
+      "Стовпець каналу може називатися `acquisition_channel` або `index` — приведіть до `acquisition_channel` (у нових версіях Pandas уже так)."
+    ],
+    "explanation": "Ці частки потрібні, щоб перевірити репрезентативність вибірки: стратифікована вибірка відтворює їх майже точно.",
+    "ordered": true
+  },
+  {
+    "id": "st-se-theory",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: вибірки й оцінювання",
+    "title": "Теоретична похибка середнього для n = 100 і n = 400",
+    "statement": "У `check` — сума кожного виконаного замовлення. Збережіть у `result` словник `{\"n100\": ..., \"n400\": ...}` — стандартну похибку середнього σ/√n (σ — `std()` з `ddof=1`) для вибірок по 100 і 400 замовлень, округлену до цілого.",
+    "datasets": [
+      "order_items",
+      "orders"
+    ],
+    "starter": "import numpy as np\no = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\no = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\nsigma = check.std(ddof=1)\nresult = {\"n100\": round(sigma / np.sqrt(100)), \"n400\": round(sigma / np.sqrt(400))}",
+    "hints": [
+      "σ — `check.std(ddof=1)`.",
+      "Корінь: `np.sqrt(n)`.",
+      "Результат при n=400 вдвічі менший, ніж при n=100."
+    ],
+    "explanation": "Збільшення вибірки в 4 рази зменшує стандартну похибку вдвічі: 1 172 → 586."
+  },
+  {
+    "id": "st-se-mean",
+    "type": "python",
+    "level": 1,
+    "topic": "Статистика: вибірки й оцінювання",
+    "title": "Стандартна похибка середнього чека за всіма замовленнями",
+    "statement": "У `check` — сума кожного виконаного замовлення. Збережіть у `result` стандартну похибку середнього (σ/√n), округлену до одного знака. Підказка: у Pandas для цього є метод `sem()`.",
+    "datasets": [
+      "order_items",
+      "orders"
+    ],
+    "starter": "o = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "o = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\nresult = round(check.sem(), 1)",
+    "hints": [
+      "Метод Series — `sem()`.",
+      "Еквівалент: `check.std(ddof=1) / len(check) ** 0.5`.",
+      "Округліть `round(..., 1)`."
+    ],
+    "explanation": "SE середнього за 25 тисячами замовлень — усього близько 73 ₴: середнє відоме дуже точно, хоча розкид замовлень величезний."
+  },
+  {
+    "id": "st-se-prop",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: вибірки й оцінювання",
+    "title": "Стандартна похибка конверсії групи B",
+    "statement": "У змінних `n_b` і `x_b` — кількість користувачів і конверсій групи B експерименту `checkout_redesign`. Збережіть у `result` стандартну похибку частки `√(p(1−p)/n)` у відсоткових пунктах (помножте на 100), округлену до 2 знаків.",
+    "datasets": [
+      "ab_test_results"
+    ],
+    "starter": "import numpy as np\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nn_a, x_a = (ab[\"group_name\"] == \"A\").sum(), ab[ab[\"group_name\"] == \"A\"][\"converted\"].sum()\nn_b, x_b = (ab[\"group_name\"] == \"B\").sum(), ab[ab[\"group_name\"] == \"B\"][\"converted\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nn_a, x_a = (ab[\"group_name\"] == \"A\").sum(), ab[ab[\"group_name\"] == \"A\"][\"converted\"].sum()\nn_b, x_b = (ab[\"group_name\"] == \"B\").sum(), ab[ab[\"group_name\"] == \"B\"][\"converted\"].sum()\np = x_b / n_b\nresult = round(np.sqrt(p * (1 - p) / n_b) * 100, 2)",
+    "hints": [
+      "Частка: `p = x_b / n_b`.",
+      "SE = `np.sqrt(p * (1 - p) / n_b)`.",
+      "Помножте на 100 і округліть до 2 знаків."
+    ],
+    "explanation": "Конверсію групи B відомо з точністю близько ±0,86 п. п. (1 SE)."
+  },
+  {
+    "id": "st-clt-prob",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: вибірки й оцінювання",
+    "title": "ЦГТ: імовірність того, що середнє вище порогу",
+    "statement": "У `check` — сума кожного виконаного замовлення. За ЦГТ (центральною граничною теоремою) знайдіть ймовірність того, що середнє **100 випадкових замовлень** перевищить 10 000 ₴: середнє рахуйте через `check.mean()`, σ — через `check.std(ddof=1)`, SE = σ/√100, ймовірність — `stats.norm.sf(z)`. Збережіть ймовірність, округлену до 3 знаків.",
+    "datasets": [
+      "order_items",
+      "orders"
+    ],
+    "starter": "import numpy as np\nfrom scipy import stats\no = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nfrom scipy import stats\no = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\nse = check.std(ddof=1) / np.sqrt(100)\nz = (10000 - check.mean()) / se\nresult = round(stats.norm.sf(z), 3)",
+    "hints": [
+      "SE = `check.std(ddof=1) / np.sqrt(100)`.",
+      "z = (10000 − середнє) / SE.",
+      "`stats.norm.sf(z)` — імовірність перевищити z."
+    ],
+    "explanation": "Імовірність близько 18%: ЦГТ дозволяє оцінювати ймовірності для середніх навіть у зсунутих даних."
+  },
+  {
+    "id": "st-n-for-precision",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: вибірки й оцінювання",
+    "title": "Скільки замовлень потрібно для точності ±500 ₴",
+    "statement": "У `check` — сума кожного виконаного замовлення. Оцініть, скільки замовлень потрібно, щоб 95% довірчий інтервал середнього чека мав півширину не більше 500 ₴ (`1,96·σ/√n ≤ 500`, σ — `check.std(ddof=1)`). Збережіть у `result` мінімальне ціле n.",
+    "datasets": [
+      "order_items",
+      "orders"
+    ],
+    "starter": "import numpy as np\no = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\no = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\nsigma = check.std(ddof=1)\nresult = int(np.ceil((1.96 * sigma / 500) ** 2))",
+    "hints": [
+      "З нерівності: n ≥ (1,96·σ/500)².",
+      "Округліть угору: `np.ceil`.",
+      "Результат приведіть до `int`."
+    ],
+    "explanation": "Потрібно близько 2 110 замовлень: точність у 500 ₴ при σ ≈ 11 700 вимагає тисяч спостережень."
+  },
+  {
+    "id": "st-ci-mean",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: вибірки й оцінювання",
+    "title": "95% довірчий інтервал середнього чека",
+    "statement": "У `check` — сума кожного виконаного замовлення. Побудуйте 95% довірчий інтервал середнього через розподіл Стьюдента: `stats.t.interval(0.95, df, loc=середнє, scale=SE)`, де `df = len(check) - 1`, SE — `check.sem()`. Збережіть у `result` список `[нижня, верхня]`, округлені до цілого.",
+    "datasets": [
+      "order_items",
+      "orders"
+    ],
+    "starter": "from scipy import stats\no = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "from scipy import stats\no = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\nlo, hi = stats.t.interval(0.95, len(check) - 1, loc=check.mean(), scale=check.sem())\nresult = [round(lo), round(hi)]",
+    "hints": [
+      "`stats.t.interval(confidence, df, loc, scale)`.",
+      "`df = len(check) - 1`, `loc = check.mean()`, `scale = check.sem()`.",
+      "Поверніть список із двох округлених чисел."
+    ],
+    "explanation": "Інтервал [8 775; 9 061] вузький: 25 тисяч замовлень визначають середнє з точністю близько ±140 ₴."
+  },
+  {
+    "id": "st-ci-prop",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: вибірки й оцінювання",
+    "title": "Інтервал Вілсона для конверсії групи A",
+    "statement": "У `n_a` і `x_a` — кількість користувачів і конверсій групи A експерименту `checkout_redesign`. Побудуйте 95% інтервал Вілсона для частки: `stats.binomtest(k, n).proportion_ci(confidence_level=0.95, method=\"wilson\")` (`k` і `n` приведіть до `int`). Збережіть у `result` список `[нижня, верхня]` у відсотках, округлений до 2 знаків.",
+    "datasets": [
+      "ab_test_results"
+    ],
+    "starter": "from scipy import stats\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nn_a, x_a = (ab[\"group_name\"] == \"A\").sum(), ab[ab[\"group_name\"] == \"A\"][\"converted\"].sum()\nn_b, x_b = (ab[\"group_name\"] == \"B\").sum(), ab[ab[\"group_name\"] == \"B\"][\"converted\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "from scipy import stats\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nn_a, x_a = (ab[\"group_name\"] == \"A\").sum(), ab[ab[\"group_name\"] == \"A\"][\"converted\"].sum()\nn_b, x_b = (ab[\"group_name\"] == \"B\").sum(), ab[ab[\"group_name\"] == \"B\"][\"converted\"].sum()\nw = stats.binomtest(int(x_a), int(n_a)).proportion_ci(confidence_level=0.95, method=\"wilson\")\nresult = [round(w.low * 100, 2), round(w.high * 100, 2)]",
+    "hints": [
+      "`stats.binomtest(int(x_a), int(n_a))` — тест для біноміальної частки.",
+      "Метод `.proportion_ci(confidence_level=0.95, method=\"wilson\")` повертає об’єкт з `.low` і `.high`.",
+      "Помножте межі на 100 і округліть до 2 знаків."
+    ],
+    "explanation": "Інтервал [9,85; 12,96]% майже збігається з нормальним; на малих вибірках різниця помітніша."
+  },
+  {
+    "id": "st-ci-bootstrap",
+    "type": "python",
+    "level": 3,
+    "topic": "Статистика: вибірки й оцінювання",
+    "title": "Бутстрап-інтервал медіани",
+    "statement": "У `resamples` — 5000 бутстрап-перевибірок вибірки з 200 замовлень (рядок — одна перевибірка). Знайдіть медіану кожної перевибірки (`np.median(..., axis=1)`) і 2,5-й та 97,5-й перцентилі цих медіан (`np.percentile`). Збережіть у `result` список із двох значень, округлених до цілого.",
+    "datasets": [
+      "order_items",
+      "orders"
+    ],
+    "starter": "import numpy as np\no = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\nx = check.sample(200, random_state=7).to_numpy()\nrng = np.random.default_rng(1)\nresamples = rng.choice(x, size=(5000, len(x)))\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\no = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\nx = check.sample(200, random_state=7).to_numpy()\nrng = np.random.default_rng(1)\nresamples = rng.choice(x, size=(5000, len(x)))\nmedians = np.median(resamples, axis=1)\nresult = [round(v) for v in np.percentile(medians, [2.5, 97.5])]",
+    "hints": [
+      "`np.median(resamples, axis=1)` — медіана кожного рядка.",
+      "`np.percentile(medians, [2.5, 97.5])` — межі інтервалу.",
+      "Округліть кожне значення."
+    ],
+    "explanation": "Для медіани формули інтервалу немає, але бутстрап дає його одразу: приблизно [3 839; 6 173]."
+  },
+  {
+    "id": "st-ci-width",
+    "type": "python",
+    "level": 2,
+    "topic": "Статистика: вибірки й оцінювання",
+    "title": "Ширина інтервалу конверсії групи B",
+    "statement": "У `n_b` і `x_b` — кількість користувачів і конверсій групи B. Знайдіть ширину нормального 95% інтервалу для частки: `2 · 1,96 · √(p(1−p)/n)` у відсоткових пунктах. Збережіть у `result` значення, округлене до 2 знаків.",
+    "datasets": [
+      "ab_test_results"
+    ],
+    "starter": "import numpy as np\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nn_a, x_a = (ab[\"group_name\"] == \"A\").sum(), ab[ab[\"group_name\"] == \"A\"][\"converted\"].sum()\nn_b, x_b = (ab[\"group_name\"] == \"B\").sum(), ab[ab[\"group_name\"] == \"B\"][\"converted\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nn_a, x_a = (ab[\"group_name\"] == \"A\").sum(), ab[ab[\"group_name\"] == \"A\"][\"converted\"].sum()\nn_b, x_b = (ab[\"group_name\"] == \"B\").sum(), ab[ab[\"group_name\"] == \"B\"][\"converted\"].sum()\np = x_b / n_b\nresult = round(2 * 1.96 * np.sqrt(p * (1 - p) / n_b) * 100, 2)",
+    "hints": [
+      "Частка: `p = x_b / n_b`.",
+      "SE: `np.sqrt(p * (1 - p) / n_b)`.",
+      "Ширина = 2 · 1,96 · SE; помножте на 100."
+    ],
+    "explanation": "Ширина близько 3,4 п. п.: щоб звузити її вдвічі, групу потрібно збільшити в 4 рази."
+  }
+]

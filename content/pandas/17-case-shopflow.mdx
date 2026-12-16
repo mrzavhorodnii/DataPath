@@ -1,0 +1,286 @@
+---
+title: "Підсумковий кейс: наскрізний аналіз ShopFlow — від сирих логів до висновків"
+section: "3.7 Інженерна практика і підсумковий кейс"
+order: 17
+minutes: 65
+level: 3
+summary: "Наскрізний проєкт на сильних сторонах Pandas: збірка чистої вітрини з перевіркою пасток цін і міст, аналіз підписок через merge_asof, розслідування релізу Android за JSON-логами з графіком і повна таблиця відповідності SQL ↔ Pandas ↔ Google Таблиці."
+prerequisites:
+  - pandas/io-performance
+related:
+  - sql/cohorts-retention
+  - metrics/metric-drop
+  - interview/live-coding-pandas
+---
+
+## Навіщо це аналітику
+
+У модулях SQL і Метрики ви вже розбираєте когорти, воронки і RFM. У фінальному кейсі Pandas ми зробимо те, **в чому Pandas справді сильний**: зберемо наскрізне розслідування з «брудних» таблиць, часових інтервалів підписок і сирих JSON-логів застосунку — з автоматичними перевірками інваріантів і наочним графіком.
+
+Перед вами три робочі питання бізнесу до даних **ShopFlow**:
+1. **Де ховаються гроші і спотворення у вітрині замовлень?** Скільки виручки дають топ-міста після очищення `users.city` і наскільки небезпечно рахувати виручку за поточною ціною каталогу `products.price` замість історичної `order_items.unit_price`?
+2. **Як купують клієнти з активною підпискою Plus?** Порівняємо замовлення, зроблені в момент дії підписки, зі звичайними замовленнями через `pd.merge_asof`.
+3. **Чи все гаразд з новими релізами мобільного застосунку?** Розпакуємо JSON-поле `events.properties`, очистимо дублі і перевіримо конверсію оформлення замовлення за платформами та версіями.
+
+## Частина 1. Чиста вітрина замовлень і пастки даних
+
+Зберемо чисту вітрину завершених замовлень у стилі method chaining з перевірками `validate` і `assert`. Заодно перевіримо дві реальні пастки ShopFlow:
+- **Історична ціна vs каталог:** в `order_items.unit_price` записана ціна на момент купівлі, а в `products.price` — актуальний прайс (ціни з часом зросли).
+- **Брудні назви міст:** без нормалізації 84 варіанти написання розірвуть виручку великих міст.
+
+<PythonSandbox
+  datasets={["users", "orders", "order_items", "products"]}
+  code={`def check_rows(df, expected, label):
+    assert len(df) == expected, f"На кроці '{label}' очікувалось {expected}, отримано {len(df)}"
+    return df
+
+clean_users = users[["id", "city", "acquisition_channel"]].assign(
+    city=lambda d: (
+        d["city"]
+        .str.strip()
+        .str.lower()
+        .str.replace(r"\\s+", " ", regex=True)
+        .str.replace("ʼ", "’", regex=False)
+        .fillna("не вказано")
+    )
+)
+
+done_orders = orders[orders["status"] == "completed"][["id", "user_id", "ordered_at", "platform", "promo_code"]]
+
+# 1. Перевіряємо пастку цін: unit_price проти products.price
+items_checked = (
+    order_items
+    .merge(done_orders[["id"]], left_on="order_id", right_on="id", validate="many_to_one")
+    .merge(products[["id", "price"]], left_on="product_id", right_on="id", suffixes=("", "_p"), validate="many_to_one")
+    .assign(
+        real_rev=lambda d: d["quantity"] * d["unit_price"] - d["discount"],
+        catalog_rev=lambda d: d["quantity"] * d["price"] - d["discount"],
+    )
+)
+diff_pct = (items_checked["catalog_rev"].sum() - items_checked["real_rev"].sum()) / items_checked["real_rev"].sum() * 100
+print(f"Позицій, де unit_price != ціна каталогу: {(items_checked['unit_price'] != items_checked['price']).mean() * 100:.1f}%")
+print(f"Спотворення виручки при підстановці ціни каталогу: +{diff_pct:.1f}%")
+
+# 2. Агрегуємо позиції до замовлення, з’єднуємо із замовленнями і чистими користувачами
+per_order = items_checked.groupby("order_id", as_index=False)["real_rev"].sum().rename(columns={"real_rev": "order_total"})
+
+mart = (
+    done_orders
+    .merge(per_order, left_on="id", right_on="order_id", validate="one_to_one")
+    .pipe(check_rows, len(done_orders), "після merge з per_order")
+    .merge(clean_users, left_on="user_id", right_on="id", suffixes=("", "_u"), validate="many_to_one")
+    .pipe(check_rows, len(done_orders), "після merge з clean_users")
+)
+
+top_cities = (
+    mart.groupby("city", as_index=False)
+    .agg(orders=("id", "size"), buyers=("user_id", "nunique"), revenue=("order_total", "sum"))
+    .round({"revenue": 0})
+    .sort_values("revenue", ascending=False)
+    .head(6)
+    .reset_index(drop=True)
+)
+top_cities`}
+/>
+
+Контрольні перевірки пройдено: жодне з 25 711 завершених замовлень не загубилося і не роздвоїлося, помилка каталожної ціни (+3,0%) спіймана, а виручка за містами зібрана без дублів написання.
+
+## Частина 2. Замовлення при активній підписці через `pd.merge_asof`
+
+Тепер приєднаємо до вітрини `subscriptions` за найближчою датою початку підписки **не пізніше дати замовлення** і перевіримо, чи не закінчилася підписка до моменту купівлі:
+
+<PythonSandbox
+  datasets={["orders", "order_items", "subscriptions"]}
+  code={`import pandas as pd
+
+per_order = (
+    order_items
+    .assign(revenue=lambda d: d["quantity"] * d["unit_price"] - d["discount"])
+    .groupby("order_id", as_index=False)["revenue"]
+    .sum()
+    .rename(columns={"revenue": "order_total"})
+)
+
+done = (
+    orders[orders["status"] == "completed"][["id", "user_id", "ordered_at"]]
+    .merge(per_order, left_on="id", right_on="order_id", validate="one_to_one")
+    .sort_values("ordered_at")
+)
+subs = subscriptions[["user_id", "plan", "started_at", "ended_at"]].sort_values("started_at")
+
+m = pd.merge_asof(done, subs, left_on="ordered_at", right_on="started_at", by="user_id", direction="backward")
+m["has_sub"] = m["started_at"].notna() & (m["ended_at"].isna() | (m["ordered_at"] <= m["ended_at"]))
+
+report = (
+    m.groupby("has_sub", as_index=False)
+    .agg(
+        orders=("id", "size"),
+        buyers=("user_id", "nunique"),
+        avg_check=("order_total", "mean"),
+        median_check=("order_total", "median"),
+    )
+    .assign(orders_per_buyer=lambda d: (d["orders"] / d["buyers"]).round(2))
+    .round({"avg_check": 0, "median_check": 0})
+)
+report`}
+/>
+
+Подивіться на результат: середній і медіанний чек майже не відрізняються (~8 636 ₴ проти ~8 951 ₴), а ось **частота замовлень** у клієнтів з активною підпискою вища (7,20 проти 6,03 замовлення на покупця). Підписка працює насамперед на повторні покупки, а не на разовий чек!
+
+## Частина 3. Діагностика релізів застосунку за JSON-логами і візуальний звіт
+
+В `events` 201 872 рядки (включно з 512 дублями), а версія застосунку `app_version` лежить всередині JSON у `properties` у події `app_open`. Зберемо чисту таблицю сесій, порахуємо конверсію останнього кроку **`checkout → purchase`** у розрізі `platform × app_version` і одразу покажемо результат графіком:
+
+<PythonSandbox
+  datasets={["events"]}
+  code={`import json
+import pandas as pd
+import matplotlib.pyplot as plt
+
+key_cols = [c for c in events.columns if c != "id"]
+ev = events.drop_duplicates(subset=key_cols)
+
+opens = ev[ev["event_type"] == "app_open"].reset_index(drop=True)
+props = pd.json_normalize(opens["properties"].map(json.loads))
+ses_ver = pd.concat([opens[["session_id", "platform"]], props[["app_version"]]], axis=1).drop_duplicates("session_id")
+
+ses_flags = (
+    ev.assign(
+        is_checkout=ev["event_type"] == "checkout",
+        is_purchase=ev["event_type"] == "purchase",
+    )
+    .groupby("session_id", as_index=False)
+    .agg(checkout=("is_checkout", "any"), purchase=("is_purchase", "any"))
+)
+
+res = (
+    ses_ver
+    .merge(ses_flags, on="session_id", validate="one_to_one")
+    .query("checkout")
+    .groupby(["platform", "app_version"], as_index=False)
+    .agg(checkouts=("session_id", "size"), conv_pct=("purchase", "mean"))
+    .assign(conv_pct=lambda d: (d["conv_pct"] * 100).round(1))
+    .sort_values(["platform", "app_version"])
+    .reset_index(drop=True)
+)
+print(res)
+
+# Візуальний висновок: на графіку проблема видна миттєво
+labels = res["platform"] + " " + res["app_version"]
+colors = ["#ef4444" if (p == "android" and v == "4.2.0") else "#6366f1" for p, v in zip(res["platform"], res["app_version"])]
+
+fig, ax = plt.subplots(figsize=(7.5, 3.2))
+ax.barh(labels[::-1], res["conv_pct"].values[::-1], color=colors[::-1])
+for i, v in enumerate(res["conv_pct"].values[::-1]):
+    ax.text(v + 0.8, i, f"{v:.1f}%", va="center", fontsize=9)
+ax.set_xlim(0, 70)
+ax.set_xlabel("Конверсія checkout → purchase, %")
+ax.set_title("Реліз Android 4.2.0 удвічі знизив конверсію оформлення замовлення (27,1% проти 52–59%)")
+ax.grid(axis="x", alpha=0.25)
+plt.tight_layout()
+plt.show()`}
+/>
+
+Увесь модуль склався в одну картину: `drop_duplicates`, парсинг JSON (`json.loads` + `json_normalize`), `concat(axis=1)` зі скинутим індексом, `merge(..., validate="one_to_one")`, умовні булеві агрегати і чесний графік із заголовком-висновком — за 25 рядків коду знайдено реальний продуктовий баг, який коштував магазину сотень замовлень!
+
+## Частина 4. Повна таблиця відповідності: SQL ↔ Pandas ↔ Google Таблиці
+
+Збережіть цю таблицю в закладках — вона допоможе вільно перемикатися між трьома головними інструментами дата-аналітика і впевнено відповідати «двома мовами» на співбесідах:
+
+<CrosswalkTable />
+
+<Checkpoint
+  title="Фінальна перевірка міркування"
+  question="У звіті з акцій колега побачив, що у промокоду FREESHIP знижка discount дорівнює 0 майже в 96% позицій, і видалив ці замовлення як «зламані». У чому його помилка?"
+  answer="Промокод FREESHIP дає безкоштовну доставку, а не товарну знижку в order_items.discount. Рідкісні 4,5% позицій зі знижкою — випадковий перетин з іншою акцією. Перед видаленням «дивних» нулів завжди звіряйте зміст поля з бізнес-логікою і словником даних."
+/>
+
+## Практика
+
+Розв’яжіть фінальний набір завдань на даних ShopFlow — від базових перевірок до повноцінної вітрини і розслідування релізу.
+
+### Рівень 1: базові контрольні цифри
+
+<PandasExercise id="pd-case-item-revenue" />
+
+<PandasExercise id="pd-case-sessions-total" />
+
+### Рівень 2: пастки цін і підписок
+
+<PandasExercise id="pd-new-case-price-diff" />
+
+<PandasExercise id="pd-new-case-sub-check" />
+
+### Рівень 3: наскрізна вітрина і розслідування релізу
+
+<PandasExercise id="pd-new-case-android-release" />
+
+<PandasExercise id="pd-new-case-clean-mart" />
+
+## Перевірте себе
+
+<Quiz
+  id="pandas-case-shopflow"
+  questions={[
+    {
+      question: "Чому для історичної виручки ShopFlow потрібно брати `order_items.unit_price`, а не `products.price`?",
+      options: [
+        "`unit_price` — історична ціна продажу, а `products.price` — поточний каталог",
+        "У стовпці `products.price` більше половини значень порожні (`NaN`) і не підходять для суми",
+        "`products.price` вказано в доларах, тоді як `order_items.unit_price` зберігається строго в гривнях",
+        "У `order_items.unit_price` уже заздалегідь віднято знижку `discount` і враховано кількість `quantity`",
+      ],
+      answer: 0,
+      explanation: "Ціни в каталозі змінювалися з часом: підстановка `products.price` завищує історичну виручку ShopFlow приблизно на 3%.",
+    },
+    {
+      question: "Чому для перевірки активності підписки в момент замовлення ми обрали `pd.merge_asof`, а не звичайний `orders.merge(subscriptions, on=\"user_id\")`?",
+      options: [
+        "Звичайний `merge` не вміє з’єднувати таблиці, якщо в них є стовпці з датами і часом",
+        "Звичайний `merge` розмножив би замовлення клієнтів з кількома підписками замість найближчої дати",
+        "`merge_asof` автоматично видаляє скасовані замовлення без попередньої фільтрації за `status`",
+        "`merge_asof` працює без попереднього сортування і не потребує перевірки стовпця `ended_at`",
+      ],
+      answer: 1,
+      explanation: "`merge_asof` за один прохід співставляє замовлення з останньою підпискою клієнта, початою до `ordered_at`, без вибуху рядків.",
+    },
+    {
+      question: "Що ми побачили після розпакування `app_version` з JSON-поля `events.properties` у ShopFlow?",
+      options: [
+        "Конверсія оформлення впала одночасно і на Android, і на iOS відразу після виходу версії 4.2.1",
+        "Версія застосунку взагалі не впливає на конверсію `checkout → purchase` на жодній платформі",
+        "На Android 4.2.0 конверсія `checkout → purchase` впала до 27,1%, на iOS — у нормі",
+        "У користувачів Android 4.2.0 у логах повністю відсутні події `app_open` і `checkout`",
+      ],
+      answer: 2,
+      explanation: "Саме розріз `platform × app_version` локалізував збійний реліз Android 4.2.0, який був майже непомітний у загальному середньому за платформами.",
+    },
+    {
+      question: "Яка послідовність кроків гарантує, що підсумкова вітрина виручки за містами не містить тихих спотворень?",
+      options: [
+        "Одразу з’єднати всі чотири таблиці через `merge`, потім очистити міста і видалити дублі `drop_duplicates()`",
+        "Спочатку видалити всі рядки з будь-якими пропусками через `dropna()`, потім порахувати середнє за містами",
+        "Пропустити перевірку кількості рядків після `merge`, якщо використовувався безпечний параметр `how=\"left\"`",
+        "Очистити міста, згорнути `order_items` до замовлення, з’єднувати з `validate` і звіряти `len`",
+      ],
+      answer: 3,
+      explanation: "Очищення ключів, агрегація дочірньої таблиці до з’єднання, `validate=` і контроль кількості рядків захищають від усіх головних пасток вітрини.",
+    },
+  ]}
+/>
+
+<Flashcards
+  id="pandas-case-shopflow-cards"
+  cards={[
+    { front: "Правило цін у вітрині", back: "Для історичної виручки беріть ціну з таблиці фактів (`order_items.unit_price`), а не актуальний прайс каталогу." },
+    { front: "Активна підписка на дату замовлення", back: "`pd.merge_asof(done, subs, left_on=\"ordered_at\", right_on=\"started_at\", by=\"user_id\", direction=\"backward\")` + перевірка `ended_at`." },
+    { front: "Контроль вітрини в .pipe()", back: "Передавайте функцію з `assert len(df) == expected` і `validate=\"1:1\"`/`\"m:1\"` на кожному `merge`." },
+    { front: "JSON-логи → інсайт", back: "`drop_duplicates` → фільтр `event_type` → `reset_index(drop=True)` → `pd.json_normalize(s.map(json.loads))` → `concat(axis=1)` → `groupby` + графік." },
+  ]}
+/>
+
+## Підсумки
+
+- Ви пройшли повний аналітичний стек Pandas: від колонкової моделі, `groupby` і безпечного `merge` до method chaining (`.pipe()`), `merge_asof`, очищення тексту і JSON (`explode`, `json_normalize`), часових рядів з календарем, віконних функцій, зведених таблиць, візуалізації та оптимізації пам’яті.
+- У реальній роботі цінність коду визначається не складними однорядковими конструкціями, а відтворюваністю: явні типи на вході, чисті пайплайни без мутацій, `validate=` і контрольні суми на кожному кроці.
+- Наступний крок програми — модуль **Статистика і A/B-тести**, де ви одразу застосуєте ці навички Pandas до розподілів, довірчих інтервалів і перевірки гіпотез.

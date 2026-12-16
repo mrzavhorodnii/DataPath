@@ -1,0 +1,225 @@
+[
+  {
+    "id": "st-mean-median",
+    "type": "python",
+    "level": 1,
+    "topic": "Описова статистика",
+    "title": "Середнє і медіана чека",
+    "statement": "Сума замовлення — це сума `quantity * unit_price - discount` по позиціях. Для **виконаних** замовлень (`completed`) у змінній `check` уже порахована сума кожного замовлення (індекс — `order_id`). Збережіть у `result` словник `{\"mean\": ..., \"median\": ...}` — середнє і медіану суми замовлення, округлені до цілого.",
+    "datasets": [
+      "order_items",
+      "orders"
+    ],
+    "starter": "o = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "o = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\nresult = {\"mean\": round(check.mean()), \"median\": round(check.median())}",
+    "hints": [
+      "`check.mean()` і `check.median()` — методи Series.",
+      "Результат — словник із двома ключами; значення округліть функцією `round`.",
+      "`result = {\"mean\": round(check.mean()), \"median\": round(check.median())}`"
+    ],
+    "explanation": "Середнє (8918) майже вдвічі вище за медіану (4491): розподіл суми замовлення зсунутий праворуч.",
+    "altSolution": "import numpy as np\n\no = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\ndone = o[o[\"status\"] == \"completed\"]\ntotals = (done[\"quantity\"] * done[\"unit_price\"] - done[\"discount\"]).groupby(done[\"order_id\"]).sum().to_numpy()\nresult = {\"mean\": round(float(np.mean(totals))), \"median\": round(float(np.median(totals)))}"
+  },
+  {
+    "id": "st-below-mean-share",
+    "type": "python",
+    "level": 2,
+    "topic": "Описова статистика",
+    "title": "Яка частка замовлень дешевша за середнє",
+    "statement": "Для **виконаних** замовлень у змінній `check` порахована сума кожного замовлення. Збережіть у `result` відсоток замовлень, чия сума **менша за середнє**, округлений до одного знака після коми.",
+    "datasets": [
+      "order_items",
+      "orders"
+    ],
+    "starter": "o = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "o = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\nresult = round((check < check.mean()).mean() * 100, 1)",
+    "hints": [
+      "Порівняння `check < check.mean()` дає Series з True/False.",
+      "Середнє булевих значень — це частка True.",
+      "Помножте частку на 100 і округліть: `round(..., 1)`."
+    ],
+    "explanation": "Коли більшість значень нижче за середнє — це ознака правого хвоста: невелика кількість великих замовлень тягне середнє вгору."
+  },
+  {
+    "id": "st-weighted-aov",
+    "type": "python",
+    "level": 2,
+    "topic": "Описова статистика",
+    "title": "Середній чек за платформами: чесний і «середнє середніх»",
+    "statement": "Для виконаних замовлень порахуйте виручку (`quantity * unit_price - discount`) і кількість замовлень за платформами `orders.platform`. Збережіть у `result` словник `{\"mean_of_means\": ..., \"weighted\": ...}`: «середнє середніх чеків за платформами» і чесний середній чек (уся виручка / усі замовлення). Обидва значення округліть до цілого.",
+    "datasets": [
+      "order_items",
+      "orders"
+    ],
+    "starter": "o = order_items.merge(orders[[\"id\", \"status\", \"platform\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ndone = o[o[\"status\"] == \"completed\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "o = order_items.merge(orders[[\"id\", \"status\", \"platform\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ndone = o[o[\"status\"] == \"completed\"]\ng = done.groupby(\"platform\").agg(orders=(\"order_id\", \"nunique\"), revenue=(\"revenue\", \"sum\"))\ng[\"aov\"] = g[\"revenue\"] / g[\"orders\"]\nresult = {\"mean_of_means\": round(g[\"aov\"].mean()), \"weighted\": round(g[\"revenue\"].sum() / g[\"orders\"].sum())}",
+    "hints": [
+      "Спочатку `groupby(\"platform\")` з агрегатами: виручка `sum`, замовлення `nunique` за `order_id`.",
+      "Середній чек платформи = виручка / замовлення. «Середнє середніх» — `.mean()` по цьому стовпцю.",
+      "Чесний — сумарна виручка, поділена на сумарну кількість замовлень."
+    ],
+    "explanation": "Усереднювати готові середні без ваг не можна: чесне значення — відношення сум (чисельник і знаменник рахуються окремо)."
+  },
+  {
+    "id": "st-mode-payment",
+    "type": "python",
+    "level": 1,
+    "topic": "Описова статистика",
+    "title": "Мода і платформа",
+    "statement": "Для кожної платформи (`orders.platform`) знайдіть найчастіший спосіб оплати (`payment_method`). Збережіть у `result` таблицю `platform`, `payment_method`, відсортовану за `platform`. (Якщо на платформі кілька мод — беріть першу за алфавітом: `mode()` уже повертає значення за порядком.)",
+    "datasets": [
+      "orders"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = orders.groupby(\"platform\")[\"payment_method\"].agg(lambda s: s.mode().iloc[0]).reset_index()",
+    "hints": [
+      "Для категорій використовуйте `Series.mode()`.",
+      "`groupby(\"platform\")[\"payment_method\"].agg(...)` — застосовуйте функцію до кожної групи.",
+      "`lambda s: s.mode().iloc[0]` бере першу моду; наприкінці `reset_index()`."
+    ],
+    "explanation": "Мода — єдина «середина» для категорій; для груп її доводиться обчислювати всередині `agg`.",
+    "ordered": true
+  },
+  {
+    "id": "st-std-check",
+    "type": "python",
+    "level": 2,
+    "topic": "Описова статистика",
+    "title": "Стандартне відхилення: ddof=1 і ddof=0",
+    "statement": "У змінній `check` — сума кожного виконаного замовлення. Збережіть у `result` словник `{\"sample\": ..., \"population\": ...}`: вибіркове стандартне відхилення (`ddof=1`) і «генеральне» (`ddof=0`), обидва округліть до одного знака після коми. Для варіанта з NumPy використовуйте `np.std(check.to_numpy(), ddof=0)`.",
+    "datasets": [
+      "order_items",
+      "orders"
+    ],
+    "starter": "import numpy as np\no = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "import numpy as np\no = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\nresult = {\"sample\": round(check.std(ddof=1), 1), \"population\": round(np.std(check.to_numpy(), ddof=0), 1)}",
+    "hints": [
+      "У Pandas `Series.std(ddof=1)` — вибіркове.",
+      "У NumPy передавайте масив: `check.to_numpy()`.",
+      "Огорніть значення в `round(..., 1)` і складіть словник."
+    ],
+    "explanation": "Різниця ddof на 25 тисячах значень мала (11 716,4 проти 11 716,1), але на малих вибірках вона помітна."
+  },
+  {
+    "id": "st-iqr-check",
+    "type": "python",
+    "level": 2,
+    "topic": "Описова статистика",
+    "title": "IQR суми замовлення",
+    "statement": "У `check` — сума кожного виконаного замовлення. Збережіть у `result` міжквартильний розмах (Q3 − Q1), округлений до цілого.",
+    "datasets": [
+      "order_items",
+      "orders"
+    ],
+    "starter": "o = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "o = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\nq1, q3 = check.quantile([0.25, 0.75])\nresult = round(q3 - q1)",
+    "hints": [
+      "`check.quantile(0.25)` і `check.quantile(0.75)`.",
+      "Можна передати список: `check.quantile([0.25, 0.75])`.",
+      "`round(q3 - q1)`."
+    ],
+    "explanation": "Половина замовлень лежить у коридорі шириною близько 8 809 ₴ — це стійка міра розкиду."
+  },
+  {
+    "id": "st-cv-category",
+    "type": "python",
+    "level": 2,
+    "topic": "Описова статистика",
+    "title": "Коефіцієнт варіації цін за категоріями",
+    "statement": "Для кожної категорії `products.category` порахуйте коефіцієнт варіації ціни: `std(price) / mean(price)` (`ddof=1`). Збережіть у `result` таблицю `category`, `cv` (округліть `cv` до 2 знаків), відсортовану за `cv` за спаданням, потім за `category`.",
+    "datasets": [
+      "products"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "g = products.groupby(\"category\")[\"price\"].agg([\"mean\", \"std\"]).reset_index()\ng[\"cv\"] = (g[\"std\"] / g[\"mean\"]).round(2)\nresult = g[[\"category\", \"cv\"]].sort_values([\"cv\", \"category\"], ascending=[False, True]).reset_index(drop=True)",
+    "hints": [
+      "`groupby(\"category\")[\"price\"].agg([\"mean\", \"std\"])`.",
+      "`cv = std / mean`, потім `round(2)`.",
+      "Сортування за двома стовпцями: `sort_values([\"cv\", \"category\"], ascending=[False, True])`."
+    ],
+    "explanation": "CV безрозмірний, тому підходить для порівняння розкиду в категоріях з різним рівнем цін.",
+    "ordered": true
+  },
+  {
+    "id": "st-age-sigma",
+    "type": "python",
+    "level": 2,
+    "topic": "Описова статистика",
+    "title": "Яка частка користувачів у межах ±2σ за віком",
+    "statement": "У `users.age` трапляються пропуски і нереальні значення. Залиште лише вік від 14 до 100 років включно. Збережіть у `result` відсоток користувачів, чий вік потрапляє в інтервал `середнє ± 2σ` (σ — `std()` з `ddof=1`), округлений до одного знака.",
+    "datasets": [
+      "users"
+    ],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "age = users[\"age\"]\nage = age[(age >= 14) & (age <= 100)]\nm, s = age.mean(), age.std()\nresult = round(((age > m - 2 * s) & (age < m + 2 * s)).mean() * 100, 1)",
+    "hints": [
+      "Фільтр: `users[\"age\"]` і умова `(age >= 14) & (age <= 100)`; пропуски відсіються самі.",
+      "Межі: `m - 2 * s` і `m + 2 * s`.",
+      "Частка — середнє булевої маски, помножене на 100."
+    ],
+    "explanation": "97,3% близько до «правила 95%» для нормального розподілу: вік поводиться майже нормально."
+  },
+  {
+    "id": "st-whisker-upper",
+    "type": "python",
+    "level": 2,
+    "topic": "Описова статистика",
+    "title": "Кінець верхнього вуса",
+    "statement": "У `check` — сума кожного виконаного замовлення. Верхній «вус» скриньки закінчується на **найбільшому значенні, що не перевищує** `Q3 + 1,5·IQR`. Збережіть у `result` це значення, округлене до цілого.",
+    "datasets": [
+      "order_items",
+      "orders"
+    ],
+    "starter": "o = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\n\n# Ваш код\nresult = ...\n",
+    "solution": "o = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ncheck = o[o[\"status\"] == \"completed\"].groupby(\"order_id\")[\"revenue\"].sum()\nq1, q3 = check.quantile([0.25, 0.75])\nupper = q3 + 1.5 * (q3 - q1)\nresult = round(check[check <= upper].max())",
+    "hints": [
+      "Порахуйте межу: `upper = Q3 + 1.5 * (Q3 - Q1)`.",
+      "Відфільтруйте `check[check <= upper]`.",
+      "Візьміть `max()` і округліть."
+    ],
+    "explanation": "Вус закінчується не на самій межі, а на останньому реальному значенні під нею."
+  },
+  {
+    "id": "st-outlier-share",
+    "type": "python",
+    "level": 3,
+    "topic": "Описова статистика",
+    "title": "Частка викидів за платформами",
+    "statement": "Для виконаних замовлень порахуйте суму кожного замовлення і платформу (`orders.platform`). За **загальним** правилом IQR (межі рахуються за всіма замовленнями разом) знайдіть викиди згори (`> Q3 + 1,5·IQR`). Збережіть у `result` таблицю `platform`, `outlier_pct` (відсоток викидів серед замовлень платформи, округлений до 1 знака), відсортовану за `platform`.",
+    "datasets": [
+      "order_items",
+      "orders"
+    ],
+    "starter": "o = order_items.merge(orders[[\"id\", \"status\", \"platform\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ndone = o[o[\"status\"] == \"completed\"]\nt = done.groupby(\"order_id\").agg(total=(\"revenue\", \"sum\"), platform=(\"platform\", \"first\"))\n\n# Ваш код\nresult = ...\n",
+    "solution": "o = order_items.merge(orders[[\"id\", \"status\", \"platform\"]], left_on=\"order_id\", right_on=\"id\")\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\ndone = o[o[\"status\"] == \"completed\"]\nt = done.groupby(\"order_id\").agg(total=(\"revenue\", \"sum\"), platform=(\"platform\", \"first\"))\nq1, q3 = t[\"total\"].quantile([0.25, 0.75])\nupper = q3 + 1.5 * (q3 - q1)\nt[\"outlier\"] = t[\"total\"] > upper\nresult = (t.groupby(\"platform\")[\"outlier\"].mean() * 100).round(1).rename(\"outlier_pct\").reset_index()",
+    "hints": [
+      "Межу рахуйте за всією таблицею `t[\"total\"]`, а не за групами.",
+      "Стовпець `outlier = total > upper`; його середнє за групою — частка викидів.",
+      "`groupby(\"platform\")[\"outlier\"].mean() * 100`, потім `round(1)` і `reset_index()`."
+    ],
+    "explanation": "Спільна межа дає змогу порівнювати платформи за часткою великих замовлень; різниця між ними невелика.",
+    "ordered": true
+  },
+  {
+    "id": "st-median-category",
+    "type": "python",
+    "level": 2,
+    "topic": "Описова статистика",
+    "title": "Медіана позиції за категоріями",
+    "statement": "Для **виконаних** замовлень виручка за позицією — `quantity * unit_price - discount`. Зв’яжіть `order_items` із `products` (категорія) і `orders` (статус). Збережіть у `result` таблицю `category`, `median_revenue` (медіана виручки позиції, округліть до цілого), відсортовану за `median_revenue` за зростанням.",
+    "datasets": [
+      "order_items",
+      "orders",
+      "products"
+    ],
+    "starter": "o = order_items.merge(products[[\"id\", \"category\"]], left_on=\"product_id\", right_on=\"id\")\no = o.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\", suffixes=(\"\", \"_o\"))\no = o[o[\"status\"] == \"completed\"].copy()\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "o = order_items.merge(products[[\"id\", \"category\"]], left_on=\"product_id\", right_on=\"id\")\no = o.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\", suffixes=(\"\", \"_o\"))\no = o[o[\"status\"] == \"completed\"].copy()\no[\"revenue\"] = o[\"quantity\"] * o[\"unit_price\"] - o[\"discount\"]\nresult = o.groupby(\"category\")[\"revenue\"].median().round().rename(\"median_revenue\").reset_index().sort_values(\"median_revenue\").reset_index(drop=True)",
+    "hints": [
+      "Потрібні групи за `category` і `median()` за `revenue`.",
+      "`round()` для округлення, `rename(\"median_revenue\")`, `reset_index()`.",
+      "Відсортуйте `sort_values(\"median_revenue\")`."
+    ],
+    "explanation": "Медіана за позиціями від «Книг» (521) до «Електроніки» (3958) показує типову суму позиції в кожній категорії.",
+    "ordered": true
+  }
+]

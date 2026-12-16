@@ -1,0 +1,410 @@
+[
+  {
+    "id": "py-dict-count-values",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: словники і множини",
+    "title": "Частоти платформ",
+    "statement": "Дано список `platforms`. Порахуйте, скільки разів трапляється кожна платформа, і збережіть у `result` словник `{платформа: кількість}`.",
+    "datasets": [],
+    "starter": "platforms = [\"ios\", \"android\", \"ios\", \"web\", \"ios\", \"android\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "platforms = [\"ios\", \"android\", \"ios\", \"web\", \"ios\", \"android\"]\nresult = {}\nfor p in platforms:\n    result[p] = result.get(p, 0) + 1",
+    "hints": [
+      "Потрібен словник, у якому ключ — платформа, а значення — лічильник.",
+      "Якщо ключа ще немає, `get(p, 0)` поверне нуль.",
+      "`result[p] = result.get(p, 0) + 1` усередині циклу за списком."
+    ],
+    "explanation": "Ідіома «get зі значенням за замовчуванням» — ручний `GROUP BY … COUNT(*)`. У стандартній бібліотеці те саме робить `collections.Counter`."
+  },
+  {
+    "id": "py-dict-invert-max",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: словники і множини",
+    "title": "Канал з максимальною виручкою",
+    "statement": "Дано словник `revenue = {\"organic\": 480, \"email\": 120, \"referral\": 75, \"social_ads\": 510}`. Знайдіть канал з найбільшою виручкою і збережіть у `result` кортеж `(канал, виручка)`.",
+    "datasets": [],
+    "starter": "revenue = {\"organic\": 480, \"email\": 120, \"referral\": 75, \"social_ads\": 510}\n\n# Ваш код\nresult = ...\n",
+    "solution": "revenue = {\"organic\": 480, \"email\": 120, \"referral\": 75, \"social_ads\": 510}\nbest = max(revenue, key=revenue.get)\nresult = (best, revenue[best])",
+    "hints": [
+      "`max(словник)` порівнює ключі, а потрібно порівнювати значення.",
+      "Параметр `key=revenue.get` каже: «порівнюй за значенням».",
+      "Потім візьміть значення за знайденим ключем."
+    ],
+    "explanation": "`max(d, key=d.get)` — короткий запис «ключ з максимальним значенням». Аналог у Pandas — `idxmax()`."
+  },
+  {
+    "id": "py-dict-nested-sum",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: словники і множини",
+    "title": "Сума у вкладеному словнику",
+    "statement": "Дано список подій `events`; у кожній є вкладений словник `properties`, де у покупок є `order_value`. Додайте `order_value` усіх подій типу `\"purchase\"`, у решти значення ігноруйте. Результат — у `result`.",
+    "datasets": [],
+    "starter": "events = [\n    {\"type\": \"view\", \"properties\": {}},\n    {\"type\": \"purchase\", \"properties\": {\"order_value\": 1200}},\n    {\"type\": \"purchase\", \"properties\": {\"order_value\": 450.5}},\n    {\"type\": \"app_open\", \"properties\": {\"source\": \"push\"}},\n]\n\n# Ваш код\nresult = ...\n",
+    "solution": "events = [\n    {\"type\": \"view\", \"properties\": {}},\n    {\"type\": \"purchase\", \"properties\": {\"order_value\": 1200}},\n    {\"type\": \"purchase\", \"properties\": {\"order_value\": 450.5}},\n    {\"type\": \"app_open\", \"properties\": {\"source\": \"push\"}},\n]\nresult = 0\nfor e in events:\n    if e[\"type\"] == \"purchase\":\n        result += e[\"properties\"].get(\"order_value\", 0)",
+    "hints": [
+      "Обійдіть події циклом і залиште лише тип `\"purchase\"`.",
+      "Значення беруть з `e[\"properties\"]` — безпечніше через `get(\"order_value\", 0)`.",
+      "Накопичте суму: `result = 0` до циклу і `result += …` усередині умови."
+    ],
+    "explanation": "Так виглядає розбір JSON-властивостей подій: цикл, умова і `get` зі значенням за замовчуванням. У наступному уроці це згортається в один рядок генератором, а в Pandas — через `json_normalize` або роботу зі стовпцем словників."
+  },
+  {
+    "id": "py-set-returning-users",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: словники і множини",
+    "title": "Хто повернувся",
+    "statement": "Дано множини покупців `march = {101, 102, 103, 104}` і `april = {103, 104, 105, 106}`. Збережіть у `result` словник з ключами `\"returned\"` (купили в обидва місяці), `\"lost\"` (були в березні, але не в квітні) і `\"new\"` (з’явилися в квітні) — значення відсортованими списками.",
+    "datasets": [],
+    "starter": "march = {101, 102, 103, 104}\napril = {103, 104, 105, 106}\n\n# Ваш код\nresult = ...\n",
+    "solution": "march = {101, 102, 103, 104}\napril = {103, 104, 105, 106}\nresult = {\n    \"returned\": sorted(march & april),\n    \"lost\": sorted(march - april),\n    \"new\": sorted(april - march),\n}",
+    "hints": [
+      "Перетин множин — `&`, різниця — `-`.",
+      "Для «повернулися» — `march & april`, для «втрачені» — `march - april`.",
+      "`sorted(...)` перетворює множину на відсортований список."
+    ],
+    "explanation": "Операції над множинами — найшвидший спосіб порівняти аудиторії. Той самий результат дають `INTERSECT` і `EXCEPT` у SQL."
+  },
+  {
+    "id": "py-set-unique-sorted",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: словники і множини",
+    "title": "Унікальні значення",
+    "statement": "Дано список `ids = [5, 3, 5, 1, 3, 3, 8]`. Збережіть у `result` відсортований за зростанням список унікальних значень.",
+    "datasets": [],
+    "starter": "ids = [5, 3, 5, 1, 3, 3, 8]\n\n# Ваш код\nresult = ...\n",
+    "solution": "ids = [5, 3, 5, 1, 3, 3, 8]\nresult = sorted(set(ids))",
+    "hints": [
+      "Множина зберігає лише унікальні значення.",
+      "`set(ids)` прибирає повтори.",
+      "`sorted(...)` поверне відсортований список."
+    ],
+    "explanation": "`sorted(set(x))` — стандартна ідіома для списку унікальних значень. У Pandas — `Series.unique()` або `drop_duplicates()`."
+  },
+  {
+    "id": "py-slice-last-days",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: зрізи і генератори",
+    "title": "Останні три дні",
+    "statement": "Дано список `daily = [34, 51, 28, 63, 47, 52, 39]` з кількістю замовлень за днями. Збережіть у `result` суму за останні три дні.",
+    "datasets": [],
+    "starter": "daily = [34, 51, 28, 63, 47, 52, 39]\n\n# Ваш код\nresult = ...\n",
+    "solution": "daily = [34, 51, 28, 63, 47, 52, 39]\nresult = sum(daily[-3:])",
+    "hints": [
+      "Останні елементи бере зріз із від’ємним індексом.",
+      "`daily[-3:]` — три останні елементи.",
+      "Додайте їх функцією `sum`."
+    ],
+    "explanation": "Від’ємні індекси рахують з кінця. У Pandas те саме — `df.tail(3)` або `iloc[-3:]`."
+  },
+  {
+    "id": "py-slice-parse-date",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: зрізи і генератори",
+    "title": "Розбір дати зрізами",
+    "statement": "Дано рядок `stamp = \"2025-12-31T21:35:28\"`. Збережіть у `result` кортеж із трьох чисел `(рік, місяць, день)`.",
+    "datasets": [],
+    "starter": "stamp = \"2025-12-31T21:35:28\"\n\n# Ваш код\nresult = ...\n",
+    "solution": "stamp = \"2025-12-31T21:35:28\"\nresult = (int(stamp[:4]), int(stamp[5:7]), int(stamp[8:10]))",
+    "hints": [
+      "Рік — перші чотири символи: `stamp[:4]`.",
+      "Місяць лежить на позиціях 5–6, день — на 8–9.",
+      "Кожен шматок перетворіть на число через `int()`."
+    ],
+    "explanation": "Зрізи рядків підходять для даних із фіксованим форматом. Для загального випадку надійніший `datetime.fromisoformat`."
+  },
+  {
+    "id": "py-comp-clean-names",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: зрізи і генератори",
+    "title": "Очищення назв",
+    "statement": "Дано назви `raw = [\"  Київ\", \"КИЇВ \", \"київ\", \" Харків\"]`. Збережіть у `result` список унікальних очищених назв (без пробілів по краях, у нижньому регістрі), відсортований за алфавітом.",
+    "datasets": [],
+    "starter": "raw = [\"  Київ\", \"КИЇВ \", \"київ\", \" Харків\"]\n\n# Ваш код\nresult = ...\n",
+    "solution": "raw = [\"  Київ\", \"КИЇВ \", \"київ\", \" Харків\"]\nresult = sorted({s.strip().lower() for s in raw})",
+    "hints": [
+      "Очищення одного рядка: `s.strip().lower()`.",
+      "Унікальність дає множина: `{ ... for s in raw }`.",
+      "`sorted(...)` перетворює множину на упорядкований список."
+    ],
+    "explanation": "Той самий прийом нормалізації лежить в основі очищення міст: `lower(trim(city))` у SQL і `str.strip().str.lower()` у Pandas."
+  },
+  {
+    "id": "py-comp-discount-dict",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: зрізи і генератори",
+    "title": "Ціни зі знижкою",
+    "statement": "Дано словник `prices = {\"чай\": 120, \"кава\": 450, \"сік\": 90, \"торт\": 990}`. Збережіть у `result` новий словник, де в товарів дорожче 400 ціна знижена на 10% (округліть до цілих), а в решти лишилася попередня.",
+    "datasets": [],
+    "starter": "prices = {\"чай\": 120, \"кава\": 450, \"сік\": 90, \"торт\": 990}\n\n# Ваш код\nresult = ...\n",
+    "solution": "prices = {\"чай\": 120, \"кава\": 450, \"сік\": 90, \"торт\": 990}\nresult = {name: round(p * 0.9) if p > 400 else p for name, p in prices.items()}",
+    "hints": [
+      "Словник будується через `{ключ: значення for ... in prices.items()}`.",
+      "Значення вибирається умовним виразом `a if умова else b`.",
+      "`round(p * 0.9)` — ціна зі знижкою 10%."
+    ],
+    "explanation": "Умова на початку (`x if cond else y`) вибирає значення для кожного елемента, а в кінці (`if cond`) відкидає елементи."
+  },
+  {
+    "id": "py-comp-flatten-filter",
+    "type": "python",
+    "level": 3,
+    "topic": "Python: зрізи і генератори",
+    "title": "Розгорнути і відфільтрувати",
+    "statement": "Дано список списків `weeks = [[10, 0, 5], [7, 3], [0, 0, 12]]`. Збережіть у `result` плоский список усіх **ненульових** значень у початковому порядку.",
+    "datasets": [],
+    "starter": "weeks = [[10, 0, 5], [7, 3], [0, 0, 12]]\n\n# Ваш код\nresult = ...\n",
+    "solution": "weeks = [[10, 0, 5], [7, 3], [0, 0, 12]]\nresult = [x for week in weeks for x in week if x != 0]",
+    "hints": [
+      "Два вкладені цикли в одній конструкції читаються зліва направо.",
+      "`for week in weeks for x in week`.",
+      "Фільтр в кінці: `if x != 0`."
+    ],
+    "explanation": "Вкладені цикли в comprehension ідуть у тому самому порядку, що й звичайні `for`. У Pandas «розгортання» роблять `explode` і `stack`."
+  },
+  {
+    "id": "py-loop-segments",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: цикли",
+    "title": "Сегменти замовлень",
+    "statement": "Дано суми замовлень `amounts = [450, 3200, 12000, 800, 7500]`. Збережіть у `result` список сегментів: `\"великий\"` для суми від 10000, `\"середній\"` для суми від 3000 до 9999, інакше `\"дрібний\"`.",
+    "datasets": [],
+    "starter": "amounts = [450, 3200, 12000, 800, 7500]\n\n# Ваш код\nresult = ...\n",
+    "solution": "amounts = [450, 3200, 12000, 800, 7500]\nresult = []\nfor a in amounts:\n    if a >= 10000:\n        result.append(\"великий\")\n    elif a >= 3000:\n        result.append(\"середній\")\n    else:\n        result.append(\"дрібний\")",
+    "hints": [
+      "Для кожної суми потрібен ланцюжок `if / elif / else`.",
+      "Перевірки йдуть від більшого порогу до меншого.",
+      "Результат складайте методом `append`."
+    ],
+    "explanation": "Порядок гілок важливий: спрацьовує перша істинна. Аналог у SQL — `CASE WHEN`, у Pandas — `np.select`."
+  },
+  {
+    "id": "py-loop-first-negative",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: цикли",
+    "title": "Перше від’ємне значення",
+    "statement": "Дано список `values = [5, 8, 3, -1, 12, -7]`. Знайдіть **індекс** першого від’ємного значення і збережіть у `result`; якщо від’ємних немає, результат — `-1`.",
+    "datasets": [],
+    "starter": "values = [5, 8, 3, -1, 12, -7]\n\n# Ваш код\nresult = ...\n",
+    "solution": "values = [5, 8, 3, -1, 12, -7]\nresult = -1\nfor i, v in enumerate(values):\n    if v < 0:\n        result = i\n        break",
+    "hints": [
+      "Індекси разом зі значеннями дає `enumerate`.",
+      "Щойно знайшли від’ємне, цикл можна перервати.",
+      "`break` зупиняє цикл на першому збігу."
+    ],
+    "explanation": "`break` економить роботу: після першого збігу решта елементів не перевіряються."
+  },
+  {
+    "id": "py-loop-zip-revenue",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: цикли",
+    "title": "Виручка через zip",
+    "statement": "Дано ціни `prices = [450, 120, 990]` і кількості `qty = [2, 5, 1]`. Збережіть у `result` загальну виручку — суму `ціна × кількість`.",
+    "datasets": [],
+    "starter": "prices = [450, 120, 990]\nqty = [2, 5, 1]\n\n# Ваш код\nresult = ...\n",
+    "solution": "prices = [450, 120, 990]\nqty = [2, 5, 1]\nresult = 0\nfor p, q in zip(prices, qty):\n    result += p * q",
+    "hints": [
+      "Пари «ціна — кількість» дає `zip(prices, qty)`.",
+      "У циклі `for p, q in zip(prices, qty):` перемножте значення пари.",
+      "Накопичте суму в змінній: почніть з `result = 0` і додавайте `result += p * q`."
+    ],
+    "explanation": "`zip` іде за двома списками паралельно і на кожному кроці віддає пару значень, яку зручно відразу розпакувати в `p` і `q`. Так не потрібно стежити за індексами. Накопичення в змінній — найчастіший шаблон під час роботи з циклами."
+  },
+  {
+    "id": "py-loop-fizzbuzz",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: цикли",
+    "title": "FizzBuzz",
+    "statement": "Для чисел від 1 до 15 складіть список рядків: `\"FizzBuzz\"` для кратних 15, `\"Fizz\"` для кратних 3, `\"Buzz\"` для кратних 5, інакше саме число у вигляді рядка. Результат — у `result`.",
+    "datasets": [],
+    "starter": "# Ваш код\nresult = ...\n",
+    "solution": "result = []\nfor n in range(1, 16):\n    if n % 15 == 0:\n        result.append(\"FizzBuzz\")\n    elif n % 3 == 0:\n        result.append(\"Fizz\")\n    elif n % 5 == 0:\n        result.append(\"Buzz\")\n    else:\n        result.append(str(n))",
+    "hints": [
+      "Остачу від ділення дає оператор `%`.",
+      "Найсуворішу умову (кратність 15) перевіряйте першою.",
+      "Решту чисел перетворюйте на рядки через `str(n)`."
+    ],
+    "explanation": "Класична задача на порядок умов: якщо перевірити кратність 3 раніше, то 15 стане просто `Fizz`."
+  },
+  {
+    "id": "py-loop-while-growth",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: цикли",
+    "title": "Скільки місяців до цілі",
+    "statement": "Виручка `revenue = 100000` зростає на 8% на місяць. Через скільки повних місяців вона вперше досягне або перевищить 200000? Збережіть число місяців у `result`.",
+    "datasets": [],
+    "starter": "revenue = 100000\ntarget = 200000\n\n# Ваш код\nresult = ...\n",
+    "solution": "revenue = 100000\ntarget = 200000\nmonths = 0\nwhile revenue < target:\n    revenue *= 1.08\n    months += 1\nresult = months",
+    "hints": [
+      "Кількість кроків заздалегідь невідома, тому потрібен `while`.",
+      "Умова продовження: `revenue < target`.",
+      "Усередині циклу збільшуйте виручку на 8% і лічильник місяців."
+    ],
+    "explanation": "Аналітичний розв’язок — логарифм: `ceil(log(2) / log(1.08))`. Цикл же наочніший і працює для будь-яких складних правил зростання."
+  },
+  {
+    "id": "py-func-average-check",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: функції",
+    "title": "Функція середнього чека",
+    "statement": "Напишіть функцію `average_check(revenue, orders)`, яка повертає середній чек, округлений до 2 знаків, або `None`, якщо замовлень немає. Викличте її для `revenue = 1250000` і `orders = 480` і збережіть відповідь у `result`.",
+    "datasets": [],
+    "starter": "def average_check(revenue, orders):\n    ...\n\nresult = average_check(1250000, 480)\n",
+    "solution": "def average_check(revenue, orders):\n    if orders == 0:\n        return None\n    return round(revenue / orders, 2)\n\nresult = average_check(1250000, 480)",
+    "hints": [
+      "Функція оголошується через `def` і повертає значення через `return`.",
+      "Спочатку перевірте `orders == 0`.",
+      "Округлення: `round(revenue / orders, 2)`."
+    ],
+    "explanation": "Захист від ділення на нуль усередині функції позбавляє всі місця виклику від повторних перевірок."
+  },
+  {
+    "id": "py-func-discount-defaults",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: функції",
+    "title": "Функція зі значеннями за замовчуванням",
+    "statement": "Напишіть функцію `discount(price, percent=10)`, що повертає ціну зі знижкою, округлену до 2 знаків. Збережіть у `result` кортеж із двох викликів: `discount(1000)` і `discount(1000, percent=25)`.",
+    "datasets": [],
+    "starter": "def discount(price, percent=10):\n    ...\n\nresult = (discount(1000), discount(1000, percent=25))\n",
+    "solution": "def discount(price, percent=10):\n    return round(price * (1 - percent / 100), 2)\n\nresult = (discount(1000), discount(1000, percent=25))",
+    "hints": [
+      "Значення за замовчуванням задається в сигнатурі: `percent=10`.",
+      "Ціна зі знижкою: `price * (1 - percent / 100)`.",
+      "Обидва виклики зберіть у кортеж `(…, …)`."
+    ],
+    "explanation": "Параметри за замовчуванням роблять функцію гнучкою: типовий випадок записується коротко, рідкісний — через іменований аргумент."
+  },
+  {
+    "id": "py-func-args-total",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: функції",
+    "title": "Довільна кількість аргументів",
+    "statement": "Напишіть функцію `total(*numbers)`, що повертає суму всіх переданих чисел (для виклику без аргументів — 0). Збережіть у `result` кортеж: `total(1, 2, 3)`, `total()` і `total(*[10, 20, 30])`.",
+    "datasets": [],
+    "starter": "def total(*numbers):\n    ...\n\nresult = (total(1, 2, 3), total(), total(*[10, 20, 30]))\n",
+    "solution": "def total(*numbers):\n    return sum(numbers)\n\nresult = (total(1, 2, 3), total(), total(*[10, 20, 30]))",
+    "hints": [
+      "`*numbers` збирає позиційні аргументи в кортеж.",
+      "Суму кортежу повертає `sum()`; для порожнього набору вона дорівнює 0.",
+      "`total(*lst)` розпаковує список в аргументи."
+    ],
+    "explanation": "Зірочка під час визначення збирає аргументи, а під час виклику — розпаковує. Ті самі правила діють у `**` для словників."
+  },
+  {
+    "id": "py-func-kwargs-filter",
+    "type": "python",
+    "level": 3,
+    "topic": "Python: функції",
+    "title": "Фільтр за іменованими умовами",
+    "statement": "Напишіть функцію `select(rows, **conditions)`, яка повертає рядки (словники), у яких збігаються **всі** передані умови. Викличте `select(orders, channel=\"email\", status=\"completed\")` і збережіть у `result` список `id` відповідних замовлень.",
+    "datasets": [],
+    "starter": "orders = [\n    {\"id\": 1, \"channel\": \"email\", \"status\": \"completed\"},\n    {\"id\": 2, \"channel\": \"organic\", \"status\": \"completed\"},\n    {\"id\": 3, \"channel\": \"email\", \"status\": \"cancelled\"},\n    {\"id\": 4, \"channel\": \"email\", \"status\": \"completed\"},\n]\n\ndef select(rows, **conditions):\n    ...\n\nresult = [r[\"id\"] for r in select(orders, channel=\"email\", status=\"completed\")]\n",
+    "solution": "orders = [\n    {\"id\": 1, \"channel\": \"email\", \"status\": \"completed\"},\n    {\"id\": 2, \"channel\": \"organic\", \"status\": \"completed\"},\n    {\"id\": 3, \"channel\": \"email\", \"status\": \"cancelled\"},\n    {\"id\": 4, \"channel\": \"email\", \"status\": \"completed\"},\n]\ndef select(rows, **conditions):\n    return [r for r in rows if all(r.get(k) == v for k, v in conditions.items())]\n\nresult = [r[\"id\"] for r in select(orders, channel=\"email\", status=\"completed\")]",
+    "hints": [
+      "`**conditions` збере іменовані аргументи в словник.",
+      "Рядок підходить, якщо для кожної пари `ключ = значення` збігається `row.get(ключ)`.",
+      "Перевірку «для всіх умов» виражає `all(...)`."
+    ],
+    "explanation": "Такий прийом лежить в основі простих фільтрів і методів на кшталт `df.query`. `**kwargs` дозволяє передати будь-яку кількість умов."
+  },
+  {
+    "id": "py-func-stats-tuple",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: функції",
+    "title": "Функція з кількома результатами",
+    "statement": "Напишіть функцію `describe(values)`, яка повертає кортеж `(мінімум, максимум, середнє)`, середнє — округлене до 1 знака. Викличте її для `[450, 120, 990, 300]` і збережіть у `result`.",
+    "datasets": [],
+    "starter": "def describe(values):\n    ...\n\nresult = describe([450, 120, 990, 300])\n",
+    "solution": "def describe(values):\n    return min(values), max(values), round(sum(values) / len(values), 1)\n\nresult = describe([450, 120, 990, 300])",
+    "hints": [
+      "Функція може повернути кілька значень через кому.",
+      "Середнє: `sum(values) / len(values)`.",
+      "Кортеж, що повертається, можна одразу зберегти в `result`."
+    ],
+    "explanation": "Кілька значень через кому — це насправді кортеж, який викликаючий код може розпакувати: `low, high, mean = describe(...)`."
+  },
+  {
+    "id": "py-lambda-sort-orders",
+    "type": "python",
+    "level": 1,
+    "topic": "Python: lambda",
+    "title": "Сортування замовлень",
+    "statement": "Дано список замовлень `orders` (словники). Відсортуйте за спаданням суми і збережіть у `result` список `id` у такому порядку.",
+    "datasets": [],
+    "starter": "orders = [\n    {\"id\": 1, \"channel\": \"email\", \"amount\": 450},\n    {\"id\": 2, \"channel\": \"organic\", \"amount\": 1200},\n    {\"id\": 3, \"channel\": \"email\", \"amount\": 90},\n]\n\n# Ваш код\nresult = ...\n",
+    "solution": "orders = [\n    {\"id\": 1, \"channel\": \"email\", \"amount\": 450},\n    {\"id\": 2, \"channel\": \"organic\", \"amount\": 1200},\n    {\"id\": 3, \"channel\": \"email\", \"amount\": 90},\n]\nresult = [o[\"id\"] for o in sorted(orders, key=lambda o: o[\"amount\"], reverse=True)]",
+    "hints": [
+      "Для сортування словників потрібен параметр `key`.",
+      "`key=lambda o: o[\"amount\"]` обчислює ключ порівняння.",
+      "`reverse=True` — за спаданням."
+    ],
+    "explanation": "`sorted` не змінює вихідний список. Аналог у Pandas — `sort_values('amount', ascending=False)`."
+  },
+  {
+    "id": "py-lambda-max-channel",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: lambda",
+    "title": "Канал з найбільшою сумою замовлення",
+    "statement": "Зі списку `orders` знайдіть замовлення з найбільшою сумою і збережіть у `result` його канал (`channel`).",
+    "datasets": [],
+    "starter": "orders = [\n    {\"id\": 1, \"channel\": \"email\", \"amount\": 450},\n    {\"id\": 2, \"channel\": \"organic\", \"amount\": 1200},\n    {\"id\": 3, \"channel\": \"email\", \"amount\": 90},\n]\n\n# Ваш код\nresult = ...\n",
+    "solution": "orders = [\n    {\"id\": 1, \"channel\": \"email\", \"amount\": 450},\n    {\"id\": 2, \"channel\": \"organic\", \"amount\": 1200},\n    {\"id\": 3, \"channel\": \"email\", \"amount\": 90},\n]\nresult = max(orders, key=lambda o: o[\"amount\"])[\"channel\"]",
+    "hints": [
+      "`max` теж приймає `key`.",
+      "Функція `key` повертає суму замовлення.",
+      "`max(...)` поверне саме замовлення — візьміть з нього `channel`."
+    ],
+    "explanation": "Параметр `key` працює однаково в `sorted`, `min` і `max`."
+  },
+  {
+    "id": "py-lambda-multi-key",
+    "type": "python",
+    "level": 3,
+    "topic": "Python: lambda",
+    "title": "Сортування за двома полями",
+    "statement": "Відсортуйте `orders` спочатку за каналом (за алфавітом), потім за сумою за спаданням. Збережіть у `result` список `id` у отриманому порядку.",
+    "datasets": [],
+    "starter": "orders = [\n    {\"id\": 1, \"channel\": \"email\", \"amount\": 450},\n    {\"id\": 2, \"channel\": \"organic\", \"amount\": 1200},\n    {\"id\": 3, \"channel\": \"email\", \"amount\": 90},\n    {\"id\": 4, \"channel\": \"organic\", \"amount\": 300},\n]\n\n# Ваш код\nresult = ...\n",
+    "solution": "orders = [\n    {\"id\": 1, \"channel\": \"email\", \"amount\": 450},\n    {\"id\": 2, \"channel\": \"organic\", \"amount\": 1200},\n    {\"id\": 3, \"channel\": \"email\", \"amount\": 90},\n    {\"id\": 4, \"channel\": \"organic\", \"amount\": 300},\n]\nresult = [o[\"id\"] for o in sorted(orders, key=lambda o: (o[\"channel\"], -o[\"amount\"]))]",
+    "hints": [
+      "Для кількох полів ключ — кортеж.",
+      "Для спадання за числом поставте мінус: `-o[\"amount\"]`.",
+      "`key=lambda o: (o[\"channel\"], -o[\"amount\"])`."
+    ],
+    "explanation": "Кортежі порівнюються поелементно, тому ключ-кортеж реалізує сортування за кількома полями. Мінус інвертує порядок для чисел."
+  },
+  {
+    "id": "py-lambda-any-all",
+    "type": "python",
+    "level": 2,
+    "topic": "Python: генератори",
+    "title": "Перевірка якості даних",
+    "statement": "Дано список сум `amounts = [120, 450, 0, 990, -5]`. Збережіть у `result` словник: `\"has_negative\"` — чи є від’ємні, `\"all_positive\"` — чи всі додатні, `\"zeros\"` — скільки нульових значень.",
+    "datasets": [],
+    "starter": "amounts = [120, 450, 0, 990, -5]\n\n# Ваш код\nresult = ...\n",
+    "solution": "amounts = [120, 450, 0, 990, -5]\nresult = {\n    \"has_negative\": any(a < 0 for a in amounts),\n    \"all_positive\": all(a > 0 for a in amounts),\n    \"zeros\": sum(1 for a in amounts if a == 0),\n}",
+    "hints": [
+      "`any(умова for a in amounts)` — чи є хоча б одне.",
+      "`all(умова for a in amounts)` — чи всі.",
+      "Підрахунок за умовою — `sum(1 for a in amounts if ...)`."
+    ],
+    "explanation": "Перевірки `any`/`all` — швидкий спосіб валідувати дані перед розрахунком. У Pandas — `(s < 0).any()` і `(s > 0).all()`."
+  }
+]
