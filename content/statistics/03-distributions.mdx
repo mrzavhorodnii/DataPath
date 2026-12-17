@@ -47,9 +47,32 @@ prerequisites:
 
 У ShopFlow майже нормально розподілений вік користувачів `users.age` (якщо попередньо очистити нереалістичні баги поза межами `14–100` років). Перевіримо, наскільки близько реальні дані лягають на дзвін `stats.norm`:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Нормальна модель для віку користувачів ShopFlow"
+  defaultTab="python"
+  compare={false}
   datasets={["users"]}
-  code={`import numpy as np
+  sql={`WITH clean AS (
+  SELECT age::double precision AS age
+  FROM users
+  WHERE age BETWEEN 14 AND 100
+),
+stats AS (
+  SELECT count(*) AS n,
+         avg(age) AS m,
+         stddev_samp(age) AS s
+  FROM clean
+)
+SELECT s.n,
+       round(s.m::numeric, 1) AS mean_age,
+       round(s.s::numeric, 1) AS std_age,
+       round(100.0 * count(*) FILTER (WHERE c.age < 25) / count(*), 1) AS actual_lt_25_pct,
+       round((50.0 * (1 + erf((25.0 - s.m) / (s.s * sqrt(2.0)))))::numeric, 1) AS model_lt_25_pct,
+       round(100.0 * count(*) FILTER (WHERE c.age BETWEEN s.m - 2 * s.s AND s.m + 2 * s.s) / count(*), 1) AS within_2s_pct
+FROM clean c
+CROSS JOIN stats s
+GROUP BY s.n, s.m, s.s;`}
+  python={`import numpy as np
 import matplotlib.pyplot as plt
 from scipy import stats
 
@@ -90,9 +113,78 @@ plt.show()`}
 
 Перевіримо всі три моделі на живих даних ShopFlow:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Біноміальна, пуассонівська та експоненційна моделі на даних ShopFlow"
+  defaultTab="python"
+  compare={false}
   datasets={["orders", "ab_test_results"]}
-  code={`import pandas as pd
+  sql={`-- 1. Біноміальна модель: група A checkout_redesign, P(>= 200 конверсій)
+WITH ab_a AS (
+  SELECT count(*)::double precision AS n,
+         sum(converted::int)::double precision AS x,
+         avg(converted::int)::double precision AS p
+  FROM ab_test_results
+  WHERE experiment = 'checkout_redesign' AND group_name = 'A'
+)
+SELECT n::int AS n_a,
+       round(p::numeric, 4) AS p_a,
+       round((n * p)::numeric) AS expected_conv,
+       round((1.0 - sum(
+         exp(lgamma(n + 1.0) - lgamma(k + 1.0) - lgamma(n - k + 1.0)
+             + k * ln(p) + (n - k) * ln(1.0 - p))
+       ))::numeric, 4) AS p_ge_200
+FROM ab_a
+CROSS JOIN generate_series(0, 199) AS k
+GROUP BY n, p;
+
+-- 2. Пуассон: замовлення в денну годину (12–16 год) за тиждень 3–9 листопада 2025
+WITH hours AS (
+  SELECT h
+  FROM generate_series(timestamp '2025-11-03 00:00', timestamp '2025-11-09 23:00', interval '1 hour') AS h
+  WHERE extract(hour FROM h) IN (12, 13, 14, 15)
+),
+day_hours AS (
+  SELECT h.h, count(o.id) AS cnt
+  FROM hours h
+  LEFT JOIN orders o
+    ON date_trunc('hour', o.ordered_at) = h.h
+   AND o.ordered_at >= '2025-11-03' AND o.ordered_at < '2025-11-10'
+  GROUP BY h.h
+),
+lam AS (
+  SELECT avg(cnt)::double precision AS mean_h,
+         var_samp(cnt)::double precision AS var_h
+  FROM day_hours
+)
+SELECT round(mean_h::numeric, 2) AS mean_per_hour,
+       round(var_h::numeric, 2) AS var_per_hour,
+       round((1.0 - sum(exp(-mean_h) * power(mean_h, k) / factorial(k)))::numeric, 4) AS p_ge_8
+FROM lam
+CROSS JOIN generate_series(0, 7) AS k
+GROUP BY mean_h, var_h;
+
+-- 3. Експоненційна модель: паузи > 5 хв у грудні (12–16 год)
+WITH dec_orders AS (
+  SELECT ordered_at
+  FROM orders
+  WHERE ordered_at >= '2025-12-01' AND ordered_at < '2026-01-01'
+),
+gaps AS (
+  SELECT ordered_at,
+         extract(epoch FROM ordered_at - lag(ordered_at) OVER (ORDER BY ordered_at)) / 60.0 AS gap
+  FROM dec_orders
+),
+win AS (
+  SELECT gap
+  FROM gaps
+  WHERE extract(hour FROM ordered_at) BETWEEN 12 AND 15
+    AND gap < 240
+)
+SELECT round(avg(gap)::numeric, 1) AS mean_gap_min,
+       round(100.0 * count(*) FILTER (WHERE gap > 5) / count(*), 1) AS actual_gt_5m_pct,
+       round((100.0 * exp(-5.0 / avg(gap)))::numeric, 1) AS model_gt_5m_pct
+FROM win;`}
+  python={`import pandas as pd
 from scipy import stats
 
 # 1. Біноміальний: група A checkout_redesign
@@ -152,9 +244,34 @@ p_big = dist.sf(20_000)
 
 Перевіримо, як логарифм вирівнює чеки ShopFlow і наскільки близько `stats.lognorm` потрапляє у фактичну частку великих замовлень:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Логнормальна модель для чеків ShopFlow"
+  defaultTab="python"
+  compare={false}
   datasets={["orders", "order_items"]}
-  code={`import numpy as np
+  sql={`WITH checks AS (
+  SELECT o.id AS order_id,
+         sum(i.quantity * i.unit_price - i.discount)::double precision AS total,
+         ln(sum(i.quantity * i.unit_price - i.discount)::double precision) AS log_total
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY o.id
+),
+s AS (
+  SELECT avg(total) AS m, stddev_samp(total) AS sd,
+         avg(log_total) AS ml, stddev_samp(log_total) AS sdl
+  FROM checks
+)
+SELECT round(avg(power((c.total - s.m) / s.sd, 3))::numeric, 2) AS skew_raw,
+       round(avg(power((c.log_total - s.ml) / s.sdl, 3))::numeric, 2) AS skew_ln,
+       round((50.0 * (1 + erf((0.0 - s.m) / (s.sd * sqrt(2.0)))))::numeric, 1) AS norm_p_neg_pct,
+       round(100.0 * count(*) FILTER (WHERE c.total > 20000) / count(*), 1) AS actual_gt_20k_pct,
+       round((50.0 * erfc((ln(20000.0) - s.ml) / (s.sdl * sqrt(2.0))))::numeric, 1) AS lognorm_p_gt_20k_pct
+FROM checks c
+CROSS JOIN s
+GROUP BY s.m, s.sd, s.ml, s.sdl;`}
+  python={`import numpy as np
 import matplotlib.pyplot as plt
 from scipy import stats
 

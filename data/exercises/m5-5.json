@@ -17,7 +17,19 @@
       "CTR = `clicks / imp * 100`, округліть до 2 знаків."
     ],
     "explanation": "Найбільш клікабельний канал — paid_search (4,53%), найслабший — social_ads (1,11%).",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для рекламних даних 2025 року (`marketing_spend`, `date` від 1 січня до 31 грудня 2025) знайдіть за каналами CTR = кліки / покази × 100 (2 знаки). Канали без показів (`sum(impressions) = 0`) виключіть. Поверніть таблицю `channel`, `ctr_pct`; відсортуйте за `channel`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT channel,\n       round(100.0 * sum(clicks) / sum(impressions), 2) AS ctr_pct\nFROM marketing_spend\nWHERE date >= '2025-01-01' AND date < '2026-01-01'\nGROUP BY channel\nHAVING sum(impressions) > 0\nORDER BY channel;",
+      "hints": [
+        "Відфільтруйте 2025 рік у `WHERE` і згрупуйте за `channel`.",
+        "Канали без показів приберіть через `HAVING sum(impressions) > 0`.",
+        "CTR = `round(100.0 * sum(clicks) / sum(impressions), 2)`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-cpc-monthly",
@@ -37,7 +49,19 @@
       "CPC місяця = сума витрат / сума кліків (не середнє денних CPC!)."
     ],
     "explanation": "CPC рахують як відношення сум: усереднення денних значень помиляється через різні обсяги.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для каналу `paid_search` у 2025 році за місяцями (`to_char(date, 'YYYY-MM')`) знайдіть CPC = сума витрат / сума кліків (1 знак). Поверніть таблицю `month`, `cpc`; відсортуйте за `month`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT to_char(date, 'YYYY-MM') AS month,\n       round(sum(spend) / sum(clicks), 1) AS cpc\nFROM marketing_spend\nWHERE channel = 'paid_search'\n  AND date >= '2025-01-01' AND date < '2026-01-01'\nGROUP BY 1\nORDER BY 1;",
+      "hints": [
+        "Відберіть `channel = 'paid_search'` і 2025 рік.",
+        "Місяць задайте через `to_char(date, 'YYYY-MM')`.",
+        "CPC місяця — `round(sum(spend) / sum(clicks), 1)` (відношення сум, а не середнє денних CPC)."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-cpa-formula",
@@ -56,7 +80,18 @@
       "CPC = spend / clicks, CTR = clicks / impressions (частка).",
       "CPM = spend / impressions × 1000 і `CPC × CTR × 1000`."
     ],
-    "explanation": "Тотожність CPM = CPC × CTR × 1000 показує, що ціна показу складається з ціни кліку та клікабельності."
+    "explanation": "Тотожність CPM = CPC × CTR × 1000 показує, що ціна показу складається з ціни кліку та клікабельності.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для каналу `paid_search` за 2025 рік порахуйте CPM напряму (`spend / impressions × 1000`) і через CPC та CTR (`CPC × CTR × 1000`, де `CPC = spend / clicks`, `CTR = clicks / impressions`). Поверніть одним рядком стовпці `cpm`, `from_cpc_ctr`, округлені до цілого — вони мають збігтися.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH t AS (\n  SELECT sum(spend) AS spend,\n         sum(impressions)::numeric AS imp,\n         sum(clicks)::numeric AS clicks\n  FROM marketing_spend\n  WHERE channel = 'paid_search'\n    AND date >= '2025-01-01' AND date < '2026-01-01'\n)\nSELECT round(1000.0 * spend / imp) AS cpm,\n       round((spend / clicks) * (clicks / imp) * 1000.0) AS from_cpc_ctr\nFROM t;",
+      "hints": [
+        "У CTE підсумуйте `spend`, `impressions` і `clicks` для `paid_search` за 2025 рік.",
+        "Приведіть `impressions` і `clicks` до `::numeric`, щоб ділення не було цілочисельним.",
+        "Порахуйте `1000.0 * spend / imp` і `(spend / clicks) * (clicks / imp) * 1000.0`."
+      ]
+    }
   },
   {
     "id": "m5-sql-cpm-channel",
@@ -74,7 +109,21 @@
       "Канали без показів приберіть через `HAVING sum(impressions) > 0`."
     ],
     "explanation": "Умова за агрегатом — `HAVING`; вона прибирає referral, у якого немає показів.",
-    "ordered": true
+    "ordered": true,
+    "python": {
+      "datasets": [
+        "marketing_spend"
+      ],
+      "statement": "За 2025 рік за каналами реклами порахуйте `cpm = 1000 * сума витрат / сума показів` (округліть до цілого). Канали без показів виключіть. Збережіть у `result` таблицю `channel`, `cpm`, відсортовану за `channel`.",
+      "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+      "solution": "import pandas as pd\n\nms = marketing_spend[(marketing_spend[\"date\"] >= \"2025-01-01\") & (marketing_spend[\"date\"] < \"2026-01-01\")]\ng = ms.groupby(\"channel\").agg(spend=(\"spend\", \"sum\"), imp=(\"impressions\", \"sum\")).reset_index()\ng = g[g[\"imp\"] > 0]\ng[\"cpm\"] = (1000 * g[\"spend\"] / g[\"imp\"]).round()\nresult = g[[\"channel\", \"cpm\"]].sort_values(\"channel\").reset_index(drop=True)",
+      "hints": [
+        "Залиште 2025 рік і згрупуйте `marketing_spend` за `channel`.",
+        "Відфільтруйте канали, де `sum(impressions) > 0`.",
+        "Порахуйте `cpm = (1000 * spend / imp).round()` і відсортуйте за `channel`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-cac-channel",
@@ -95,7 +144,19 @@
       "CAC = spend / users, округліть."
     ],
     "explanation": "Найдорожчий клієнт — із affiliate (4 631 ₴), найдешевший — з e-mail (417 ₴).",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для користувачів, зареєстрованих з 1 січня по 2 жовтня 2025 (`registered_at >= '2025-01-01' AND registered_at < '2025-10-03'`), та витрат `marketing_spend` за той самий період (`date <= '2025-10-02'`) знайдіть CAC = витрати / кількість користувачів за платними каналами (де є витрати). Поверніть таблицю `channel`, `users`, `cac` (до цілого); відсортуйте за `channel`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH u AS (\n  SELECT acquisition_channel AS channel, count(*) AS users\n  FROM users\n  WHERE registered_at >= '2025-01-01' AND registered_at < '2025-10-03'\n  GROUP BY 1\n),\ns AS (\n  SELECT channel, sum(spend) AS spend\n  FROM marketing_spend\n  WHERE date >= '2025-01-01' AND date <= '2025-10-02'\n  GROUP BY 1\n)\nSELECT s.channel,\n       u.users,\n       round(s.spend / u.users) AS cac\nFROM s\nJOIN u USING (channel)\nORDER BY s.channel;",
+      "hints": [
+        "У першому CTE порахуйте кількість користувачів за `acquisition_channel` за потрібний період.",
+        "У другому CTE підсумуйте `spend` за `channel` у `marketing_spend`.",
+        "`INNER JOIN` за каналом залишить лише платні канали; порахуйте `round(s.spend / u.users)`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-roas-channel",
@@ -118,7 +179,19 @@
       "ROAS = виручка за 90 днів / витрати; органіку (без витрат) приберіть `dropna()`."
     ],
     "explanation": "ROAS від 5,9 (affiliate) до 102 (e-mail): усі платні канали окупаються за виручкою багаторазово.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для когорти користувачів, зареєстрованих з 1 січня по 2 жовтня 2025, та витрат `marketing_spend` за той самий період порахуйте виручку за 90 днів після реєстрації (`ordered_at < registered_at + interval '90 days'`, виконані замовлення). Поверніть таблицю `channel`, `roas` (виручка за 90 днів / витрати, 2 знаки) для платних каналів; відсортуйте за `channel`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH s AS (\n  SELECT channel, sum(spend) AS spend\n  FROM marketing_spend\n  WHERE date >= '2025-01-01' AND date <= '2025-10-02'\n  GROUP BY channel\n),\nrev AS (\n  SELECT u.acquisition_channel AS channel,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM users u\n  JOIN orders o ON o.user_id = u.id\n  JOIN order_items i ON i.order_id = o.id\n  WHERE u.registered_at >= '2025-01-01' AND u.registered_at < '2025-10-03'\n    AND o.status = 'completed'\n    AND o.ordered_at < u.registered_at + interval '90 days'\n  GROUP BY 1\n)\nSELECT s.channel,\n       round(r.revenue / s.spend, 2) AS roas\nFROM s\nJOIN rev r USING (channel)\nORDER BY s.channel;",
+      "hints": [
+        "У CTE `s` підсумуйте витрати за каналами з 1 січня по 2 жовтня 2025.",
+        "У CTE `rev` з’єднайте `users`, виконані `orders` (у вікні `ordered_at < registered_at + interval '90 days'`) і `order_items`.",
+        "З’єднайте `s` і `rev` за `channel` та порахуйте `round(r.revenue / s.spend, 2)`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-breakeven-roas",
@@ -139,7 +212,18 @@
       "Беззбитковий ROAS = 1 / маржа.",
       "Округліть значення."
     ],
-    "explanation": "Маржа 38,4% → беззбитковий ROAS ≈ 2,6: поки ROAS вищий, реклама приносить прибуток."
+    "explanation": "Маржа 38,4% → беззбитковий ROAS ≈ 2,6: поки ROAS вищий, реклама приносить прибуток.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Валова маржа магазину — частка виручки після собівартості (виконані замовлення, позиції з `products.cost IS NOT NULL`). Реклама окупається за валовим прибутком, коли `ROAS × маржа = 1`. Поверніть одним рядком стовпці `margin_pct` (маржа у відсотках, 1 знак) і `breakeven_roas` (`1 / маржа`, 1 знак).",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH t AS (\n  SELECT 1 - sum(i.quantity * p.cost) / sum(i.quantity * i.unit_price - i.discount) AS margin\n  FROM order_items i\n  JOIN orders o ON o.id = i.order_id\n  JOIN products p ON p.id = i.product_id\n  WHERE o.status = 'completed' AND p.cost IS NOT NULL\n)\nSELECT round(100.0 * margin, 1) AS margin_pct,\n       round(1.0 / margin, 1) AS breakeven_roas\nFROM t;",
+      "hints": [
+        "У CTE порахуйте валову маржу як частку: `1 - sum(quantity * cost) / sum(quantity * unit_price - discount)`.",
+        "Не забудьте умови `o.status = 'completed'` і `p.cost IS NOT NULL`.",
+        "У зовнішньому запиті виведіть `round(100.0 * margin, 1)` і `round(1.0 / margin, 1)`."
+      ]
+    }
   },
   {
     "id": "m5-sql-spend-channel",
@@ -157,6 +241,20 @@
       "Частку помножте на 100, округліть; відсортуйте за сумою за спаданням."
     ],
     "explanation": "Віконна функція над агрегатом дає змогу порахувати частку в одному запиті.",
-    "ordered": true
+    "ordered": true,
+    "python": {
+      "datasets": [
+        "marketing_spend"
+      ],
+      "statement": "Для періоду з 1 січня по 2 жовтня 2025 (включно) порахуйте за каналами суму витрат (`spend`, округлену до цілого) і частку каналу в загальних витратах у відсотках (`share_pct`, 1 знак). Збережіть у `result` таблицю `channel`, `spend`, `share_pct`, відсортовану за `spend` за спаданням.",
+      "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+      "solution": "import pandas as pd\n\nms = marketing_spend[(marketing_spend[\"date\"] >= \"2025-01-01\") & (marketing_spend[\"date\"] <= \"2025-10-02\")]\ng = ms.groupby(\"channel\")[\"spend\"].sum().reset_index()\ng[\"share_pct\"] = (g[\"spend\"] / g[\"spend\"].sum() * 100).round(1)\ng = g.sort_values(\"spend\", ascending=False).reset_index(drop=True)\ng[\"spend\"] = g[\"spend\"].round()\nresult = g[[\"channel\", \"spend\", \"share_pct\"]]",
+      "hints": [
+        "Відфільтруйте `marketing_spend` за датами та згрупуйте за `channel` із сумою `spend`.",
+        "Частка — `spend / spend.sum() * 100`, округліть до 1 знаку.",
+        "Відсортуйте за `spend` за спаданням і округліть `spend` до цілого."
+      ],
+      "ordered": true
+    }
   }
 ]

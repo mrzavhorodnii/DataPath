@@ -27,6 +27,20 @@ function validate(ex: Exercise, file: string) {
     if (!ex.starter && ex.starter !== "") throw new Error(`${where}: потрібен starter`);
     if (!ex.solution?.trim()) throw new Error(`${where}: потрібен solution`);
   }
+  if (ex.type === "python" && ex.sql) {
+    const v = ex.sql;
+    if (!["shopflow", "toy", "empty"].includes(v.dataset)) throw new Error(`${where}: sql.dataset має бути shopflow, toy або empty`);
+    if (!v.starter && v.starter !== "") throw new Error(`${where}: потрібен sql.starter`);
+    if (!v.solution?.trim()) throw new Error(`${where}: потрібен sql.solution`);
+    if (!Array.isArray(v.hints) || v.hints.length !== 3) throw new Error(`${where}: потрібно рівно три sql.hints`);
+  }
+  if (ex.type === "sql" && ex.python) {
+    const v = ex.python;
+    if (!Array.isArray(v.datasets)) throw new Error(`${where}: потрібен масив python.datasets`);
+    if (!v.starter && v.starter !== "") throw new Error(`${where}: потрібен python.starter`);
+    if (!v.solution?.trim()) throw new Error(`${where}: потрібен python.solution`);
+    if (!Array.isArray(v.hints) || v.hints.length !== 3) throw new Error(`${where}: потрібно рівно три python.hints`);
+  }
   if (ex.type === "excel" && (!ex.data?.length || !ex.answerRange || !ex.solution)) {
     throw new Error(`${where}: для Excel потрібні data, answerRange і solution`);
   }

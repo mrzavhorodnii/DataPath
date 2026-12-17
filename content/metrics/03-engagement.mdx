@@ -119,9 +119,35 @@ median_dur, p90_dur, bounce_pct = dur.median(), dur.quantile(0.9), (dur == 0).me
 
 Перевіримо масштаб обох пасток прямо на грудневих даних ShopFlow:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Якість логів і розподіл тривалості сесій (грудень 2025)"
+  compare={false}
+  defaultTab="python"
   datasets={["events"]}
-  code={`import pandas as pd
+  sql={`WITH dec AS (
+  SELECT user_id, session_id, event_ts, event_type, product_id
+  FROM events
+  WHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01'
+),
+clean AS (
+  SELECT DISTINCT user_id, session_id, event_ts, event_type, product_id
+  FROM dec
+),
+dur AS (
+  SELECT session_id,
+         extract(epoch FROM max(event_ts) - min(event_ts)) AS sec
+  FROM clean
+  GROUP BY session_id
+)
+SELECT (SELECT count(*) FROM dec) - (SELECT count(*) FROM clean) AS exact_dups,
+       (SELECT count(*) FROM dec WHERE event_type = 'view_item' AND product_id IS NULL) AS null_product_views,
+       round(100.0 * count(*) FILTER (WHERE sec = 0) / count(*), 1) AS zero_sec_pct,
+       round(avg(sec)::numeric, 1) AS mean_sec,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY sec)::numeric, 1) AS p50_sec,
+       round(percentile_cont(0.9) WITHIN GROUP (ORDER BY sec)::numeric, 1) AS p90_sec,
+       round(max(sec)::numeric, 1) AS max_sec
+FROM dur;`}
+  python={`import pandas as pd
 
 dec = events[(events["event_ts"] >= "2025-12-01") & (events["event_ts"] < "2026-01-01")]
 dup_cols = ["user_id", "session_id", "event_ts", "event_type", "product_id"]

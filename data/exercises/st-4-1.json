@@ -18,7 +18,18 @@
       "`result = {\"mean\": round(check.mean()), \"median\": round(check.median())}`"
     ],
     "explanation": "Середнє (8918) майже вдвічі вище за медіану (4491): розподіл суми замовлення зсунутий праворуч.",
-    "altSolution": "import numpy as np\n\no = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\ndone = o[o[\"status\"] == \"completed\"]\ntotals = (done[\"quantity\"] * done[\"unit_price\"] - done[\"discount\"]).groupby(done[\"order_id\"]).sum().to_numpy()\nresult = {\"mean\": round(float(np.mean(totals))), \"median\": round(float(np.median(totals)))}"
+    "altSolution": "import numpy as np\n\no = order_items.merge(orders[[\"id\", \"status\"]], left_on=\"order_id\", right_on=\"id\")\ndone = o[o[\"status\"] == \"completed\"]\ntotals = (done[\"quantity\"] * done[\"unit_price\"] - done[\"discount\"]).groupby(done[\"order_id\"]).sum().to_numpy()\nresult = {\"mean\": round(float(np.mean(totals))), \"median\": round(float(np.median(totals)))}",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Сума замовлення — це сума `quantity * unit_price - discount` по позиціях. У CTE `check_totals` уже пораховано суму кожного **виконаного** замовлення (`status = 'completed'`). Поверніть одним рядком стовпці `mean` і `median` — середнє і медіану суми замовлення, округлені до цілого.",
+      "starter": "WITH check_totals AS (\n  SELECT o.id AS order_id,\n         sum(i.quantity * i.unit_price - i.discount) AS total\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id\n)\n-- Ваш запит\n",
+      "solution": "WITH check_totals AS (\n  SELECT o.id AS order_id,\n         sum(i.quantity * i.unit_price - i.discount) AS total\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id\n)\nSELECT round(avg(total)) AS mean,\n       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY total)::numeric) AS median\nFROM check_totals;",
+      "hints": [
+        "Середнє рахує агрегат `avg(total)`.",
+        "Медіана в PostgreSQL — `percentile_cont(0.5) WITHIN GROUP (ORDER BY total)`.",
+        "Перед `round(...)` приведіть медіану до `::numeric`."
+      ]
+    }
   },
   {
     "id": "st-below-mean-share",
@@ -38,7 +49,18 @@
       "Середнє булевих значень — це частка True.",
       "Помножте частку на 100 і округліть: `round(..., 1)`."
     ],
-    "explanation": "Коли більшість значень нижче за середнє — це ознака правого хвоста: невелика кількість великих замовлень тягне середнє вгору."
+    "explanation": "Коли більшість значень нижче за середнє — це ознака правого хвоста: невелика кількість великих замовлень тягне середнє вгору.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `check_totals` пораховано суму кожного **виконаного** замовлення. Поверніть один стовпець `below_mean_pct` — відсоток замовлень, чия сума **менша за середнє**, округлений до одного знака після коми.",
+      "starter": "WITH check_totals AS (\n  SELECT o.id AS order_id,\n         sum(i.quantity * i.unit_price - i.discount) AS total\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id\n)\n-- Ваш запит\n",
+      "solution": "WITH check_totals AS (\n  SELECT o.id AS order_id,\n         sum(i.quantity * i.unit_price - i.discount) AS total\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id\n)\nSELECT round(\n         100.0 * count(*) FILTER (WHERE total < (SELECT avg(total) FROM check_totals))\n         / count(*),\n         1\n       ) AS below_mean_pct\nFROM check_totals;",
+      "hints": [
+        "Середній чек можна отримати скалярним підзапитом `(SELECT avg(total) FROM check_totals)`.",
+        "Кількість замовлень нижче середнього: `count(*) FILTER (WHERE total < (...))`.",
+        "Поділіть на `count(*)`, помножте на `100.0` і округліть до 1 знака."
+      ]
+    }
   },
   {
     "id": "st-weighted-aov",
@@ -58,7 +80,18 @@
       "Середній чек платформи = виручка / замовлення. «Середнє середніх» — `.mean()` по цьому стовпцю.",
       "Чесний — сумарна виручка, поділена на сумарну кількість замовлень."
     ],
-    "explanation": "Усереднювати готові середні без ваг не можна: чесне значення — відношення сум (чисельник і знаменник рахуються окремо)."
+    "explanation": "Усереднювати готові середні без ваг не можна: чесне значення — відношення сум (чисельник і знаменник рахуються окремо).",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для виконаних замовлень порахуйте виручку (`quantity * unit_price - discount`) і кількість замовлень за платформами `orders.platform`. Поверніть одним рядком стовпці `mean_of_means` («середнє середніх чеків за платформами») і `weighted` (чесний середній чек: уся виручка / усі замовлення), округлені до цілого.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH g AS (\n  SELECT o.platform,\n         count(DISTINCT o.id) AS orders,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.platform\n)\nSELECT round(avg(revenue / orders)) AS mean_of_means,\n       round(sum(revenue) / sum(orders)) AS weighted\nFROM g;",
+      "hints": [
+        "У CTE згрупуйте виконані замовлення за `o.platform`, порахуйте `count(DISTINCT o.id)` і `sum(revenue)`.",
+        "«Середнє середніх» — `avg(revenue / orders)` по рядках CTE.",
+        "Чесний середній чек — `sum(revenue) / sum(orders)`."
+      ]
+    }
   },
   {
     "id": "st-mode-payment",
@@ -78,7 +111,19 @@
       "`lambda s: s.mode().iloc[0]` бере першу моду; наприкінці `reset_index()`."
     ],
     "explanation": "Мода — єдина «середина» для категорій; для груп її доводиться обчислювати всередині `agg`.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для кожної платформи (`orders.platform`) знайдіть найчастіший спосіб оплати (`payment_method`). Поверніть таблицю `platform`, `payment_method`; відсортуйте за `platform`. (За рівних частот `mode() WITHIN GROUP (ORDER BY payment_method)` повертає перше значення за алфавітом.)",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT platform,\n       mode() WITHIN GROUP (ORDER BY payment_method) AS payment_method\nFROM orders\nGROUP BY platform\nORDER BY platform;",
+      "hints": [
+        "У PostgreSQL мода обчислюється впорядкованим агрегатом `mode() WITHIN GROUP (ORDER BY ...)`.",
+        "Згрупуйте таблицю `orders` за `platform`.",
+        "Відсортуйте результат за `platform`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "st-std-check",
@@ -98,7 +143,18 @@
       "У NumPy передавайте масив: `check.to_numpy()`.",
       "Огорніть значення в `round(..., 1)` і складіть словник."
     ],
-    "explanation": "Різниця ddof на 25 тисячах значень мала (11 716,4 проти 11 716,1), але на малих вибірках вона помітна."
+    "explanation": "Різниця ddof на 25 тисячах значень мала (11 716,4 проти 11 716,1), але на малих вибірках вона помітна.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `check_totals` — сума кожного виконаного замовлення. Поверніть одним рядком стовпці `sample` (вибіркове стандартне відхилення `stddev_samp`) і `population` («генеральне» `stddev_pop`), обидва округліть до одного знака після коми.",
+      "starter": "WITH check_totals AS (\n  SELECT o.id AS order_id,\n         sum(i.quantity * i.unit_price - i.discount) AS total\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id\n)\n-- Ваш запит\n",
+      "solution": "WITH check_totals AS (\n  SELECT o.id AS order_id,\n         sum(i.quantity * i.unit_price - i.discount) AS total\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id\n)\nSELECT round(stddev_samp(total)::numeric, 1) AS sample,\n       round(stddev_pop(total)::numeric, 1) AS population\nFROM check_totals;",
+      "hints": [
+        "Вибіркове стандартне відхилення (`ddof=1`) — `stddev_samp(total)`.",
+        "Генеральне (`ddof=0`) — `stddev_pop(total)`.",
+        "Округліть обидва значення: `round(...::numeric, 1)`."
+      ]
+    }
   },
   {
     "id": "st-iqr-check",
@@ -118,7 +174,18 @@
       "Можна передати список: `check.quantile([0.25, 0.75])`.",
       "`round(q3 - q1)`."
     ],
-    "explanation": "Половина замовлень лежить у коридорі шириною близько 8 809 ₴ — це стійка міра розкиду."
+    "explanation": "Половина замовлень лежить у коридорі шириною близько 8 809 ₴ — це стійка міра розкиду.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `check_totals` — сума кожного виконаного замовлення. Поверніть один стовпець `iqr` — міжквартильний розмах (`Q3 − Q1`), округлений до цілого.",
+      "starter": "WITH check_totals AS (\n  SELECT o.id AS order_id,\n         sum(i.quantity * i.unit_price - i.discount) AS total\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id\n)\n-- Ваш запит\n",
+      "solution": "WITH check_totals AS (\n  SELECT o.id AS order_id,\n         sum(i.quantity * i.unit_price - i.discount) AS total\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id\n)\nSELECT round((\n         percentile_cont(0.75) WITHIN GROUP (ORDER BY total)\n         - percentile_cont(0.25) WITHIN GROUP (ORDER BY total)\n       )::numeric) AS iqr\nFROM check_totals;",
+      "hints": [
+        "Перший і третій квартилі: `percentile_cont(0.25)` і `percentile_cont(0.75)` з `WITHIN GROUP (ORDER BY total)`.",
+        "Відніміть `Q1` від `Q3`.",
+        "Приведіть до `::numeric` і округліть до цілого."
+      ]
+    }
   },
   {
     "id": "st-cv-category",
@@ -138,7 +205,19 @@
       "Сортування за двома стовпцями: `sort_values([\"cv\", \"category\"], ascending=[False, True])`."
     ],
     "explanation": "CV безрозмірний, тому підходить для порівняння розкиду в категоріях з різним рівнем цін.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для кожної категорії `products.category` порахуйте коефіцієнт варіації ціни: `stddev_samp(price) / avg(price)`. Поверніть таблицю `category`, `cv` (округліть `cv` до 2 знаків); відсортуйте за `cv` за спаданням, потім за `category`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT category,\n       round((stddev_samp(price) / avg(price))::numeric, 2) AS cv\nFROM products\nGROUP BY category\nORDER BY cv DESC, category;",
+      "hints": [
+        "Згрупуйте таблицю `products` за `category`.",
+        "Коефіцієнт варіації — `stddev_samp(price) / avg(price)`, округлений до 2 знаків.",
+        "Сортування: `ORDER BY cv DESC, category`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "st-age-sigma",
@@ -157,7 +236,18 @@
       "Межі: `m - 2 * s` і `m + 2 * s`.",
       "Частка — середнє булевої маски, помножене на 100."
     ],
-    "explanation": "97,3% близько до «правила 95%» для нормального розподілу: вік поводиться майже нормально."
+    "explanation": "97,3% близько до «правила 95%» для нормального розподілу: вік поводиться майже нормально.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У `users.age` трапляються пропуски й нереальні значення. Залиште лише вік від 14 до 100 років включно. Поверніть один стовпець `within_2sigma_pct` — відсоток користувачів, чий вік потрапляє строго в інтервал `середнє ± 2σ` (`σ = stddev_samp(age)`), округлений до одного знака.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH clean AS (\n  SELECT age::double precision AS age\n  FROM users\n  WHERE age BETWEEN 14 AND 100\n),\nstats AS (\n  SELECT avg(age) AS m, stddev_samp(age) AS s FROM clean\n)\nSELECT round(\n         100.0 * count(*) FILTER (WHERE c.age > s.m - 2 * s.s AND c.age < s.m + 2 * s.s)\n         / count(*),\n         1\n       ) AS within_2sigma_pct\nFROM clean c\nCROSS JOIN stats s;",
+      "hints": [
+        "У CTE `clean` відберіть `WHERE age BETWEEN 14 AND 100` (пропуски відсіються автоматично).",
+        "У другому CTE порахуйте `avg(age)` і `stddev_samp(age)`.",
+        "З’єднайте їх через `CROSS JOIN` і порахуйте частку з `FILTER (WHERE age > m - 2 * s AND age < m + 2 * s)`."
+      ]
+    }
   },
   {
     "id": "st-whisker-upper",
@@ -177,7 +267,18 @@
       "Відфільтруйте `check[check <= upper]`.",
       "Візьміть `max()` і округліть."
     ],
-    "explanation": "Вус закінчується не на самій межі, а на останньому реальному значенні під нею."
+    "explanation": "Вус закінчується не на самій межі, а на останньому реальному значенні під нею.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `check_totals` — сума кожного виконаного замовлення. Верхній «вус» скриньки закінчується на **найбільшому значенні, що не перевищує** `Q3 + 1,5·IQR`. Поверніть один стовпець `upper_whisker`, округлений до цілого.",
+      "starter": "WITH check_totals AS (\n  SELECT o.id AS order_id,\n         sum(i.quantity * i.unit_price - i.discount) AS total\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id\n)\n-- Ваш запит\n",
+      "solution": "WITH check_totals AS (\n  SELECT o.id AS order_id,\n         sum(i.quantity * i.unit_price - i.discount) AS total\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id\n),\nbounds AS (\n  SELECT percentile_cont(0.75) WITHIN GROUP (ORDER BY total)\n         + 1.5 * (\n           percentile_cont(0.75) WITHIN GROUP (ORDER BY total)\n           - percentile_cont(0.25) WITHIN GROUP (ORDER BY total)\n         ) AS upper_fence\n  FROM check_totals\n)\nSELECT round(max(c.total)) AS upper_whisker\nFROM check_totals c\nCROSS JOIN bounds b\nWHERE c.total <= b.upper_fence;",
+      "hints": [
+        "У CTE `bounds` порахуйте верхню межу `Q3 + 1.5 * (Q3 - Q1)` через `percentile_cont`.",
+        "Відфільтруйте замовлення умовою `c.total <= b.upper_fence`.",
+        "Візьміть `round(max(c.total))`."
+      ]
+    }
   },
   {
     "id": "st-outlier-share",
@@ -198,7 +299,19 @@
       "`groupby(\"platform\")[\"outlier\"].mean() * 100`, потім `round(1)` і `reset_index()`."
     ],
     "explanation": "Спільна межа дає змогу порівнювати платформи за часткою великих замовлень; різниця між ними невелика.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `t` — сума і платформа кожного виконаного замовлення. За **загальним** правилом IQR (межі рахуються за всіма замовленнями разом) знайдіть викиди згори (`total > Q3 + 1,5·IQR`). Поверніть таблицю `platform`, `outlier_pct` (відсоток викидів серед замовлень платформи, 1 знак); відсортуйте за `platform`.",
+      "starter": "WITH t AS (\n  SELECT o.id AS order_id,\n         o.platform,\n         sum(i.quantity * i.unit_price - i.discount) AS total\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id, o.platform\n)\n-- Ваш запит\n",
+      "solution": "WITH t AS (\n  SELECT o.id AS order_id,\n         o.platform,\n         sum(i.quantity * i.unit_price - i.discount) AS total\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n  GROUP BY o.id, o.platform\n),\nbounds AS (\n  SELECT percentile_cont(0.75) WITHIN GROUP (ORDER BY total)\n         + 1.5 * (\n           percentile_cont(0.75) WITHIN GROUP (ORDER BY total)\n           - percentile_cont(0.25) WITHIN GROUP (ORDER BY total)\n         ) AS upper_fence\n  FROM t\n)\nSELECT t.platform,\n       round(100.0 * count(*) FILTER (WHERE t.total > b.upper_fence) / count(*), 1) AS outlier_pct\nFROM t\nCROSS JOIN bounds b\nGROUP BY t.platform\nORDER BY t.platform;",
+      "hints": [
+        "Порахуйте спільну верхню межу `upper_fence` у CTE `bounds` по всій таблиці `t`.",
+        "Приєднайте її через `CROSS JOIN` і згрупуйте `t` за `platform`.",
+        "Частка викидів — `round(100.0 * count(*) FILTER (WHERE t.total > b.upper_fence) / count(*), 1)`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "st-median-category",
@@ -220,6 +333,18 @@
       "Відсортуйте `sort_values(\"median_revenue\")`."
     ],
     "explanation": "Медіана за позиціями від «Книг» (521) до «Електроніки» (3958) показує типову суму позиції в кожній категорії.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для **виконаних** замовлень виручка за позицією — `quantity * unit_price - discount`. З’єднайте `order_items`, `products` і `orders`. Поверніть таблицю `category`, `median_revenue` (медіана виручки позиції, до цілого); відсортуйте за `median_revenue` за зростанням.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT p.category,\n       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY i.quantity * i.unit_price - i.discount)::numeric) AS median_revenue\nFROM order_items i\nJOIN orders o ON o.id = i.order_id\nJOIN products p ON p.id = i.product_id\nWHERE o.status = 'completed'\nGROUP BY p.category\nORDER BY median_revenue;",
+      "hints": [
+        "З’єднайте `order_items`, `orders` (`status = 'completed'`) і `products`.",
+        "Згрупуйте за `p.category` і порахуйте `percentile_cont(0.5) WITHIN GROUP (ORDER BY ...)`.",
+        "Округліть до цілого й відсортуйте за `median_revenue`."
+      ],
+      "ordered": true
+    }
   }
 ]

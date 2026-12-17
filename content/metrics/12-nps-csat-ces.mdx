@@ -51,8 +51,48 @@ related:
 
 Порахуємо в Python 95% <Glossary term="confidence-interval">довірчий інтервал</Glossary> для `NPS` методом <Glossary term="bootstrap">бутстрепу</Glossary> (ми вже розбирали його в модулі статистики) за **однакового** розподілу оцінок (`NPS = +18,3`), але на двох розмірах вибірки — `n = 120` і `n = 1 000`:
 
-<PythonSandbox
-  code={`import numpy as np
+<MetricsSandbox
+  title="Ширина 95% довірчого інтервалу NPS: n = 120 проти n = 1000"
+  compare={false}
+  defaultTab="python"
+  sql={`-- Однакова структура (промоутери 45%, нейтральні 28,3%, критики 26,7% -> NPS = +18,3)
+WITH samples(name, n, detractors, promoters) AS (
+  VALUES ('Мале опитування (n=120)', 120, 32, 54),
+         ('Велике опитування (n=1000)', 1000, 267, 450)
+),
+boot AS (
+  SELECT s.name, s.n,
+         100.0 * (s.promoters - s.detractors) / s.n AS nps_obs,
+         b,
+         avg(
+           CASE
+             WHEN r <= s.detractors THEN -100.0
+             WHEN r > s.n - s.promoters THEN 100.0
+             ELSE 0.0
+           END
+         ) AS nps_b
+  FROM samples s
+  CROSS JOIN generate_series(1, 300) AS b
+  CROSS JOIN LATERAL generate_series(1, s.n) AS j
+  CROSS JOIN LATERAL (SELECT 1 + abs(hashtext(s.n::text || '-' || b::text || '-' || j::text)) % s.n AS r) rnd
+  GROUP BY s.name, s.n, s.promoters, s.detractors, b
+),
+ci AS (
+  SELECT name, n,
+         max(nps_obs) AS nps,
+         percentile_cont(0.025) WITHIN GROUP (ORDER BY nps_b) AS lo,
+         percentile_cont(0.975) WITHIN GROUP (ORDER BY nps_b) AS hi
+  FROM boot
+  GROUP BY name, n
+)
+SELECT name AS sample,
+       round(nps::numeric, 1) AS nps,
+       round(lo::numeric, 1) AS ci_low,
+       round(hi::numeric, 1) AS ci_high,
+       round(((hi - lo) / 2)::numeric, 1) AS half_width
+FROM ci
+ORDER BY n;`}
+  python={`import numpy as np
 import pandas as pd
 
 def nps_score(x):
@@ -64,7 +104,7 @@ s1000 = np.repeat(np.arange(11), [25, 17, 25, 33, 42, 58, 67, 133, 150, 200, 250
 
 rng = np.random.default_rng(42)
 rows = []
-for name, arr in [("Малий опитування (n=120)", s120), ("Великий опитування (n=1000)", s1000)]:
+for name, arr in [("Мале опитування (n=120)", s120), ("Велике опитування (n=1000)", s1000)]:
     boot = np.array([nps_score(rng.choice(arr, size=len(arr))) for _ in range(3000)])
     lo, hi = np.percentile(boot, [2.5, 97.5])
     rows.append({

@@ -29,9 +29,52 @@ related:
 
 Перевіримо масштаб катастрофи симуляцією на 2 000 «порожніх» тестів (де справжня конверсія в A і B однакова — `10%`):
 
-<PythonSandbox
+<MetricsSandbox
+  title="Симуляція підглядання (peeking) протягом 20 днів"
+  defaultTab="python"
+  compare={false}
   datasets={[]}
-  code={`import numpy as np
+  sql={`WITH daily AS (
+  SELECT sim, day,
+         greatest(0.0, random_normal(10.0, sqrt(9.0))) AS a_day,
+         greatest(0.0, random_normal(10.0, sqrt(9.0))) AS b_day
+  FROM generate_series(1, 1000) AS sim
+  CROSS JOIN generate_series(1, 20) AS day
+),
+cum AS (
+  SELECT sim, day,
+         day * 100.0 AS n_cum,
+         sum(a_day) OVER (PARTITION BY sim ORDER BY day) AS a_cum,
+         sum(b_day) OVER (PARTITION BY sim ORDER BY day) AS b_cum
+  FROM daily
+),
+z_daily AS (
+  SELECT sim, day,
+         abs((b_cum - a_cum) / n_cum
+             / nullif(sqrt(((a_cum + b_cum) / (2 * n_cum))
+                           * (1.0 - (a_cum + b_cum) / (2 * n_cum)) * (2.0 / n_cum)), 0)) > 1.96 AS sig
+  FROM cum
+),
+per_sim AS (
+  SELECT sim,
+         bool_or(sig) FILTER (WHERE day = 20) AS sig_fixed,
+         bool_or(sig) FILTER (WHERE day % 4 = 0) AS sig_5x,
+         bool_or(sig) AS sig_daily
+  FROM z_daily
+  GROUP BY sim
+)
+SELECT 'Один раз на 20-й день' AS "Режим перевірки",
+       round(100.0 * count(*) FILTER (WHERE sig_fixed) / count(*), 1) AS "Фактичний FPR, %"
+FROM per_sim
+UNION ALL
+SELECT 'Підглядання 5 разів (раз на 4 дні)',
+       round(100.0 * count(*) FILTER (WHERE sig_5x) / count(*), 1)
+FROM per_sim
+UNION ALL
+SELECT 'Підглядання щодня (20 разів)',
+       round(100.0 * count(*) FILTER (WHERE sig_daily) / count(*), 1)
+FROM per_sim;`}
+  python={`import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
@@ -126,9 +169,33 @@ $$P(\text{хоча б 1 помилка}) = 1 - (1 - \alpha)^k$$
 
 Перевіримо `free_shipping_banner` у розрізі пристроїв — часто локалізація SRM одразу підказує інженерам, де шукати баг:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Локалізація SRM за пристроями у free_shipping_banner"
+  defaultTab="python"
   datasets={["ab_test_results", "users"]}
-  code={`import pandas as pd
+  sql={`WITH g AS (
+  SELECT u.device,
+         count(*) FILTER (WHERE ab.group_name = 'A') AS n_a,
+         count(*) FILTER (WHERE ab.group_name = 'B') AS n_b
+  FROM ab_test_results ab
+  JOIN users u ON u.id = ab.user_id
+  WHERE ab.experiment = 'free_shipping_banner'
+  GROUP BY u.device
+),
+calc AS (
+  SELECT device, n_a, n_b,
+         power(n_a - (n_a + n_b) / 2.0, 2) / ((n_a + n_b) / 2.0)
+         + power(n_b - (n_a + n_b) / 2.0, 2) / ((n_a + n_b) / 2.0) AS chi2
+  FROM g
+)
+SELECT device,
+       n_a AS "n_A",
+       n_b AS "n_B",
+       round((100.0 * (n_b::numeric / n_a - 1)), 1) AS "Нестача B, %",
+       round(erfc(sqrt(chi2 / 2.0))::numeric, 4) AS "SRM p-value"
+FROM calc
+ORDER BY device;`}
+  python={`import pandas as pd
 from scipy import stats
 
 bn = ab_test_results[ab_test_results["experiment"] == "free_shipping_banner"]
@@ -162,9 +229,29 @@ pd.DataFrame(rows)`}
 
 Подивимося на модель ефекту новизни, що згасає (`effect = 1 + 4 * exp(-day / 5)` в. п.) — скільки «зайвого» ефекту потрапить у звіт, якщо зупинити тест занадто рано:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Згасання ефекту новизни за вікнами тесту"
+  defaultTab="python"
   datasets={[]}
-  code={`import numpy as np
+  sql={`WITH curve AS (
+  SELECT d, 1.0 + 4.0 * exp(-d / 5.0) AS eff
+  FROM generate_series(1, 28) AS d
+)
+SELECT 'Перші 7 днів' AS "Вікно тесту",
+       round(avg(eff) FILTER (WHERE d <= 7)::numeric, 2) AS "Середній ефект, в.п."
+FROM curve
+UNION ALL
+SELECT 'Перші 14 днів',
+       round(avg(eff) FILTER (WHERE d <= 14)::numeric, 2)
+FROM curve
+UNION ALL
+SELECT 'Перші 28 днів',
+       round(avg(eff)::numeric, 2)
+FROM curve
+UNION ALL
+SELECT 'Довгостроковий ліміт',
+       1.00;`}
+  python={`import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
@@ -193,9 +280,41 @@ pd.DataFrame({
 
 Так відбувається, коли **частки сегментів у групах A і B перекошені** (наприклад, тест розкатували поетапно: спочатку 10% на лояльну аудиторію, потім 50% на новий трафік із реклами, і все звалили в одну купу). Перевіримо числами:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Парадокс Сімпсона: сегменти проти загальної суми"
+  defaultTab="python"
   datasets={[]}
-  code={`import pandas as pd
+  sql={`-- 1. Усередині кожного сегмента група B краща за A
+WITH d(segment, grp, n_users, conv) AS (
+  VALUES
+    ('лояльні', 'A', 800, 320),
+    ('лояльні', 'B', 200,  90),
+    ('нові',    'A', 200,  10),
+    ('нові',    'B', 800,  64)
+)
+SELECT segment AS "сегмент",
+       grp AS "група",
+       n_users AS "користувачів",
+       conv AS "конверсій",
+       round(100.0 * conv / n_users, 1) AS "CR, %"
+FROM d;
+
+-- 2. А в сумі по всій таблиці A обганяє B більш ніж удвічі!
+WITH d(segment, grp, n_users, conv) AS (
+  VALUES
+    ('лояльні', 'A', 800, 320),
+    ('лояльні', 'B', 200,  90),
+    ('нові',    'A', 200,  10),
+    ('нові',    'B', 800,  64)
+)
+SELECT grp AS "група",
+       sum(n_users) AS "користувачів",
+       sum(conv) AS "конверсій",
+       round(100.0 * sum(conv) / sum(n_users), 1) AS "Загальний CR, %"
+FROM d
+GROUP BY grp
+ORDER BY grp;`}
+  python={`import pandas as pd
 
 df = pd.DataFrame({
     "сегмент": ["лояльні", "лояльні", "нові", "нові"],

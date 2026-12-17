@@ -32,9 +32,39 @@ related:
 
 Подивімося на реальні чеки виконаних замовлень ShopFlow і намалюємо гістограму з вертикальними лініями середнього і медіани. Заодно перевіримо квантилі `p90` і `p99`, щоб побачити масштаб правого хвоста:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Середнє, медіана і квантилі чека ShopFlow"
+  defaultTab="python"
+  compare={false}
   datasets={["orders", "order_items"]}
-  code={`import matplotlib.pyplot as plt
+  sql={`WITH checks AS (
+  SELECT o.id AS order_id,
+         sum(i.quantity * i.unit_price - i.discount) AS total
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY o.id
+),
+summary AS (
+  SELECT count(*) AS orders_cnt,
+         avg(total) AS mean_val,
+         percentile_cont(0.50) WITHIN GROUP (ORDER BY total) AS med_val,
+         percentile_cont(0.90) WITHIN GROUP (ORDER BY total) AS p90_val,
+         percentile_cont(0.99) WITHIN GROUP (ORDER BY total) AS p99_val,
+         max(total) AS max_val
+  FROM checks
+)
+SELECT s.orders_cnt,
+       round(s.mean_val::numeric) AS mean_uah,
+       round(s.med_val::numeric) AS median_uah,
+       round(100.0 * count(*) FILTER (WHERE c.total < s.mean_val) / count(*), 1) AS below_mean_pct,
+       round(s.p90_val::numeric) AS p90_uah,
+       round(s.p99_val::numeric) AS p99_uah,
+       round(s.max_val::numeric) AS max_uah
+FROM checks c
+CROSS JOIN summary s
+GROUP BY s.orders_cnt, s.mean_val, s.med_val, s.p90_val, s.p99_val, s.max_val;`}
+  python={`import matplotlib.pyplot as plt
 
 o = order_items.merge(orders[["id", "status"]], left_on="order_id", right_on="id")
 o["revenue"] = o["quantity"] * o["unit_price"] - o["discount"]
@@ -89,9 +119,39 @@ $$\text{Виручка} = n \times \overline{x}$$
 
 Перевіримо моду способів оплати за платформами і порівняємо звичайне середнє, усічені середні (5% і 10%) та медіану на чеках ShopFlow:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Усічене середнє чека і мода способу оплати"
+  defaultTab="python"
   datasets={["orders", "order_items"]}
-  code={`from scipy import stats
+  sql={`-- 1. Порівняння мір центру для чека ShopFlow
+WITH checks AS (
+  SELECT o.id AS order_id,
+         sum(i.quantity * i.unit_price - i.discount) AS total
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY o.id
+),
+ordered AS (
+  SELECT total,
+         row_number() OVER (ORDER BY total) AS rn,
+         count(*) OVER () AS n
+  FROM checks
+)
+SELECT round(avg(total)::numeric) AS mean_uah,
+       round(avg(total) FILTER (WHERE rn > floor(0.05 * n) AND rn <= n - floor(0.05 * n))::numeric) AS trim_5_uah,
+       round(avg(total) FILTER (WHERE rn > floor(0.10 * n) AND rn <= n - floor(0.10 * n))::numeric) AS trim_10_uah,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY total)::numeric) AS median_uah
+FROM ordered;
+
+-- 2. Найчастіший спосіб оплати (мода) за платформами
+SELECT platform,
+       mode() WITHIN GROUP (ORDER BY payment_method) AS mode_payment,
+       count(*) AS total_orders
+FROM orders
+GROUP BY platform
+ORDER BY platform;`}
+  python={`from scipy import stats
 
 o = order_items.merge(orders[["id", "status"]], left_on="order_id", right_on="id")
 o["revenue"] = o["quantity"] * o["unit_price"] - o["discount"]
@@ -151,9 +211,58 @@ true_aov = by_group["revenue"].sum() / by_group["orders"].sum()
 
 Подивімося в пісочниці, наскільки сильно «середнє з середніх» розходиться з чесним зваженим середнім у ShopFlow — спершу за платформами (де частки співмірні), а потім за категоріями товарів (де обсяги й ціни відрізняються в рази):
 
-<PythonSandbox
+<MetricsSandbox
+  title="Пастка «середнього із середніх» за платформами й категоріями"
+  defaultTab="python"
+  compare={false}
   datasets={["orders", "order_items", "products"]}
-  code={`o = (
+  sql={`-- 1. Порівняння наївного «середнього із середніх» і чесного зваженого середнього
+WITH done AS (
+  SELECT o.id AS order_id, o.platform, p.category,
+         i.quantity, i.quantity * i.unit_price - i.discount AS revenue
+  FROM order_items i
+  JOIN orders o ON o.id = i.order_id
+  JOIN products p ON p.id = i.product_id
+  WHERE o.status = 'completed'
+),
+plat AS (
+  SELECT platform,
+         count(DISTINCT order_id) AS orders_cnt,
+         sum(revenue) AS rev,
+         sum(revenue) / count(DISTINCT order_id) AS aov
+  FROM done
+  GROUP BY platform
+),
+cat AS (
+  SELECT category,
+         sum(quantity) AS items,
+         sum(revenue) AS rev,
+         sum(revenue) / sum(quantity) AS avg_unit_rev
+  FROM done
+  GROUP BY category
+)
+SELECT 'Платформи (AOV)' AS slice,
+       round(avg(aov)) AS naive_mean_of_means,
+       round(sum(rev) / sum(orders_cnt)) AS true_weighted
+FROM plat
+UNION ALL
+SELECT 'Категорії (ціна одиниці)',
+       round(avg(avg_unit_rev)),
+       round(sum(rev) / sum(items))
+FROM cat;
+
+-- 2. Деталізація за категоріями
+SELECT p.category,
+       sum(i.quantity) AS items,
+       round(sum(i.quantity * i.unit_price - i.discount)) AS revenue,
+       round(sum(i.quantity * i.unit_price - i.discount) / sum(i.quantity)) AS avg_unit_rev
+FROM order_items i
+JOIN orders o ON o.id = i.order_id
+JOIN products p ON p.id = i.product_id
+WHERE o.status = 'completed'
+GROUP BY p.category
+ORDER BY revenue DESC;`}
+  python={`o = (
     order_items
     .merge(orders[["id", "status", "platform"]], left_on="order_id", right_on="id")
     .merge(products[["id", "category"]], left_on="product_id", right_on="id", suffixes=("", "_p"))

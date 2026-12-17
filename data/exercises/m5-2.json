@@ -17,7 +17,19 @@
       "Сесії на користувача = `sessions / users`, округліть до 1 знаку."
     ],
     "explanation": "Частота використання на різних платформах порівнянна: близько 17 сесій на людину на місяць.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У `events` у кожної сесії є `platform`. За грудень 2025 порахуйте за платформами кількість сесій (`count(DISTINCT session_id)`), кількість користувачів (`count(DISTINCT user_id)`) і сесії на користувача (округліть до 1 знаку). Поверніть таблицю `platform`, `sessions`, `users`, `sessions_per_user`; відсортуйте за `platform`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT platform,\n       count(DISTINCT session_id) AS sessions,\n       count(DISTINCT user_id) AS users,\n       round(count(DISTINCT session_id)::numeric / count(DISTINCT user_id), 1) AS sessions_per_user\nFROM events\nWHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01'\nGROUP BY platform\nORDER BY platform;",
+      "hints": [
+        "Залиште події грудня та згрупуйте за `platform`.",
+        "Порахуйте `count(DISTINCT session_id)` і `count(DISTINCT user_id)`.",
+        "Для дробового ділення додайте `::numeric`, а результат округліть `round(..., 1)`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-median-duration",
@@ -36,7 +48,18 @@
       "`median()` і `mean()` — методи Series.",
       "Округліть обидві величини."
     ],
-    "explanation": "Середнє (110 с) вдвічі більше за медіану (45 с): розподіл скошений вправо."
+    "explanation": "Середнє (110 с) вдвічі більше за медіану (45 с): розподіл скошений вправо.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `s` зібрані сесії грудня 2025 із часом початку `started` і завершення `finished`. Порахуйте тривалість кожної сесії в секундах (`extract(epoch FROM finished - started)`) і поверніть одним рядком стовпці `median` і `mean` — медіану та середнє, округлені до цілого.",
+      "starter": "WITH s AS (\n  SELECT session_id,\n         min(event_ts) AS started,\n         max(event_ts) AS finished\n  FROM events\n  WHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01'\n  GROUP BY session_id\n)\n-- Ваш запит\n",
+      "solution": "WITH s AS (\n  SELECT session_id,\n         min(event_ts) AS started,\n         max(event_ts) AS finished\n  FROM events\n  WHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01'\n  GROUP BY session_id\n),\ndur AS (\n  SELECT extract(epoch FROM finished - started) AS sec\n  FROM s\n)\nSELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY sec)::numeric) AS median,\n       round(avg(sec)::numeric) AS mean\nFROM dur;",
+      "hints": [
+        "Тривалість інтервалу в секундах повертає `extract(epoch FROM finished - started)`.",
+        "Медіана в PostgreSQL — `percentile_cont(0.5) WITHIN GROUP (ORDER BY sec)`.",
+        "Приведіть значення до `::numeric` перед `round(...)`."
+      ]
+    }
   },
   {
     "id": "m5-adoption-cart",
@@ -55,7 +78,18 @@
       "Користувачі функції — унікальні `user_id` серед `add_to_cart`.",
       "Adoption = користувачі функції / MAU × 100."
     ],
-    "explanation": "90,3% місячної аудиторії додавали товари до кошика."
+    "explanation": "90,3% місячної аудиторії додавали товари до кошика.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "За грудень 2025 знайдіть частку активних користувачів (MAU за `events`), які додавали товар до кошика (`event_type = 'add_to_cart'`). Поверніть один стовпець `adoption_pct` у відсотках, округлений до 1 знаку.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT round(\n         100.0 * count(DISTINCT user_id) FILTER (WHERE event_type = 'add_to_cart')\n         / count(DISTINCT user_id),\n         1\n       ) AS adoption_pct\nFROM events\nWHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01';",
+      "hints": [
+        "Залиште події грудня умовою в `WHERE`.",
+        "Унікальні користувачі функції: `count(DISTINCT user_id) FILTER (WHERE event_type = 'add_to_cart')`.",
+        "Поділіть на `count(DISTINCT user_id)`, помножте на `100.0` і округліть до 1 знаку."
+      ]
+    }
   },
   {
     "id": "m5-sql-views-per-session",
@@ -72,6 +106,19 @@
       "Сесії без переглядів теж мають увійти (у них 0) — тому фільтруйте всередині `count`, а не в `WHERE`.",
       "Далі `avg(views)` за підзапитом і `round(…, 2)`."
     ],
-    "explanation": "Фільтр всередині агрегату зберігає сесії без переглядів (з нулем) у знаменнику; фільтр у WHERE їх втратив би і завищив середнє."
+    "explanation": "Фільтр всередині агрегату зберігає сесії без переглядів (з нулем) у знаменнику; фільтр у WHERE їх втратив би і завищив середнє.",
+    "python": {
+      "datasets": [
+        "events"
+      ],
+      "statement": "За грудень 2025 порахуйте для кожної сесії кількість переглядів товару (`event_type == 'view_item'`, включаючи сесії з 0 переглядів), потім знайдіть середню кількість переглядів на сесію, округлену до 2 знаків. Збережіть число в `result`.",
+      "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+      "solution": "import pandas as pd\n\ndec = events[(events[\"event_ts\"] >= \"2025-12-01\") & (events[\"event_ts\"] < \"2026-01-01\")]\nviews = (dec[\"event_type\"] == \"view_item\").groupby(dec[\"session_id\"]).sum()\nresult = round(float(views.mean()), 2)",
+      "hints": [
+        "Не відфільтровуйте таблицю до `view_item` заздалегідь — інакше загубите сесії без переглядів.",
+        "Зробіть булеву маску `dec[\"event_type\"] == \"view_item\"` і підсумуйте її за `session_id`.",
+        "Візьміть `.mean()` і округліть до 2 знаків."
+      ]
+    }
   }
 ]

@@ -143,9 +143,29 @@ $$\text{Трафік} = \text{Платний} + \text{Органіка} + \text{
 
 Перевіримо базовий розклад $\text{Виручка} = \text{Замовлення} \times \text{Середній чек}$ безпосередньо на грудневих замовленнях ShopFlow (і заодно порівняємо виконані замовлення з усіма, щоб побачити ціну помилки, якщо забути фільтр за статусом):
 
-<PythonSandbox
+<MetricsSandbox
+  title="Розкладання виручки за грудень 2025"
+  compare={false}
+  defaultTab="python"
   datasets={["orders", "order_items"]}
-  code={`import pandas as pd
+  sql={`WITH dec_orders AS (
+  SELECT id, status
+  FROM orders
+  WHERE ordered_at >= '2025-12-01' AND ordered_at < '2026-01-01'
+),
+done AS (
+  SELECT o.id AS order_id,
+         i.quantity * i.unit_price - i.discount AS rev
+  FROM dec_orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+)
+SELECT count(DISTINCT order_id) AS completed_orders,
+       round(sum(rev) / count(DISTINCT order_id)) AS aov,
+       round(sum(rev)) AS revenue,
+       (SELECT count(*) FROM dec_orders WHERE status <> 'completed') AS non_completed_orders
+FROM done;`}
+  python={`import pandas as pd
 
 dec_all = orders[(orders["ordered_at"] >= "2025-12-01") & (orders["ordered_at"] < "2026-01-01")][["id", "status"]]
 items = order_items.assign(rev=order_items["quantity"] * order_items["unit_price"] - order_items["discount"])

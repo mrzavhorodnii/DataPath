@@ -18,7 +18,19 @@
       "Різниця середніх для однієї перестановки: `perm[n_a:].mean() - perm[:n_a].mean()`.",
       "Двосторонній p-value — частка перестановок з `abs(diff) >= abs(obs)`, округлена до 3 знаків."
     ],
-    "explanation": "Перестановочний тест перевіряє нульову гіпотезу напряму: якщо мітки груп неважливі, усі перестановки рівноймовірні. Отримуємо `p ≈ 0.029` — близько до t-тесту Велча (`0.034`), причому без жодних припущень про форму розподілу виручки."
+    "explanation": "Перестановочний тест перевіряє нульову гіпотезу напряму: якщо мітки груп неважливі, усі перестановки рівноймовірні. Отримуємо `p ≈ 0.029` — близько до t-тесту Велча (`0.034`), причому без жодних припущень про форму розподілу виручки.",
+    "sql": {
+      "dataset": "shopflow",
+      "independentSeed": true,
+      "statement": "Перевірте різницю середньої виручки на користувача (ARPU) в експерименті `checkout_redesign` перестановочним тестом у SQL.\n\nУ CTE `shuf` уже зроблено 200 відтворюваних перестановок рядків експерименту (`p = 1..200`, `rn` — позиція після перемішування), а в `obs` — спостережувана різниця `diff` та розмір групи A `n_a`. Для кожної перестановки порахуйте різницю середніх між другою (`rn > n_a`) і першою (`rn <= n_a`) частинами, а потім частку перестановок, де `abs(diff_p) >= abs(obs.diff)`. Поверніть один стовпець `p_value`, округлений до 3 знаків.",
+      "starter": "WITH cr AS (\n  SELECT id, group_name, revenue\n  FROM ab_test_results\n  WHERE experiment = 'checkout_redesign'\n),\nobs AS (\n  SELECT avg(revenue) FILTER (WHERE group_name = 'B')\n         - avg(revenue) FILTER (WHERE group_name = 'A') AS diff,\n         count(*) FILTER (WHERE group_name = 'A') AS n_a\n  FROM cr\n),\nshuf AS (\n  SELECT p, revenue,\n         row_number() OVER (PARTITION BY p ORDER BY hashtext(p::text || '-' || id::text)) AS rn\n  FROM generate_series(1, 200) AS p\n  CROSS JOIN cr\n)\n-- Ваш запит\n",
+      "solution": "WITH cr AS (\n  SELECT id, group_name, revenue\n  FROM ab_test_results\n  WHERE experiment = 'checkout_redesign'\n),\nobs AS (\n  SELECT avg(revenue) FILTER (WHERE group_name = 'B')\n         - avg(revenue) FILTER (WHERE group_name = 'A') AS diff,\n         count(*) FILTER (WHERE group_name = 'A') AS n_a\n  FROM cr\n),\nshuf AS (\n  SELECT p, revenue,\n         row_number() OVER (PARTITION BY p ORDER BY hashtext(p::text || '-' || id::text)) AS rn\n  FROM generate_series(1, 200) AS p\n  CROSS JOIN cr\n),\ndiffs AS (\n  SELECT p,\n         avg(revenue) FILTER (WHERE rn > (SELECT n_a FROM obs))\n         - avg(revenue) FILTER (WHERE rn <= (SELECT n_a FROM obs)) AS diff_p\n  FROM shuf\n  GROUP BY p\n)\nSELECT round(avg((abs(diff_p) >= abs((SELECT diff FROM obs)))::int)::numeric, 3) AS p_value\nFROM diffs;",
+      "hints": [
+        "Згрупуйте `shuf` за `p` і порахуйте різницю `avg(revenue) FILTER (WHERE rn > n_a) - avg(revenue) FILTER (WHERE rn <= n_a)`.",
+        "Порівняйте `abs(diff_p)` зі спостережуваною різницею `abs((SELECT diff FROM obs))`.",
+        "Частку перестановок порахуйте через `round(avg((...)::int)::numeric, 3)`."
+      ]
+    }
   },
   {
     "id": "st-cuped-var",
@@ -41,7 +53,18 @@
       "Складіть виручку виконаних замовлень за `user_id` окремо за H1 і H2 2025, потім приєднайте до списку користувачів з `.fillna(0.0)`.",
       "Теоретично частка знятої дисперсії в CUPED дорівнює квадрату кореляції $r^2(x, y)$: перевірте, що `(1 - y_cuped.var() / y.var()) * 100` дає те саме число (`12.9%`)."
     ],
-    "explanation": "Передперіод (виручка за минуле півріччя) корелює з майбутньою виручкою користувача ($r \\approx 0.36$). CUPED знімає $r^2 \\approx 12.9\\%$ дисперсії, що еквівалентно безкоштовному прискоренню A/B-тесту приблизно на 13% без додаткового трафіку."
+    "explanation": "Передперіод (виручка за минуле півріччя) корелює з майбутньою виручкою користувача ($r \\approx 0.36$). CUPED знімає $r^2 \\approx 12.9\\%$ дисперсії, що еквівалентно безкоштовному прискоренню A/B-тесту приблизно на 13% без додаткового трафіку.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Оцініть зниження дисперсії виручки на користувача за методом CUPED на історичних даних ShopFlow.\n\nВізьміть користувачів із `users.registered_at < '2025-01-01'`. Для кожного порахуйте виконану (`status = 'completed'`) виручку (`quantity * unit_price - discount`) за H1 2025 (`x`: `'2025-01-01' .. '2025-07-01'`) і за H2 2025 (`y`: `'2025-07-01' .. '2026-01-01'`); без замовлень — `0`. Поверніть одним рядком `theta` (`covar_samp(y, x) / var_samp(x)`, 3 знаки) і `var_reduction_pct` (`(1 - var_samp(y_cuped) / var_samp(y)) * 100`, або еквівалентно `100 * power(corr(y, x), 2)`, 1 знак).",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH rev AS (\n  SELECT o.user_id,\n         coalesce(sum(i.quantity * i.unit_price - i.discount) FILTER (WHERE o.ordered_at >= '2025-01-01' AND o.ordered_at < '2025-07-01'), 0) AS x,\n         coalesce(sum(i.quantity * i.unit_price - i.discount) FILTER (WHERE o.ordered_at >= '2025-07-01' AND o.ordered_at < '2026-01-01'), 0) AS y\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n    AND o.ordered_at >= '2025-01-01' AND o.ordered_at < '2026-01-01'\n  GROUP BY o.user_id\n),\ndf AS (\n  SELECT u.id,\n         coalesce(r.x, 0)::double precision AS x,\n         coalesce(r.y, 0)::double precision AS y\n  FROM users u\n  LEFT JOIN rev r ON r.user_id = u.id\n  WHERE u.registered_at < '2025-01-01'\n)\nSELECT round((covar_samp(y, x) / var_samp(x))::numeric, 3) AS theta,\n       round((100.0 * power(corr(y, x), 2))::numeric, 1) AS var_reduction_pct\nFROM df;",
+      "hints": [
+        "У CTE `rev` порахуйте виручку H1 (`x`) і H2 (`y`) виконаних замовлень по `user_id` через `FILTER`, потім приєднайте через `LEFT JOIN` до користувачів із `registered_at < '2025-01-01'` (замінивши `NULL` на `0`).",
+        "Коефіцієнт $\\theta$ у PostgreSQL: `covar_samp(y, x) / var_samp(x)`.",
+        "Частка знятої дисперсії CUPED дорівнює `100.0 * power(corr(y, x), 2)` (або `(1 - var_samp(y - theta*(x - avg_x)) / var_samp(y)) * 100`)."
+      ]
+    }
   },
   {
     "id": "st-linregress-spend",
@@ -62,6 +85,17 @@
       "Нахил лежить у `lr.slope`, а коефіцієнт кореляції Пірсона — у `lr.rvalue`.",
       "Для простої лінійної регресії $R^2 = r^2$, тобто `lr.rvalue ** 2`."
     ],
-    "explanation": "`slope ≈ 0.0408` кліка на гривню означає, що кожен додатковий клік у `paid_search` коштує приблизно $1 / 0.0408 \\approx 24.5$ ₴. Високий $R^2 \\approx 0.943$ показує, що зв’язок майже лінійний — хоча за сильного зростання бюджету аукціон зазвичай починає дорожчати (насичення)."
+    "explanation": "`slope ≈ 0.0408` кліка на гривню означає, що кожен додатковий клік у `paid_search` коштує приблизно $1 / 0.0408 \\approx 24.5$ ₴. Високий $R^2 \\approx 0.943$ показує, що зв’язок майже лінійний — хоча за сильного зростання бюджету аукціон зазвичай починає дорожчати (насичення).",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для каналу `paid_search` з таблиці `marketing_spend` (рядки з `spend IS NOT NULL AND clicks IS NOT NULL`) побудуйте просту лінійну регресію залежності `clicks` (`y`) від `spend` (`x`). Поверніть одним рядком стовпці `slope` (`regr_slope(clicks, spend)`, 4 знаки) і `r2` (`regr_r2(clicks, spend)`, 3 знаки).",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT round(regr_slope(clicks, spend)::numeric, 4) AS slope,\n       round(regr_r2(clicks, spend)::numeric, 3) AS r2\nFROM marketing_spend\nWHERE channel = 'paid_search'\n  AND spend IS NOT NULL AND clicks IS NOT NULL;",
+      "hints": [
+        "У PostgreSQL функції лінійної регресії приймають спочатку `Y`, а потім `X`: `regr_slope(clicks, spend)`.",
+        "Коефіцієнт детермінації $R^2$ повертає вбудований агрегат `regr_r2(clicks, spend)`.",
+        "Округліть `slope` до 4 знаків, а `r2` — до 3 знаків."
+      ]
+    }
   }
 ]

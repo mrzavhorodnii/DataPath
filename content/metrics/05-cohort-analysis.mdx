@@ -76,9 +76,69 @@ m1_weighted = mature[1].sum() / mature[0].sum() * 100    # 63.1%
 
 Порівняємо всі три розрахунки (з незрілою когортою, без ваг і чесний зважений) на повних даних виконаних замовлень ShopFlow:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Когортна матриця і зважений M1 Retention"
+  compare={false}
+  defaultTab="python"
   datasets={["orders"]}
-  code={`import pandas as pd
+  sql={`WITH o AS (
+  SELECT user_id, date_trunc('month', ordered_at)::date AS ym
+  FROM orders
+  WHERE status = 'completed'
+),
+first_o AS (
+  SELECT user_id, min(ym) AS cohort
+  FROM o
+  GROUP BY user_id
+),
+ck AS (
+  SELECT to_char(f.cohort, 'YYYY-MM') AS cohort,
+         (extract(year FROM age(o.ym, f.cohort)) * 12 + extract(month FROM age(o.ym, f.cohort)))::int AS k,
+         count(DISTINCT o.user_id) AS users
+  FROM o
+  JOIN first_o f USING (user_id)
+  GROUP BY 1, 2
+),
+piv AS (
+  SELECT cohort,
+         coalesce(max(users) FILTER (WHERE k = 0), 0) AS m0,
+         coalesce(max(users) FILTER (WHERE k = 1), 0) AS m1,
+         coalesce(max(users) FILTER (WHERE k = 2), 0) AS m2,
+         coalesce(max(users) FILTER (WHERE k = 3), 0) AS m3
+  FROM ck
+  GROUP BY cohort
+)
+-- 1. Зважене й просте середнє M1 (зрілі когорти до 2025-12 проти всіх)
+SELECT round(avg(100.0 * m1 / m0), 1) AS m1_with_immature_pct,
+       round(avg(100.0 * m1 / m0) FILTER (WHERE cohort < '2025-12'), 1) AS m1_mature_unweighted_pct,
+       round(100.0 * sum(m1) FILTER (WHERE cohort < '2025-12') / sum(m0) FILTER (WHERE cohort < '2025-12'), 1) AS m1_mature_weighted_pct
+FROM piv;
+
+-- 2. Останні 6 когорт (M0..M3)
+WITH o AS (
+  SELECT user_id, date_trunc('month', ordered_at)::date AS ym
+  FROM orders WHERE status = 'completed'
+),
+first_o AS (
+  SELECT user_id, min(ym) AS cohort FROM o GROUP BY user_id
+),
+ck AS (
+  SELECT to_char(f.cohort, 'YYYY-MM') AS cohort,
+         (extract(year FROM age(o.ym, f.cohort)) * 12 + extract(month FROM age(o.ym, f.cohort)))::int AS k,
+         count(DISTINCT o.user_id) AS users
+  FROM o JOIN first_o f USING (user_id)
+  GROUP BY 1, 2
+)
+SELECT cohort,
+       coalesce(max(users) FILTER (WHERE k = 0), 0) AS m0,
+       coalesce(max(users) FILTER (WHERE k = 1), 0) AS m1,
+       coalesce(max(users) FILTER (WHERE k = 2), 0) AS m2,
+       coalesce(max(users) FILTER (WHERE k = 3), 0) AS m3
+FROM ck
+WHERE cohort >= '2025-07'
+GROUP BY cohort
+ORDER BY cohort;`}
+  python={`import pandas as pd
 
 o = orders[orders["status"] == "completed"].copy()
 o["ym_num"] = o["ordered_at"].dt.year * 12 + o["ordered_at"].dt.month

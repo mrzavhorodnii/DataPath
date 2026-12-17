@@ -68,16 +68,23 @@ for (const meta of lessons) {
   for (const m of lesson.source.matchAll(/```python[^\n]*\n([\s\S]*?)```/g)) {
     check(lesson.id, `блок коду, рядок ${lesson.source.slice(0, m.index).split("\n").length}`, detectPy(m[1]));
   }
-  for (const m of lesson.source.matchAll(/<PandasExercise\s+id="([^"]+)"/g)) {
-    const ex = exercises.get(m[1]);
-    if (!ex || ex.type !== "python") continue;
-    check(lesson.id, `завдання ${ex.id}`, detectPy(withoutStarter(ex.solution, ex.starter)));
-    check(lesson.id, `завдання ${ex.id} (підказки)`, detectPyInline(ex.hints.join("\n")));
-    // Умова і стартовий код теж написані лише пройденим: учень читає їх до розв’язання.
-    {
+  for (const m of lesson.source.matchAll(/<(PandasExercise|SqlExercise)\s+id="([^"]+)"/g)) {
+    const ex = exercises.get(m[2]);
+    if (!ex) continue;
+    if (ex.type === "python") {
+      check(lesson.id, `завдання ${ex.id}`, detectPy(withoutStarter(ex.solution, ex.starter)));
+      check(lesson.id, `завдання ${ex.id} (підказки)`, detectPyInline(ex.hints.join("\n")));
+      // Умова і стартовий код теж написані лише пройденим: учень читає їх до розв’язання.
       check(lesson.id, `завдання ${ex.id} (умова)`, detectPyInline(ex.statement));
       check(lesson.id, `завдання ${ex.id} (стартовий код)`, detectPy(ex.starter));
       check(lesson.id, `завдання ${ex.id} (розбір)`, detectPyInline(ex.explanation));
+    } else if (ex.type === "sql" && ex.python) {
+      const py = ex.python;
+      check(lesson.id, `завдання ${ex.id} (python)`, detectPy(withoutStarter(py.solution, py.starter)));
+      check(lesson.id, `завдання ${ex.id} (python підказки)`, detectPyInline(py.hints.join("\n")));
+      check(lesson.id, `завдання ${ex.id} (python умова)`, detectPyInline(py.statement ?? ex.statement));
+      check(lesson.id, `завдання ${ex.id} (python стартовий код)`, detectPy(py.starter));
+      check(lesson.id, `завдання ${ex.id} (python розбір)`, detectPyInline(py.explanation ?? ex.explanation));
     }
   }
   checkLevels(lesson.id, lesson.source);

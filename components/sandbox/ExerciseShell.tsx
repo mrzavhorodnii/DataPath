@@ -23,13 +23,15 @@ interface ExerciseShellProps {
   solution: string;
   /** Другий розв’язок іншим способом: показується під еталоном. */
   altSolution?: string;
+  /** Перемикач режиму розв’язку (наприклад, Python (Pandas) / SQL (PostgreSQL)). */
+  modeSwitcher?: ReactNode;
   children: ReactNode;
 }
 
 const LEVEL_COLOR = { 1: "bg-emerald-500", 2: "bg-amber-500", 3: "bg-red-500" } as const;
 
 /** Спільна рамка завдання: умова, підказки в три кроки, вердикт і розбір після спроби. */
-export function ExerciseShell({ exercise, sessionAttempts, verdict, solution, altSolution, children }: ExerciseShellProps) {
+export function ExerciseShell({ exercise, sessionAttempts, verdict, solution, altSolution, modeSwitcher, children }: ExerciseShellProps) {
   const hydrated = useHydrated();
   const stored = useProgress((s) => s.exercises[exercise.id]);
   const [hintsShown, setHintsShown] = useState(0);
@@ -63,12 +65,15 @@ export function ExerciseShell({ exercise, sessionAttempts, verdict, solution, al
         {"interview" in exercise && exercise.interview && (
           <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[0.7rem] font-semibold text-sky-700 dark:text-sky-300">З співбесід</span>
         )}
-        {solved && (
-          <span className="ml-auto inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-            <CheckCircle2 className="size-4" aria-hidden="true" />
-            Розв’язано
-          </span>
-        )}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {modeSwitcher}
+          {solved && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              <CheckCircle2 className="size-4" aria-hidden="true" />
+              Розв’язано
+            </span>
+          )}
+        </div>
       </header>
 
       <div className="space-y-4 px-5 py-4">

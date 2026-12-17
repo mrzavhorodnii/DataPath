@@ -16,7 +16,18 @@
       "Квантилі: `stats.norm.ppf(0.975)` і `stats.norm.ppf(0.8)`.",
       "Підставте у формулу і округліть вгору: `int(np.ceil(...))`."
     ],
-    "explanation": "Для +10% до бази 11,3% потрібно 12 837 користувачів на групу — значно більше, ніж набрав тест."
+    "explanation": "Для +10% до бази 11,3% потрібно 12 837 користувачів на групу — значно більше, ніж набрав тест.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `base` пораховано базову конверсію групи A експерименту `checkout_redesign`. Розрахуйте розмір вибірки **на групу** для виявлення відносного зростання на 10% (`p2 = p1 * 1.1`) при α = 5% (`z_a = 1.959964`) і потужності 80% (`z_b = 0.841621`) за формулою `n = (z_a·√(2·p̄(1−p̄)) + z_b·√(p1(1−p1)+p2(1−p2)))² / (p2−p1)²`. Поверніть один стовпець `n`, округлений угору (`ceil`).",
+      "starter": "WITH base AS (\n  SELECT avg(converted::int)::double precision AS p1\n  FROM ab_test_results\n  WHERE experiment = 'checkout_redesign' AND group_name = 'A'\n)\n-- Ваш запит\n",
+      "solution": "WITH base AS (\n  SELECT avg(converted::int)::double precision AS p1\n  FROM ab_test_results\n  WHERE experiment = 'checkout_redesign' AND group_name = 'A'\n),\np AS (\n  SELECT p1,\n         p1 * 1.1 AS p2,\n         (p1 + p1 * 1.1) / 2.0 AS pbar,\n         1.959963984540054::double precision AS za,\n         0.8416212335729143::double precision AS zb\n  FROM base\n)\nSELECT ceil(\n         power(za * sqrt(2.0 * pbar * (1 - pbar)) + zb * sqrt(p1 * (1 - p1) + p2 * (1 - p2)), 2)\n         / power(p2 - p1, 2)\n       )::int AS n\nFROM p;",
+      "hints": [
+        "Задайте `p2 = p1 * 1.1`, `pbar = (p1 + p2) / 2.0`, `za = 1.959964`, `zb = 0.841621`.",
+        "Підставте значення у формулу чисельника та знаменника `power(p2 - p1, 2)`.",
+        "Округліть угору функцією `ceil(...)::int`."
+      ]
+    }
   },
   {
     "id": "st-test-days",
@@ -35,7 +46,18 @@
       "Дні = `2 * n / daily`.",
       "Округліть вгору: `int(np.ceil(...))`."
     ],
-    "explanation": "169 днів — майже півроку: за такого трафіку тест на +10% не має практичного сенсу без зміни дизайну."
+    "explanation": "169 днів — майже півроку: за такого трафіку тест на +10% не має практичного сенсу без зміни дизайну.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для експерименту `checkout_redesign` потрібно `n = 12837` користувачів на групу. Експеримент тривав 21 день і набрав `count(*)` користувачів (обидві групи), отже денний трафік `daily = count(*) / 21.0`. Поверніть один стовпець `days` — кількість днів для набору `2 * n` користувачів, округлену **вгору** (`ceil`).",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT ceil((2 * 12837.0) / (count(*) / 21.0))::int AS days\nFROM ab_test_results\nWHERE experiment = 'checkout_redesign';",
+      "hints": [
+        "Порахуйте загальну кількість учасників `checkout_redesign`: `count(*)`.",
+        "Денний трафік: `count(*) / 21.0`.",
+        "Поділіть `2 * 12837.0` на денний трафік і округліть угору через `ceil(...)`."
+      ]
+    }
   },
   {
     "id": "st-arpu-sample-size",
@@ -54,7 +76,18 @@
       "`delta = 0.1 * mean`.",
       "`2 * ((za + zb) * sd / delta) ** 2`, округліть вгору."
     ],
-    "explanation": "ARPU потрібно близько 18 700 користувачів на групу — більше, ніж для конверсії (12 837)."
+    "explanation": "ARPU потрібно близько 18 700 користувачів на групу — більше, ніж для конверсії (12 837).",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для експерименту `checkout_redesign` оцініть розмір вибірки **на групу** для виявлення зростання ARPU на 10%: `n = 2·((z_a + z_b)·σ / δ)²`, де `σ = stddev_samp(revenue)` (за обома групами), `δ = 0.1 * avg(revenue)`, `z_a = 1.959964`, `z_b = 0.841621`. Поверніть один стовпець `n`, округлений угору (`ceil`).",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH s AS (\n  SELECT stddev_samp(revenue)::double precision AS sd,\n         0.1 * avg(revenue)::double precision AS delta,\n         1.959963984540054::double precision AS za,\n         0.8416212335729143::double precision AS zb\n  FROM ab_test_results\n  WHERE experiment = 'checkout_redesign'\n)\nSELECT ceil(2.0 * power((za + zb) * sd / delta, 2))::int AS n\nFROM s;",
+      "hints": [
+        "У CTE порахуйте `stddev_samp(revenue)` і `delta = 0.1 * avg(revenue)` для `checkout_redesign`.",
+        "Використовуйте квантилі `za = 1.959964` і `zb = 0.841621`.",
+        "Підставте у `ceil(2.0 * power((za + zb) * sd / delta, 2))`."
+      ]
+    }
   },
   {
     "id": "st-hash-balance",
@@ -71,7 +104,18 @@
       "Зберіть масив: `np.array([...])`.",
       "Частка одиниць — `.mean()`."
     ],
-    "explanation": "Близько 0,498 — розбиття за хешем майже порівну."
+    "explanation": "Близько 0,498 — розбиття за хешем майже порівну.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Призначте користувачам `id = 1..5000` групу `0` або `1` за парністю MD5-хешу рядка `'exp-checkout-' || id` (`('x' || right(md5('exp-checkout-' || id), 8))::bit(32)::int & 1`). Порахуйте частку користувачів у групі `1` і поверніть один стовпець `share_b`, округлений до 3 знаків.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT round(\n         avg((('x' || right(md5('exp-checkout-' || id::text), 8))::bit(32)::int & 1))::numeric,\n         3\n       ) AS share_b\nFROM generate_series(1, 5000) AS id;",
+      "hints": [
+        "Згенеруйте `id` від 1 до 5000 через `generate_series(1, 5000) AS id`.",
+        "Молодший біт MD5-хешу в PostgreSQL: `('x' || right(md5('exp-checkout-' || id::text), 8))::bit(32)::int & 1`.",
+        "Середнє нулів і одиниць (`avg(...)`) дасть частку групи 1; округліть до 3 знаків."
+      ]
+    }
   },
   {
     "id": "st-ab-srm",
@@ -90,7 +134,18 @@
       "`stats.chisquare(sizes.values)` — очікування за замовчуванням «порівну».",
       "Другий елемент результату — p-value."
     ],
-    "explanation": "p = 0,7503: перекосу груп немає, експеримент чесний."
+    "explanation": "p = 0,7503: перекосу груп немає, експеримент чесний.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для експерименту `checkout_redesign` порахуйте розміри груп A і B, статистику хі-квадрат `χ²` за очікуваного поділу 50/50 і p-value (`erfc(sqrt(chi2 / 2.0))`, бо для 1 ступеня свободи $\\chi^2_1 = Z^2$). Поверніть один стовпець `p_value`, округлений до 4 знаків.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH g AS (\n  SELECT count(*) FILTER (WHERE group_name = 'A')::double precision AS a,\n         count(*) FILTER (WHERE group_name = 'B')::double precision AS b\n  FROM ab_test_results\n  WHERE experiment = 'checkout_redesign'\n),\nc AS (\n  SELECT power(a - (a + b) / 2.0, 2) / ((a + b) / 2.0)\n         + power(b - (a + b) / 2.0, 2) / ((a + b) / 2.0) AS chi2\n  FROM g\n)\nSELECT round(erfc(sqrt(chi2 / 2.0))::numeric, 4) AS p_value\nFROM c;",
+      "hints": [
+        "Порахуйте розміри груп `a` і `b` через `count(*) FILTER (WHERE group_name = ...)`.",
+        "Очікування `e = (a + b) / 2.0`, статистика `chi2 = power(a - e, 2) / e + power(b - e, 2) / e`.",
+        "Для 1 ступеня свободи p-value точно дорівнює `erfc(sqrt(chi2 / 2.0))`."
+      ]
+    }
   },
   {
     "id": "st-ab-lift",
@@ -110,7 +165,18 @@
       "Відносний приріст: `g[\"B\"] / g[\"A\"] - 1`."
     ],
     "explanation": "+2,7 п. п. і +23,6% відносно: обидва числа потрібні, вони відповідають на різні питання.",
-    "altSolution": "ab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\na = ab[ab[\"group_name\"] == \"A\"]\nb = ab[ab[\"group_name\"] == \"B\"]\nca = a[\"converted\"].sum() / len(a)\ncb = b[\"converted\"].sum() / len(b)\nresult = {\"diff_pp\": round((cb - ca) * 100, 1), \"rel_pct\": round((cb / ca - 1) * 100, 1)}"
+    "altSolution": "ab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\na = ab[ab[\"group_name\"] == \"A\"]\nb = ab[ab[\"group_name\"] == \"B\"]\nca = a[\"converted\"].sum() / len(a)\ncb = b[\"converted\"].sum() / len(b)\nresult = {\"diff_pp\": round((cb - ca) * 100, 1), \"rel_pct\": round((cb / ca - 1) * 100, 1)}",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для `checkout_redesign` порахуйте конверсію груп A і B. Поверніть одним рядком стовпці `diff_pp` (абсолютна різниця B − A у відсоткових пунктах) і `rel_pct` (відносний приріст `(B − A) / A` у відсотках); обидва округліть до 1 знака.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH g AS (\n  SELECT avg(converted::int) FILTER (WHERE group_name = 'A') AS cr_a,\n         avg(converted::int) FILTER (WHERE group_name = 'B') AS cr_b\n  FROM ab_test_results\n  WHERE experiment = 'checkout_redesign'\n)\nSELECT round(100.0 * (cr_b - cr_a), 1) AS diff_pp,\n       round(100.0 * (cr_b / cr_a - 1), 1) AS rel_pct\nFROM g;",
+      "hints": [
+        "Конверсія групи в PostgreSQL — `avg(converted::int) FILTER (WHERE group_name = 'A')`.",
+        "Абсолютний приріст у в. п.: `100.0 * (cr_b - cr_a)`.",
+        "Відносний приріст у відсотках: `100.0 * (cr_b / cr_a - 1)`."
+      ]
+    }
   },
   {
     "id": "st-ab-segment-ios",
@@ -130,7 +196,18 @@
       "z = (pB − pA) / √(p(1−p)(1/nA + 1/nB)), `p` — об’єднана частка.",
       "p-value: `2 * stats.norm.sf(abs(z))`."
     ],
-    "explanation": "10,0% → 16,9%, p ≈ 0,001: ефект зосереджений на iOS; для інших пристроїв різниці немає."
+    "explanation": "10,0% → 16,9%, p ≈ 0,001: ефект зосереджений на iOS; для інших пристроїв різниці немає.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "З’єднайте `ab_test_results` (`experiment = 'checkout_redesign'`) з `users` за `user_id = users.id` і залиште лише `users.device = 'ios'`. Поверніть одним рядком стовпці `cr_a`, `cr_b` (конверсії груп A і B у відсотках, 1 знак) і `p` (двосторонній p-value z-тесту двох часток з об’єднаною часткою, 4 знаки).",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH g AS (\n  SELECT count(*) FILTER (WHERE a.group_name = 'A')::double precision AS n_a,\n         sum(a.converted::int) FILTER (WHERE a.group_name = 'A')::double precision AS x_a,\n         count(*) FILTER (WHERE a.group_name = 'B')::double precision AS n_b,\n         sum(a.converted::int) FILTER (WHERE a.group_name = 'B')::double precision AS x_b\n  FROM ab_test_results a\n  JOIN users u ON u.id = a.user_id\n  WHERE a.experiment = 'checkout_redesign' AND u.device = 'ios'\n),\ncalc AS (\n  SELECT x_a / n_a AS pa,\n         x_b / n_b AS pb,\n         (x_b / n_b - x_a / n_a)\n         / sqrt(((x_a + x_b) / (n_a + n_b)) * (1 - (x_a + x_b) / (n_a + n_b)) * (1.0 / n_a + 1.0 / n_b)) AS z\n  FROM g\n)\nSELECT round((100.0 * pa)::numeric, 1) AS cr_a,\n       round((100.0 * pb)::numeric, 1) AS cr_b,\n       round(erfc(abs(z) / sqrt(2.0))::numeric, 4) AS p\nFROM calc;",
+      "hints": [
+        "З’єднайте `ab_test_results` з `users` і відфільтруйте `experiment = 'checkout_redesign' AND u.device = 'ios'`.",
+        "Порахуйте `n_a, x_a, n_b, x_b` через `FILTER` і обчисліть z-статистику з об’єднаною часткою.",
+        "Двосторонній p-value — `erfc(abs(z) / sqrt(2.0))`."
+      ]
+    }
   },
   {
     "id": "st-ab-weekly-lift",
@@ -149,6 +226,18 @@
       "`pivot_table(index=\"week\", columns=\"group_name\", values=\"converted\", aggfunc=\"mean\")` дає таблицю тиждень × групи.",
       "Різниця `t[\"B\"] - t[\"A\"]`, потім у список і округліть."
     ],
-    "explanation": "Приріст +0,88, +2,71, +4,44 п. п.: ефект не згасає."
+    "explanation": "Приріст +0,88, +2,71, +4,44 п. п.: ефект не згасає.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Пронумеруйте тижні експерименту `checkout_redesign`: `week = floor(extract(epoch FROM assigned_at - min_ts) / (7 * 86400))::int + 1`. Для кожного тижня (1, 2, 3) порахуйте різницю конверсій B − A у відсоткових пунктах. Поверніть один стовпець `lift_pp` (3 рядки, округлені до 2 знаків); відсортуйте за тижнем.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH w AS (\n  SELECT group_name,\n         converted,\n         floor(\n           extract(epoch FROM assigned_at - min(assigned_at) OVER ()) / (7 * 86400)\n         )::int + 1 AS week\n  FROM ab_test_results\n  WHERE experiment = 'checkout_redesign'\n)\nSELECT round(\n         100.0 * (\n           avg(converted::int) FILTER (WHERE group_name = 'B')\n           - avg(converted::int) FILTER (WHERE group_name = 'A')\n         ),\n         2\n       ) AS lift_pp\nFROM w\nGROUP BY week\nORDER BY week;",
+      "hints": [
+        "Початок експерименту — `min(assigned_at) OVER ()`.",
+        "Номер тижня: `floor(extract(epoch FROM assigned_at - min(assigned_at) OVER ()) / (7 * 86400))::int + 1`.",
+        "Згрупуйте за `week`, порахуйте різницю `avg(converted::int) FILTER (...)` і відсортуйте за `week`."
+      ],
+      "ordered": true
+    }
   }
 ]

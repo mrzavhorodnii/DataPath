@@ -49,9 +49,67 @@ related:
 
 Подивимося на `products` (ціна і собівартість), пастку одного викиду і канали в `marketing_spend`:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Кореляція Пірсона і Спірмена на даних ShopFlow"
+  defaultTab="python"
   datasets={["products", "marketing_spend"]}
-  code={`import numpy as np
+  sql={`-- 1. Ціна і собівартість товарів та пастка одного викиду (Пірсон проти Спірмена)
+WITH prod_r AS (
+  SELECT price::double precision AS x, cost::double precision AS y,
+         (rank() OVER (ORDER BY price) + row_number() OVER (ORDER BY price)) / 2.0 AS rx,
+         (rank() OVER (ORDER BY cost)  + row_number() OVER (ORDER BY cost))  / 2.0 AS ry
+  FROM products
+  WHERE cost IS NOT NULL
+),
+outlier_pts(x, y) AS (
+  VALUES
+    (1, 1.5), (2, 1.6), (3, 3.3), (4, 3.8), (5, 5.4),
+    (6, 5.5), (7, 7.2), (8, 7.7), (9, 9.1), (10, -20.0)
+),
+out_r AS (
+  SELECT x, y,
+         (rank() OVER (ORDER BY x) + row_number() OVER (ORDER BY x)) / 2.0 AS rx,
+         (rank() OVER (ORDER BY y) + row_number() OVER (ORDER BY y)) / 2.0 AS ry
+  FROM outlier_pts
+)
+SELECT 'products (price vs cost)' AS dataset,
+       round(corr(x, y)::numeric, 3) AS pearson,
+       round(corr(rx, ry)::numeric, 3) AS spearman
+FROM prod_r
+UNION ALL
+SELECT 'Майже пряма + 1 викид',
+       round(corr(x, y)::numeric, 2),
+       round(corr(rx, ry)::numeric, 2)
+FROM out_r;
+
+-- 2. Кореляція spend і clicks окремо по каналах
+WITH ms AS (
+  SELECT channel,
+         spend::double precision AS x,
+         clicks::double precision AS y
+  FROM marketing_spend
+  WHERE spend IS NOT NULL AND clicks IS NOT NULL
+),
+ranked AS (
+  SELECT channel, x, y,
+         avg(rn_x) OVER (PARTITION BY channel, x) AS rx,
+         avg(rn_y) OVER (PARTITION BY channel, y) AS ry
+  FROM (
+    SELECT channel, x, y,
+           row_number() OVER (PARTITION BY channel ORDER BY x) AS rn_x,
+           row_number() OVER (PARTITION BY channel ORDER BY y) AS rn_y
+    FROM ms
+  ) t
+)
+SELECT channel,
+       count(*) AS days,
+       round(corr(x, y)::numeric, 3) AS pearson,
+       round(corr(rx, ry)::numeric, 3) AS spearman
+FROM ranked
+GROUP BY channel
+HAVING count(DISTINCT x) > 1 AND count(DISTINCT y) > 1
+ORDER BY channel;`}
+  python={`import numpy as np
 import pandas as pd
 from scipy import stats
 
@@ -123,9 +181,35 @@ print(f"slope={lr.slope:.4f}, intercept={lr.intercept:.2f}, R²={lr.rvalue**2:.3
 
 Проженемо повний розбір для каналу `paid_search`:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Проста лінійна регресія для paid_search і перевірка залишків"
+  defaultTab="python"
+  compare={false}
   datasets={["marketing_spend"]}
-  code={`import numpy as np
+  sql={`-- Проста лінійна регресія clicks ~ spend через вбудовані функції PostgreSQL
+WITH ps AS (
+  SELECT spend::double precision AS x,
+         clicks::double precision AS y
+  FROM marketing_spend
+  WHERE channel = 'paid_search'
+    AND spend IS NOT NULL AND clicks IS NOT NULL
+),
+fit AS (
+  SELECT regr_intercept(y, x) AS intercept,
+         regr_slope(y, x) AS slope,
+         regr_r2(y, x) AS r2
+  FROM ps
+)
+SELECT round(f.intercept::numeric, 2) AS intercept,
+       round(f.slope::numeric, 4) AS slope,
+       round((1.0 / f.slope)::numeric, 1) AS marginal_cpc_uah,
+       round(f.r2::numeric, 3) AS r2,
+       round((5000.0 * f.slope)::numeric) AS clicks_per_5k_uah,
+       round(stddev_samp(ps.y - (f.intercept + f.slope * ps.x))::numeric, 1) AS resid_std
+FROM ps
+CROSS JOIN fit f
+GROUP BY f.intercept, f.slope, f.r2;`}
+  python={`import numpy as np
 import matplotlib.pyplot as plt
 from scipy import stats
 
@@ -182,9 +266,37 @@ plt.tight_layout()`}
 
 Переконаємося в силі конфаундера на симуляції: тут банер **взагалі не впливає** на ймовірність покупки (`+0 в. п.`), але лояльні клієнти частіше бачать банер (`70%` проти `20%`) і частіше купують (`30%` проти `5%`):
 
-<PythonSandbox
+<MetricsSandbox
+  title="Симуляція конфаундера: банер зі знижкою проти лояльності"
+  defaultTab="python"
+  compare={false}
   datasets={[]}
-  code={`import numpy as np
+  sql={`WITH pop AS (
+  SELECT i, random() < 0.30 AS loyal
+  FROM generate_series(1, 2000) AS i
+),
+sim AS (
+  SELECT loyal,
+         random() < CASE WHEN loyal THEN 0.70 ELSE 0.20 END AS discount_seen,
+         random() < CASE WHEN loyal THEN 0.30 ELSE 0.05 END AS bought
+  FROM pop
+),
+slices AS (
+  SELECT 1 AS ord, 'Усі користувачі (наївно!)' AS slice, discount_seen, bought FROM sim
+  UNION ALL
+  SELECT 2, 'Лише лояльні (loyal=True)', discount_seen, bought FROM sim WHERE loyal
+  UNION ALL
+  SELECT 3, 'Лише нелояльні (loyal=False)', discount_seen, bought FROM sim WHERE NOT loyal
+)
+SELECT slice AS "Зріз",
+       round(100.0 * avg(bought::int) FILTER (WHERE discount_seen), 1) AS "Бачили, %",
+       round(100.0 * avg(bought::int) FILTER (WHERE NOT discount_seen), 1) AS "Не бачили, %",
+       round(100.0 * (avg(bought::int) FILTER (WHERE discount_seen)
+                    - avg(bought::int) FILTER (WHERE NOT discount_seen)), 1) AS "Різниця, в.п."
+FROM slices
+GROUP BY ord, slice
+ORDER BY ord;`}
+  python={`import numpy as np
 import pandas as pd
 
 rng = np.random.default_rng(1)

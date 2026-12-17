@@ -171,9 +171,47 @@ $$\text{Quick Ratio} = \frac{\text{New} + \text{Resurrected}}{\text{Churned}}$$
 
 А тепер порахуємо Growth Accounting і Quick Ratio на живих мобільних подіях ShopFlow з серпня по грудень 2025:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Growth Accounting і Quick Ratio за місяцями"
+  defaultTab="python"
   datasets={["events"]}
-  code={`import pandas as pd
+  sql={`WITH um AS (
+  SELECT DISTINCT user_id, date_trunc('month', event_ts)::date AS m
+  FROM events
+),
+first_m AS (
+  SELECT user_id, min(m) AS fm
+  FROM um
+  GROUP BY user_id
+),
+months AS (
+  SELECT DISTINCT m FROM um
+),
+pairs AS (
+  SELECT m AS cur, (m - interval '1 month')::date AS prev
+  FROM months
+  WHERE (m - interval '1 month')::date IN (SELECT m FROM months)
+),
+stats AS (
+  SELECT to_char(p.cur, 'YYYY-MM') AS month,
+         count(DISTINCT c.user_id) AS mau,
+         count(DISTINCT c.user_id) FILTER (WHERE f.fm = p.cur) AS new,
+         count(DISTINCT c.user_id) FILTER (WHERE pr.user_id IS NOT NULL) AS retained,
+         count(DISTINCT c.user_id) FILTER (WHERE pr.user_id IS NULL AND f.fm < p.cur) AS resurrected,
+         (SELECT count(*) FROM um u2
+          WHERE u2.m = p.prev
+            AND NOT EXISTS (SELECT 1 FROM um u3 WHERE u3.m = p.cur AND u3.user_id = u2.user_id)) AS churned
+  FROM pairs p
+  JOIN um c ON c.m = p.cur
+  JOIN first_m f ON f.user_id = c.user_id
+  LEFT JOIN um pr ON pr.m = p.prev AND pr.user_id = c.user_id
+  GROUP BY p.cur, p.prev
+)
+SELECT month, mau, new, retained, resurrected, churned,
+       round((new + resurrected)::numeric / churned, 2) AS quick_ratio
+FROM stats
+ORDER BY month;`}
+  python={`import pandas as pd
 
 e = events.assign(month=events["event_ts"].dt.strftime("%Y-%m"))
 by_month = {m: set(g["user_id"]) for m, g in e.groupby("month")}

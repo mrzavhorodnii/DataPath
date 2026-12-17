@@ -118,8 +118,12 @@ export function extractSandboxes(src: string): SandboxSnippet[] {
     const python = readExpression(attrs, "python");
     if (typeof sql !== "string" || typeof python !== "string") continue;
     const datasets = (readExpression(attrs, "datasets") as string[] | undefined) ?? [];
-    out.push({ kind: "SqlSandbox", code: sql, dataset: "shopflow", writable: false, expectError: false, datasets: [], line, pair: true });
-    out.push({ kind: "PythonSandbox", code: python, dataset: "shopflow", writable: false, expectError: false, datasets, line, pair: true });
+    const compare = readExpression(attrs, "compare");
+    const bare = stripExpressions(attrs);
+    const dataset = /dataset="(\w+)"/.exec(bare)?.[1] ?? "shopflow";
+    const pair = compare !== false;
+    out.push({ kind: "SqlSandbox", code: sql, dataset, writable: false, expectError: false, datasets: [], line, pair });
+    out.push({ kind: "PythonSandbox", code: python, dataset, writable: false, expectError: false, datasets, line, pair });
   }
   return out;
 }

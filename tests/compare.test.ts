@@ -13,6 +13,7 @@ test("однакові таблиці збігаються, порядок ря�
 
 test("numeric-рядки з PostgreSQL порівнюються як числа", () => {
   assert.equal(compareTables(t(["x"], [["5990.00"]]), t(["x"], [[5990]])).ok, true);
+  assert.equal(compareTables(t(["x"], [["20.00000000000000000000"]]), t(["x"], [[20]])).ok, true);
   assert.equal(compareTables(t(["x"], [["0.1"]]), t(["x"], [[0.1 + 1e-12]])).ok, true);
   assert.equal(compareTables(t(["x"], [[1.5]]), t(["x"], [[1.6]])).ok, false);
 });

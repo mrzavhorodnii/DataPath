@@ -22,6 +22,39 @@ interface BaseExercise {
   allowZero?: boolean;
 }
 
+export interface SqlExerciseVariant {
+  dataset: "shopflow" | "toy" | "empty";
+  writable?: boolean;
+  /** Умова для SQL-режиму (якщо відрізняється від Pandas-умови форматом відповіді чи змінними). */
+  statement?: string;
+  starter: string;
+  solution: string;
+  altSolution?: string;
+  hints: [string, string, string];
+  explanation?: string;
+  ordered?: boolean;
+  checkColumnNames?: boolean;
+  /**
+   * Завдання з генератором випадкових чисел (симуляція / бутстреп / перестановки):
+   * у PostgreSQL і NumPy різні генератори, тому verify перевіряє обидва еталони незалежно без побітового збігу.
+   */
+  independentSeed?: boolean;
+}
+
+export interface PythonExerciseVariant {
+  datasets: string[];
+  /** Умова для Python/Pandas-режиму (якщо відрізняється від SQL-умови форматом відповіді). */
+  statement?: string;
+  starter: string;
+  solution: string;
+  altSolution?: string;
+  hints: [string, string, string];
+  explanation?: string;
+  ordered?: boolean;
+  checkColumnNames?: boolean;
+  independentSeed?: boolean;
+}
+
 export interface SqlExerciseData extends BaseExercise {
   type: "sql";
   dataset: "shopflow" | "toy" | "empty";
@@ -42,6 +75,8 @@ export interface SqlExerciseData extends BaseExercise {
   ordered?: boolean;
   /** Чи перевіряти назви стовпців. */
   checkColumnNames?: boolean;
+  /** Альтернативний режим розв’язання на Python (Pandas). */
+  python?: PythonExerciseVariant;
 }
 
 export interface PythonExerciseData extends BaseExercise {
@@ -56,6 +91,8 @@ export interface PythonExerciseData extends BaseExercise {
   ordered?: boolean;
   /** Для Pandas за замовчуванням назви стовпців перевіряються. */
   checkColumnNames?: boolean;
+  /** Альтернативний режим розв’язання на SQL (PostgreSQL). */
+  sql?: SqlExerciseVariant;
 }
 
 export interface ExcelExerciseData extends BaseExercise {
@@ -77,6 +114,61 @@ export interface ExcelExerciseData extends BaseExercise {
 }
 
 export type Exercise = SqlExerciseData | PythonExerciseData | ExcelExerciseData;
+export type DualExerciseData =
+  | (PythonExerciseData & { sql: SqlExerciseVariant })
+  | (SqlExerciseData & { python: PythonExerciseVariant });
+
+export function hasDualMode(exercise: Exercise): exercise is DualExerciseData {
+  return (exercise.type === "python" && Boolean(exercise.sql)) || (exercise.type === "sql" && Boolean(exercise.python));
+}
+
+export function toSqlExercise(exercise: DualExerciseData): SqlExerciseData {
+  if (exercise.type === "sql") return exercise;
+  const v = exercise.sql;
+  return {
+    id: exercise.id,
+    type: "sql",
+    level: exercise.level,
+    title: exercise.title,
+    topic: exercise.topic,
+    interview: exercise.interview,
+    allowZero: exercise.allowZero,
+    statement: v.statement ?? exercise.statement,
+    hints: v.hints,
+    explanation: v.explanation ?? exercise.explanation,
+    dataset: v.dataset,
+    writable: v.writable,
+    starter: v.starter,
+    solution: v.solution,
+    altSolution: v.altSolution,
+    ordered: v.ordered,
+    checkColumnNames: v.checkColumnNames,
+  };
+}
+
+export function toPythonExercise(exercise: DualExerciseData): PythonExerciseData {
+  if (exercise.type === "python") return exercise;
+  const v = exercise.python;
+  return {
+    id: exercise.id,
+    type: "python",
+    level: exercise.level,
+    title: exercise.title,
+    topic: exercise.topic,
+    interview: exercise.interview,
+    allowZero: exercise.allowZero,
+    statement: v.statement ?? exercise.statement,
+    hints: v.hints,
+    explanation: v.explanation ?? exercise.explanation,
+    datasets: v.datasets,
+    starter: v.starter,
+    solution: v.solution,
+    altSolution: v.altSolution,
+    ordered: v.ordered,
+    checkColumnNames: v.checkColumnNames,
+  };
+}
+
 export type TrainerKind = Exercise["type"] | "sheets";
 
 export const isSheetsExercise = (exercise: Exercise): exercise is ExcelExerciseData & { id: `gs-${string}` } =>

@@ -18,7 +18,18 @@
       "Порівняння `first_order <= registered_at + pd.Timedelta(days=7)` дає булевий стовпець; для `NaT` результат — `False`."
     ],
     "explanation": "Активація — частка новачків, які отримали цінність (першу покупку) за заданий час.",
-    "altSolution": "import pandas as pd\n\nu = users[(users[\"registered_at\"] >= \"2025-11-01\") & (users[\"registered_at\"] < \"2025-12-01\")]\no = orders[orders[\"status\"] == \"completed\"].merge(u[[\"id\", \"registered_at\"]], left_on=\"user_id\", right_on=\"id\", suffixes=(\"\", \"_u\"))\nactivated = o[o[\"ordered_at\"] <= o[\"registered_at\"] + pd.Timedelta(days=7)][\"user_id\"].nunique()\nresult = {\"registered\": len(u), \"activated\": int(activated), \"activation_pct\": round(activated / len(u) * 100, 1)}"
+    "altSolution": "import pandas as pd\n\nu = users[(users[\"registered_at\"] >= \"2025-11-01\") & (users[\"registered_at\"] < \"2025-12-01\")]\no = orders[orders[\"status\"] == \"completed\"].merge(u[[\"id\", \"registered_at\"]], left_on=\"user_id\", right_on=\"id\", suffixes=(\"\", \"_u\"))\nactivated = o[o[\"ordered_at\"] <= o[\"registered_at\"] + pd.Timedelta(days=7)][\"user_id\"].nunique()\nresult = {\"registered\": len(u), \"activated\": int(activated), \"activation_pct\": round(activated / len(u) * 100, 1)}",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для користувачів, які зареєструвалися у **листопаді 2025** (`registered_at` від 1 листопада включно до 1 грудня), знайдіть частку тих, хто зробив виконане замовлення (`status = 'completed'`) протягом 7 днів після реєстрації (`first_order <= registered_at + interval '7 days'`). Поверніть одним рядком стовпці `registered`, `activated`, `activation_pct` (відсоток округліть до 1 знаку).",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH u AS (\n  SELECT u.id,\n         u.registered_at,\n         min(o.ordered_at) FILTER (WHERE o.status = 'completed') AS first_order\n  FROM users u\n  LEFT JOIN orders o ON o.user_id = u.id\n  WHERE u.registered_at >= '2025-11-01' AND u.registered_at < '2025-12-01'\n  GROUP BY u.id, u.registered_at\n)\nSELECT count(*) AS registered,\n       count(*) FILTER (WHERE first_order <= registered_at + interval '7 days') AS activated,\n       round(100.0 * count(*) FILTER (WHERE first_order <= registered_at + interval '7 days') / count(*), 1) AS activation_pct\nFROM u;",
+      "hints": [
+        "З’єднайте `users` (листопад 2025) з `orders` через `LEFT JOIN`, щоб не втратити тих, хто не купував.",
+        "Для кожного користувача знайдіть `min(o.ordered_at) FILTER (WHERE o.status = 'completed')`.",
+        "Активованих порахуйте через `count(*) FILTER (WHERE first_order <= registered_at + interval '7 days')`."
+      ]
+    }
   },
   {
     "id": "m5-revenue-decomposition",
@@ -38,7 +49,18 @@
       "Замовлення — це `nunique()` за `order_id`, а не кількість рядків.",
       "Середній чек = виручка / кількість замовлень."
     ],
-    "explanation": "Виручка = замовлення × середній чек: так видно, за рахунок чого вона зростає."
+    "explanation": "Виручка = замовлення × середній чек: так видно, за рахунок чого вона зростає.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для виконаних замовлень (`status = 'completed'`) за **грудень 2025** порахуйте виручку позицій `quantity * unit_price - discount`. Поверніть одним рядком стовпці `orders` (кількість унікальних замовлень), `aov` (середній чек: виручка / замовлення) та `revenue` (загальна виручка); усе округліть до цілого.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT count(DISTINCT o.id) AS orders,\n       round(sum(i.quantity * i.unit_price - i.discount) / count(DISTINCT o.id)) AS aov,\n       round(sum(i.quantity * i.unit_price - i.discount)) AS revenue\nFROM orders o\nJOIN order_items i ON i.order_id = o.id\nWHERE o.status = 'completed'\n  AND o.ordered_at >= '2025-12-01' AND o.ordered_at < '2026-01-01';",
+      "hints": [
+        "З’єднайте `orders` і `order_items`, залиште `status = 'completed'` і грудень 2025.",
+        "Кількість замовлень — `count(DISTINCT o.id)`, а не `count(*)` (бо в одному замовленні кілька позицій).",
+        "Середній чек = `sum(i.quantity * i.unit_price - i.discount) / count(DISTINCT o.id)`."
+      ]
+    }
   },
   {
     "id": "m5-weekly-buyers",
@@ -59,7 +81,19 @@
       "`groupby(\"week_start\")[\"user_id\"].nunique()` та `reset_index()`."
     ],
     "explanation": "Покупці тижня — кандидат на North Star магазину: метрика цінності для клієнта та зростання.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для повних тижнів грудня 2025 (виконані замовлення з 1 по 28 грудня включно: `ordered_at >= '2025-12-01' AND ordered_at < '2025-12-29'`) порахуйте кількість **унікальних покупців** (`user_id`) за тижнями (`date_trunc('week', ordered_at)` — тиждень починається з понеділка). Поверніть таблицю `week_start` (рядок `YYYY-MM-DD`), `buyers`; відсортуйте за `week_start`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT to_char(date_trunc('week', ordered_at), 'YYYY-MM-DD') AS week_start,\n       count(DISTINCT user_id) AS buyers\nFROM orders\nWHERE status = 'completed'\n  AND ordered_at >= '2025-12-01' AND ordered_at < '2025-12-29'\nGROUP BY 1\nORDER BY 1;",
+      "hints": [
+        "Початок тижня (понеділок) у PostgreSQL дає `date_trunc('week', ordered_at)`.",
+        "Відформатуйте дату в рядок: `to_char(date_trunc('week', ordered_at), 'YYYY-MM-DD')`.",
+        "Згрупуйте за тижнем, порахуйте `count(DISTINCT user_id)` і відсортуйте за `week_start`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-mau-month",
@@ -79,7 +113,19 @@
       "`groupby(\"month\")`, потім `reset_index()`."
     ],
     "explanation": "MAU зростає з 579 у липні до 838 у грудні.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У таблиці `events` — події користувачів застосунку. Порахуйте MAU: кількість унікальних `user_id` за місяцями (`to_char(event_ts, 'YYYY-MM')`). Поверніть таблицю `month`, `mau`; відсортуйте за `month`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT to_char(event_ts, 'YYYY-MM') AS month,\n       count(DISTINCT user_id) AS mau\nFROM events\nGROUP BY 1\nORDER BY 1;",
+      "hints": [
+        "Місяць у форматі `YYYY-MM` повертає `to_char(event_ts, 'YYYY-MM')`.",
+        "Унікальні користувачі — `count(DISTINCT user_id)`.",
+        "Згрупуйте і відсортуйте за місяцем."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-stickiness-dec",
@@ -98,7 +144,18 @@
       "DAU — `groupby(дата)[\"user_id\"].nunique()`, де дата — `event_ts.dt.normalize()`.",
       "Stickiness = `dau.mean() / mau * 100`."
     ],
-    "explanation": "34% — це означає, що в середньому щодня заходить приблизно третина місячної аудиторії."
+    "explanation": "34% — це означає, що в середньому щодня заходить приблизно третина місячної аудиторії.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для подій **грудня 2025** порахуйте stickiness = середній DAU / MAU × 100. DAU — кількість унікальних `user_id` за кожну дату (`event_ts::date`), MAU — унікальні `user_id` за весь грудень. Поверніть один стовпець `stickiness_pct`, округлений до 1 знаку.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH daily AS (\n  SELECT event_ts::date AS day, count(DISTINCT user_id) AS dau\n  FROM events\n  WHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01'\n  GROUP BY 1\n),\nmonthly AS (\n  SELECT count(DISTINCT user_id) AS mau\n  FROM events\n  WHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01'\n)\nSELECT round(100.0 * (SELECT avg(dau) FROM daily) / mau, 1) AS stickiness_pct\nFROM monthly;",
+      "hints": [
+        "В одному CTE порахуйте DAU за кожен день грудня (`GROUP BY event_ts::date`).",
+        "В іншому CTE порахуйте MAU — `count(DISTINCT user_id)` за весь грудень.",
+        "Поділіть `avg(dau)` на `mau`, помножте на `100.0` і округліть до 1 знаку."
+      ]
+    }
   },
   {
     "id": "m5-wau-vs-dau",
@@ -117,7 +174,18 @@
       "Пари: `drop_duplicates()` за `user_id` і датою.",
       "WAU — унікальні користувачі, сума DAU — кількість пар."
     ],
-    "explanation": "Сума DAU (2068) у 3,3 раза більша за WAU (626): WAU не можна отримати сумою щоденних аудиторій."
+    "explanation": "Сума DAU (2068) у 3,3 раза більша за WAU (626): WAU не можна отримати сумою щоденних аудиторій.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для подій за тиждень із 15 по 21 грудня 2025 (включно: `event_ts >= '2025-12-15' AND event_ts < '2025-12-22'`) порахуйте WAU (унікальні користувачі за весь тиждень) і суму щоденних аудиторій (кількість унікальних пар «користувач — день»). Поверніть одним рядком стовпці `wau`, `sum_daily`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH pairs AS (\n  SELECT DISTINCT user_id, event_ts::date AS day\n  FROM events\n  WHERE event_ts >= '2025-12-15' AND event_ts < '2025-12-22'\n)\nSELECT count(DISTINCT user_id) AS wau,\n       count(*) AS sum_daily\nFROM pairs;",
+      "hints": [
+        "Спочатку відберіть унікальні пари `(user_id, event_ts::date)` за потрібний тиждень через `SELECT DISTINCT`.",
+        "У зовнішньому запиті `count(DISTINCT user_id)` дасть WAU.",
+        "`count(*)` за унікальними парами — це і є сума щоденних DAU."
+      ]
+    }
   },
   {
     "id": "m5-sql-mau-platform",
@@ -135,7 +203,21 @@
       "Групування за `platform`."
     ],
     "explanation": "Платформи рахують окремо: користувач, який користується обома, потрапить в обидва рядки, тому сума за платформами може бути більшою за загальний MAU.",
-    "ordered": true
+    "ordered": true,
+    "python": {
+      "datasets": [
+        "events"
+      ],
+      "statement": "За грудень 2025 порахуйте MAU за платформами за таблицею `events`. Збережіть у `result` таблицю `platform`, `mau` (унікальні `user_id`), відсортовану за `platform`.",
+      "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+      "solution": "import pandas as pd\n\ndec = events[(events[\"event_ts\"] >= \"2025-12-01\") & (events[\"event_ts\"] < \"2026-01-01\")]\nresult = dec.groupby(\"platform\")[\"user_id\"].nunique().rename(\"mau\").reset_index().sort_values(\"platform\").reset_index(drop=True)",
+      "hints": [
+        "Залиште події грудня фільтром за `event_ts`.",
+        "Згрупуйте за `platform` і порахуйте унікальних `user_id` через `.nunique()`.",
+        "Назвіть стовпець `mau`, викличте `.reset_index()` і відсортуйте за `platform`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-nsm-weekly-orders",
@@ -155,7 +237,18 @@
       "Період зручно задавати напіввідкритим інтервалом: `>= \"2025-12-01\"` і `< \"2025-12-08\"`.",
       "Відфільтруйте таблицю та порахуйте рядки: `len(...)`."
     ],
-    "explanation": "North Star — одна метрика, яка відображає цінність для клієнта та зростання бізнесу. Для магазину це часто виконані замовлення за період. Напіввідкритий інтервал за датами не втрачає замовлення останнього дня, оформлені після опівночі."
+    "explanation": "North Star — одна метрика, яка відображає цінність для клієнта та зростання бізнесу. Для магазину це часто виконані замовлення за період. Напіввідкритий інтервал за датами не втрачає замовлення останнього дня, оформлені після опівночі.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Нехай North Star Metric магазину — кількість **виконаних** замовлень за тиждень. Порахуйте її для тижня з 1 по 7 грудня 2025 включно (`ordered_at >= '2025-12-01' AND ordered_at < '2025-12-08'`) і поверніть один стовпець `orders`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT count(*) AS orders\nFROM orders\nWHERE status = 'completed'\n  AND ordered_at >= '2025-12-01' AND ordered_at < '2025-12-08';",
+      "hints": [
+        "Потрібна таблиця `orders` із фільтром `status = 'completed'`.",
+        "Період задайте напіввідкритим інтервалом: `ordered_at >= '2025-12-01' AND ordered_at < '2025-12-08'`.",
+        "Порахуйте рядки через `count(*)`."
+      ]
+    }
   },
   {
     "id": "m5-dau-day",
@@ -175,7 +268,18 @@
       "Один користувач може зробити багато подій — рахувати потрібно унікальних.",
       "`nunique()` за стовпцем `user_id`."
     ],
-    "explanation": "DAU рахує людей, а не події: `nunique`, а не `len`. Якщо порахувати рядки, вийде кількість подій, і метрика зросте від будь-якої функції, яка змушує натискати більше кнопок."
+    "explanation": "DAU рахує людей, а не події: `nunique`, а не `len`. Якщо порахувати рядки, вийде кількість подій, і метрика зросте від будь-якої функції, яка змушує натискати більше кнопок.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Порахуйте DAU за 1 грудня 2025 — кількість **унікальних** користувачів (`user_id`) з подіями в `events` за цей день. Поверніть один стовпець `dau`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT count(DISTINCT user_id) AS dau\nFROM events\nWHERE event_ts >= '2025-12-01' AND event_ts < '2025-12-02';",
+      "hints": [
+        "Відфільтруйте події 1 грудня напіввідкритим інтервалом за `event_ts`.",
+        "Один користувач створює багато подій, тому потрібні унікальні ідентифікатори.",
+        "Використовуйте `count(DISTINCT user_id)`."
+      ]
+    }
   },
   {
     "id": "m5-events-per-session",
@@ -195,6 +299,17 @@
       "Чисельник — кількість рядків, знаменник — `session_id.nunique()`.",
       "Округліть результат: `round(..., 1)`."
     ],
-    "explanation": "Це найпростіша метрика глибини сесії. Те саме дає середнє розмірів груп: `groupby(\"session_id\").size().mean()`. Глибина зростає і від корисного (користувач переглядає більше товарів), і від поганого (не може знайти потрібне), тому її читають разом із конверсією."
+    "explanation": "Це найпростіша метрика глибини сесії. Те саме дає середнє розмірів груп: `groupby(\"session_id\").size().mean()`. Глибина зростає і від корисного (користувач переглядає більше товарів), і від поганого (не може знайти потрібне), тому її читають разом із конверсією.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Порахуйте середню кількість подій на сесію у грудні 2025: кількість подій за місяць, поділена на кількість унікальних `session_id` за місяць. Округліть до 1 знаку та поверніть один стовпець `events_per_session`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT round(count(*)::numeric / count(DISTINCT session_id), 1) AS events_per_session\nFROM events\nWHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01';",
+      "hints": [
+        "Залиште події грудня умовою `WHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01'`.",
+        "У PostgreSQL цілочисельне ділення відкидає дробову частину — приведіть чисельник до `::numeric`.",
+        "`round(count(*)::numeric / count(DISTINCT session_id), 1)`."
+      ]
+    }
   }
 ]

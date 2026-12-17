@@ -477,7 +477,21 @@
     ],
     "explanation": "`converted::int` перетворює булеве значення на 0 або 1, тому середнє дорівнює частці конверсій.",
     "ordered": true,
-    "checkColumnNames": true
+    "checkColumnNames": true,
+    "python": {
+      "datasets": [
+        "ab_test_results"
+      ],
+      "statement": "Для експерименту `checkout_redesign` порахуйте за кожною групою: `group_name`, `users` (кількість користувачів), `conversions` (кількість конверсій), `conversion_pct` (частка конверсій у відсотках, 2 знаки) і `revenue_per_user` (середня виручка на користувача, 1 знак). Збережіть у `result` таблицю, відсортовану за `group_name`.",
+      "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+      "solution": "import pandas as pd\n\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\ng = ab.groupby(\"group_name\").agg(\n    users=(\"user_id\", \"size\"),\n    conversions=(\"converted\", \"sum\"),\n    conversion_pct=(\"converted\", lambda s: round(s.mean() * 100, 2)),\n    revenue_per_user=(\"revenue\", lambda s: round(s.mean(), 1)),\n).reset_index()\ng[\"conversions\"] = g[\"conversions\"].astype(int)\nresult = g.sort_values(\"group_name\").reset_index(drop=True)",
+      "hints": [
+        "Відфільтруйте `checkout_redesign` і згрупуйте за `group_name`.",
+        "У `.agg(...)` порахуйте `size`, `sum` по `converted`, `mean() * 100` по `converted` і `mean()` по `revenue`.",
+        "Округліть `conversion_pct` до 2 знаків, `revenue_per_user` до 1 знака й відсортуйте за `group_name`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "sql-ab-lift",
@@ -496,7 +510,21 @@
     ],
     "explanation": "Умовна агрегація розгортає дві групи в стовпці одного рядка без самоз’єднання.",
     "ordered": true,
-    "checkColumnNames": true
+    "checkColumnNames": true,
+    "python": {
+      "datasets": [
+        "ab_test_results"
+      ],
+      "statement": "Для кожного експерименту порахуйте в одному рядку: `experiment`, `cr_a_pct` і `cr_b_pct` (конверсія груп A і B у відсотках, 2 знаки) і `lift_pp` (різниця B − A у відсоткових пунктах, 2 знаки). Збережіть у `result` таблицю, відсортовану за `experiment`.",
+      "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+      "solution": "import pandas as pd\n\np = ab_test_results.pivot_table(index=\"experiment\", columns=\"group_name\", values=\"converted\", aggfunc=\"mean\") * 100\nout = pd.DataFrame({\n    \"cr_a_pct\": p[\"A\"].round(2),\n    \"cr_b_pct\": p[\"B\"].round(2),\n    \"lift_pp\": (p[\"B\"] - p[\"A\"]).round(2),\n}).reset_index()\nresult = out.sort_values(\"experiment\").reset_index(drop=True)",
+      "hints": [
+        "Розгорніть групи A і B у стовпці через `pivot_table(index=\"experiment\", columns=\"group_name\", values=\"converted\", aggfunc=\"mean\") * 100`.",
+        "Порахуйте `lift_pp = p[\"B\"] - p[\"A\"]`.",
+        "Округліть усі три стовпці до 2 знаків і відсортуйте за `experiment`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "sql-ab-ztest",
@@ -516,7 +544,21 @@
     "explanation": "Об’єднана конверсія використовується в знаменнику, бо за нульової гіпотези групи мають однакову ймовірність.",
     "ordered": true,
     "checkColumnNames": true,
-    "interview": true
+    "interview": true,
+    "python": {
+      "datasets": [
+        "ab_test_results"
+      ],
+      "statement": "Для кожного експерименту виконайте z-тест двох часток (B проти A) з об’єднаною конверсією `p = (x_a + x_b) / (n_a + n_b)`. Збережіть у `result` таблицю `experiment`, `z` (2 знаки) і `significant` (`|z| > 1.96`), відсортовану за `experiment`.",
+      "starter": "import numpy as np\nimport pandas as pd\n\n# Ваш код\nresult = ...\n",
+      "solution": "import numpy as np\nimport pandas as pd\n\ng = ab_test_results.groupby([\"experiment\", \"group_name\"])[\"converted\"].agg(n=\"size\", x=\"sum\").unstack()\nn_a, n_b = g[\"n\"][\"A\"], g[\"n\"][\"B\"]\nx_a, x_b = g[\"x\"][\"A\"], g[\"x\"][\"B\"]\np_a, p_b = x_a / n_a, x_b / n_b\np_pool = (x_a + x_b) / (n_a + n_b)\nz = (p_b - p_a) / np.sqrt(p_pool * (1 - p_pool) * (1 / n_a + 1 / n_b))\nout = pd.DataFrame({\"z\": z.round(2), \"significant\": z.abs() > 1.96}).reset_index()\nresult = out.sort_values(\"experiment\").reset_index(drop=True)",
+      "hints": [
+        "Порахуйте `n` (`size`) і `x` (`sum`) по `[\"experiment\", \"group_name\"]` та розгорніть `.unstack()`.",
+        "Обчисліть `p_a`, `p_b`, `p_pool` і `z = (p_b - p_a) / np.sqrt(p_pool * (1 - p_pool) * (1 / n_a + 1 / n_b))`.",
+        "Округліть `z` до 2 знаків і додайте `significant = z.abs() > 1.96`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "sql-ab-srm",
@@ -536,7 +578,21 @@
     "explanation": "У `free_shipping_banner` групи 1386 і 1214: хі-квадрат близько 11,4, що значно вище за поріг. Такий перекіс не можна пояснити випадковістю.",
     "ordered": true,
     "checkColumnNames": true,
-    "interview": true
+    "interview": true,
+    "python": {
+      "datasets": [
+        "ab_test_results"
+      ],
+      "statement": "Для кожного експерименту порівняйте розміри груп A і B з очікуваним поділом 50/50. Збережіть у `result` таблицю `experiment`, `a`, `b`, `chi2` (сума `(факт − очікування)² / очікування`, 2 знаки) і `srm_suspected` (`chi2 > 3.84`), відсортовану за `experiment`.",
+      "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+      "solution": "import pandas as pd\n\ng = ab_test_results.pivot_table(index=\"experiment\", columns=\"group_name\", aggfunc=\"size\")\ne = (g[\"A\"] + g[\"B\"]) / 2\nchi2 = (g[\"A\"] - e) ** 2 / e + (g[\"B\"] - e) ** 2 / e\nout = pd.DataFrame({\n    \"a\": g[\"A\"].astype(int),\n    \"b\": g[\"B\"].astype(int),\n    \"chi2\": chi2.round(2),\n    \"srm_suspected\": chi2 > 3.84,\n}).reset_index()\nresult = out.sort_values(\"experiment\").reset_index(drop=True)",
+      "hints": [
+        "Розміри груп за експериментами: `pivot_table(index=\"experiment\", columns=\"group_name\", aggfunc=\"size\")`.",
+        "Очікування: `e = (g[\"A\"] + g[\"B\"]) / 2`, статистика `chi2 = (g[\"A\"] - e)**2 / e + (g[\"B\"] - e)**2 / e`.",
+        "Додайте прапорець `chi2 > 3.84`, округліть `chi2` до 2 знаків і відсортуйте за `experiment`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "sql-ab-ci",
@@ -554,7 +610,20 @@
       "Інтервал: `(p_b − p_a) ± 1.96 * se`; помножте на 100 для відсоткових пунктів."
     ],
     "explanation": "Інтервал не містить нуля, отже, різниця значуща; ширина інтервалу показує невизначеність розміру ефекту.",
-    "checkColumnNames": true
+    "checkColumnNames": true,
+    "python": {
+      "datasets": [
+        "ab_test_results"
+      ],
+      "statement": "Для експерименту `checkout_redesign` побудуйте 95%-й довірчий інтервал різниці конверсій `p_b − p_a`: `(p_b − p_a) ± 1,96 · sqrt(p_a(1−p_a)/n_a + p_b(1−p_b)/n_b)`. Збережіть у `result` словник `{\"diff_pp\": ..., \"ci_low_pp\": ..., \"ci_high_pp\": ...}` у відсоткових пунктах із 2 знаками.",
+      "starter": "import numpy as np\n\n# Ваш код\nresult = ...\n",
+      "solution": "import numpy as np\n\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\na = ab[ab[\"group_name\"] == \"A\"][\"converted\"]\nb = ab[ab[\"group_name\"] == \"B\"][\"converted\"]\np_a, p_b = a.mean(), b.mean()\nse = np.sqrt(p_a * (1 - p_a) / len(a) + p_b * (1 - p_b) / len(b))\ndiff = p_b - p_a\nresult = {\n    \"diff_pp\": round(float(diff * 100), 2),\n    \"ci_low_pp\": round(float((diff - 1.96 * se) * 100), 2),\n    \"ci_high_pp\": round(float((diff + 1.96 * se) * 100), 2),\n}",
+      "hints": [
+        "Розділіть `checkout_redesign` на групи A і B та порахуйте `p_a`, `p_b`.",
+        "Стандартна похибка різниці: `np.sqrt(p_a * (1 - p_a) / len(a) + p_b * (1 - p_b) / len(b))`.",
+        "Помножте `diff`, `diff - 1.96 * se` і `diff + 1.96 * se` на 100 та округліть до 2 знаків."
+      ]
+    }
   },
   {
     "id": "sql-funnel-by-platform",

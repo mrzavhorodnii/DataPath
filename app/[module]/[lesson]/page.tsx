@@ -6,6 +6,7 @@ import { getAdjacentLessons, getAllLessons, getLesson, getLessonById, getModuleL
 import { MODULES, getModule, isModuleSlug } from "@/lib/modules";
 import { renderMdx } from "@/lib/mdx";
 import { LessonProvider } from "@/components/lesson/LessonContext";
+import { ToolPreferenceProvider, ToolSwitchBar } from "@/components/lesson/ToolContext";
 import { LessonActions } from "@/components/lesson/LessonActions";
 import { LessonMobileBar } from "@/components/lesson/LessonMobileBar";
 import { LevelDots } from "@/components/lesson/LevelDots";
@@ -64,65 +65,68 @@ export default async function LessonPage({ params }: { params: Params }) {
         <article className="min-w-0 px-4 py-8 sm:px-8 lg:py-12 xl:px-12">
           <div className="mx-auto max-w-3xl">
             <LessonProvider lessonId={lesson.id}>
-              <header className="mb-10">
-                <nav aria-label="Хлібні крихти" className="text-sm text-muted">
-                  <Link href={`/${mod.slug}`} className="font-medium text-accent hover:underline">
-                    {mod.title}
-                  </Link>
-                  <span aria-hidden="true"> / </span>
-                  <span>{lesson.section}</span>
-                </nav>
-                <h1 className="mt-3 text-3xl font-bold leading-tight tracking-tight sm:text-4xl">{lesson.title}</h1>
-                <p className="mt-4 text-lg text-muted">{lesson.summary}</p>
-                <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Clock className="size-4" aria-hidden="true" />
-                    {formatMinutes(lesson.minutes)}
-                  </span>
-                  <LevelDots level={lesson.level} />
-                </div>
-                {prerequisites.length > 0 && (
-                  <p className="mt-3 text-sm text-muted">
-                    Спочатку пройдіть:{" "}
-                    {prerequisites.map((p, i) => (
-                      <span key={p.id}>
-                        {i > 0 && ", "}
-                        <Link href={p.href} className="font-medium text-fg underline underline-offset-2 hover:text-accent">
-                          {p.title}
-                        </Link>
-                      </span>
-                    ))}
-                  </p>
-                )}
-              </header>
-
-              <div className="prose">{content}</div>
-
-              <footer className="mt-14 border-t border-border pt-8">
-                <h2 className="sr-only">Завершення уроку</h2>
-                <LessonActions lessonId={lesson.id} />
-
-                <LessonNav prev={prev} next={next} />
-
-                {related.length > 0 && (
-                  <section className="mt-8" aria-labelledby="related">
-                    <h2 id="related" className="flex items-center gap-2 text-sm font-semibold">
-                      <Link2 className="size-4 text-muted" aria-hidden="true" />
-                      Пов’язані теми
-                    </h2>
-                    <ul className="mt-3 space-y-1.5 text-sm">
-                      {related.map((r) => (
-                        <li key={r.id}>
-                          <Link href={r.href} className="font-medium underline underline-offset-2 hover:text-accent">
-                            {r.title}
+              <ToolPreferenceProvider>
+                <header className="mb-10">
+                  <nav aria-label="Хлібні крихти" className="text-sm text-muted">
+                    <Link href={`/${mod.slug}`} className="font-medium text-accent hover:underline">
+                      {mod.title}
+                    </Link>
+                    <span aria-hidden="true"> / </span>
+                    <span>{lesson.section}</span>
+                  </nav>
+                  <h1 className="mt-3 text-3xl font-bold leading-tight tracking-tight sm:text-4xl">{lesson.title}</h1>
+                  <p className="mt-4 text-lg text-muted">{lesson.summary}</p>
+                  <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clock className="size-4" aria-hidden="true" />
+                      {formatMinutes(lesson.minutes)}
+                    </span>
+                    <LevelDots level={lesson.level} />
+                  </div>
+                  {prerequisites.length > 0 && (
+                    <p className="mt-3 text-sm text-muted">
+                      Спочатку пройдіть:{" "}
+                      {prerequisites.map((p, i) => (
+                        <span key={p.id}>
+                          {i > 0 && ", "}
+                          <Link href={p.href} className="font-medium text-fg underline underline-offset-2 hover:text-accent">
+                            {p.title}
                           </Link>
-                          <span className="text-muted"> — {MODULES.find((m) => m.slug === r.module)?.title}</span>
-                        </li>
+                        </span>
                       ))}
-                    </ul>
-                  </section>
-                )}
-              </footer>
+                    </p>
+                  )}
+                  {(module === "statistics" || module === "metrics") && <ToolSwitchBar />}
+                </header>
+
+                <div className="prose">{content}</div>
+
+                <footer className="mt-14 border-t border-border pt-8">
+                  <h2 className="sr-only">Завершення уроку</h2>
+                  <LessonActions lessonId={lesson.id} />
+
+                  <LessonNav prev={prev} next={next} />
+
+                  {related.length > 0 && (
+                    <section className="mt-8" aria-labelledby="related">
+                      <h2 id="related" className="flex items-center gap-2 text-sm font-semibold">
+                        <Link2 className="size-4 text-muted" aria-hidden="true" />
+                        Пов’язані теми
+                      </h2>
+                      <ul className="mt-3 space-y-1.5 text-sm">
+                        {related.map((r) => (
+                          <li key={r.id}>
+                            <Link href={r.href} className="font-medium underline underline-offset-2 hover:text-accent">
+                              {r.title}
+                            </Link>
+                            <span className="text-muted"> — {MODULES.find((m) => m.slug === r.module)?.title}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                </footer>
+              </ToolPreferenceProvider>
             </LessonProvider>
           </div>
         </article>

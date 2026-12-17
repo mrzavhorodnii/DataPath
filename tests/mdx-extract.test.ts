@@ -49,3 +49,30 @@ test("читає квізи і картки", () => {
   assert.deepEqual(quizzes[0].questions[1].answer, [0, 2]);
   assert.equal(extractFlashcards(SRC)[0].cards[0].front, "A");
 });
+
+test("MetricsSandbox підтримує compare={false} і dataset", () => {
+  const mdx = `
+<MetricsSandbox
+  title="Парний"
+  datasets={["orders"]}
+  sql={\`SELECT 1 AS x;\`}
+  python={\`import pandas as pd\npd.DataFrame({"x": [1]})\`}
+/>
+<MetricsSandbox
+  title="Графік"
+  compare={false}
+  dataset="empty"
+  datasets={[]}
+  sql={\`SELECT 1 AS x;\`}
+  python={\`print(1)\`}
+/>
+`;
+  const found = extractSandboxes(mdx);
+  assert.equal(found.length, 4);
+  assert.equal(found[0].pair, true);
+  assert.equal(found[1].pair, true);
+  assert.equal(found[2].pair, false);
+  assert.equal(found[2].dataset, "empty");
+  assert.equal(found[3].pair, false);
+});
+

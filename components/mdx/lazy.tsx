@@ -20,6 +20,7 @@ export const PythonSandbox = dynamic(() => import("@/components/sandbox/PythonSa
 export const ExcelSimulator = dynamic(() => import("@/components/sandbox/ExcelSimulator"), { ssr: false, loading: loading("Завантажую симулятор Excel") });
 export const SqlExerciseView = dynamic(() => import("@/components/sandbox/SqlExerciseView"), { ssr: false, loading: loading("Завантажую завдання") });
 export const PandasExerciseView = dynamic(() => import("@/components/sandbox/PandasExerciseView"), { ssr: false, loading: loading("Завантажую завдання") });
+export const DualExerciseView = dynamic(() => import("@/components/sandbox/DualExerciseView"), { ssr: false, loading: loading("Завантажую завдання") });
 export const ExcelExerciseView = dynamic(() => import("@/components/sandbox/ExcelExerciseView"), { ssr: false, loading: loading("Завантажую завдання") });
 
 // Візуалізатори

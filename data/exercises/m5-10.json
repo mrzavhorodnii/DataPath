@@ -14,7 +14,18 @@
       "Виручка — покупки, помножені на чек.",
       "`users * cr * aov`."
     ],
-    "explanation": "Дерево метрик показує, який множник можна рухати: подвоїти чек або конверсію однаково вигідно за формулою, але не за зусиллями."
+    "explanation": "Дерево метрик показує, який множник можна рухати: подвоїти чек або конверсію однаково вигідно за формулою, але не за зусиллями.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано `visitors = 10000`, конверсію `cr = 0.03` і середній чек `aov = 2500`. Порахуйте виручку і поверніть один стовпець `revenue`.",
+      "starter": "WITH params AS (\n  SELECT 10000::numeric AS visitors, 0.03::numeric AS cr, 2500::numeric AS aov\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 10000::numeric AS visitors, 0.03::numeric AS cr, 2500::numeric AS aov\n)\nSELECT visitors * cr * aov AS revenue\nFROM params;",
+      "hints": [
+        "Покупки — це `visitors * cr`.",
+        "Виручка — покупки, помножені на `aov`.",
+        "`SELECT visitors * cr * aov AS revenue FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-stick-simple",
@@ -31,7 +42,18 @@
       "Помножте на 100.",
       "`dau / mau * 100`."
     ],
-    "explanation": "20% означає, що середній користувач заходить приблизно 6 днів на місяць."
+    "explanation": "20% означає, що середній користувач заходить приблизно 6 днів на місяць.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано середній `dau = 1200` і `mau = 6000`. Порахуйте stickiness у відсотках і поверніть один стовпець `stickiness_pct`.",
+      "starter": "WITH params AS (\n  SELECT 1200::numeric AS dau, 6000::numeric AS mau\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 1200::numeric AS dau, 6000::numeric AS mau\n)\nSELECT 100.0 * dau / mau AS stickiness_pct\nFROM params;",
+      "hints": [
+        "Stickiness — відношення `dau` до `mau`.",
+        "Помножте на `100.0`.",
+        "`SELECT 100.0 * dau / mau AS stickiness_pct FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-sessions-simple",
@@ -48,7 +70,18 @@
       "Користувачі тут унікальні.",
       "`sessions / users`."
     ],
-    "explanation": "Метрика показує частоту повернень, але не якість візитів: її дивляться разом із тривалістю та глибиною."
+    "explanation": "Метрика показує частоту повернень, але не якість візитів: її дивляться разом із тривалістю та глибиною.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано `sessions = 4500` і `active_users = 1500`. Поверніть один стовпець `sessions_per_user` — кількість сесій на користувача.",
+      "starter": "WITH params AS (\n  SELECT 4500::numeric AS sessions, 1500::numeric AS active_users\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 4500::numeric AS sessions, 1500::numeric AS active_users\n)\nSELECT sessions / active_users AS sessions_per_user\nFROM params;",
+      "hints": [
+        "Поділіть `sessions` на `active_users`.",
+        "Користувачі в знаменнику унікальні.",
+        "`SELECT sessions / active_users AS sessions_per_user FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-ret-simple",
@@ -65,7 +98,18 @@
       "Помножте на 100.",
       "`returned / cohort * 100`."
     ],
-    "explanation": "Знаменник — завжди початкова когорта, а не активні користувачі попереднього дня."
+    "explanation": "Знаменник — завжди початкова когорта, а не активні користувачі попереднього дня.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано розмір когорти `cohort = 1000` і тих, хто повернувся на 7-й день, `returned = 120`. Порахуйте Retention D7 у відсотках і поверніть один стовпець `retention_pct`.",
+      "starter": "WITH params AS (\n  SELECT 1000::numeric AS cohort, 120::numeric AS returned\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 1000::numeric AS cohort, 120::numeric AS returned\n)\nSELECT 100.0 * returned / cohort AS retention_pct\nFROM params;",
+      "hints": [
+        "Ті, хто повернувся, діляться на розмір когорти.",
+        "Помножте на `100.0`.",
+        "`SELECT 100.0 * returned / cohort AS retention_pct FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-churn-simple",
@@ -82,7 +126,18 @@
       "Нові підписники у формулу не входять.",
       "`lost / start * 100`."
     ],
-    "explanation": "Нових підписників не враховують: інакше швидке зростання маскувало б відтік."
+    "explanation": "Нових підписників не враховують: інакше швидке зростання маскувало б відтік.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано підписників на початок місяця `start_cnt = 500` і тих, хто пішов, `lost = 25`. Порахуйте Churn у відсотках і поверніть один стовпець `churn_pct`.",
+      "starter": "WITH params AS (\n  SELECT 500::numeric AS start_cnt, 25::numeric AS lost\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 500::numeric AS start_cnt, 25::numeric AS lost\n)\nSELECT 100.0 * lost / start_cnt AS churn_pct\nFROM params;",
+      "hints": [
+        "У знаменнику — підписники на початок періоду (`start_cnt`).",
+        "Нові підписники у формулу не входять.",
+        "`SELECT 100.0 * lost / start_cnt AS churn_pct FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-cohort-rate",
@@ -99,7 +154,18 @@
       "Нульовий місяць когорти завжди дорівнює 100%.",
       "`m1 / size * 100`."
     ],
-    "explanation": "Саме таке значення стоїть у комірці теплової карти."
+    "explanation": "Саме таке значення стоїть у комірці теплової карти.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано розмір когорти `cohort_size = 1000` і повторних покупців першого місяця `m1 = 300`. Порахуйте утримання у відсотках і поверніть один стовпець `retention_pct`.",
+      "starter": "WITH params AS (\n  SELECT 1000::numeric AS cohort_size, 300::numeric AS m1\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 1000::numeric AS cohort_size, 300::numeric AS m1\n)\nSELECT 100.0 * m1 / cohort_size AS retention_pct\nFROM params;",
+      "hints": [
+        "Значення комірки ділиться на розмір когорти.",
+        "Нульовий місяць завжди дорівнює 100%.",
+        "`SELECT 100.0 * m1 / cohort_size AS retention_pct FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-cohort-weighted",
@@ -116,7 +182,18 @@
       "Середнє двох відсотків неправильне: когорти різного розміру.",
       "`(r1 + r2) / (n1 + n2) * 100`."
     ],
-    "explanation": "Зважування за розміром не дає маленькій когорті впливати на результат так само сильно, як великій."
+    "explanation": "Зважування за розміром не дає маленькій когорті впливати на результат так само сильно, як великій.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `cohorts` задано дві когорти: 1000 людей і 300 тих, хто повернувся; 600 людей і 150 тих, хто повернувся. Порахуйте загальне зважене утримання у відсотках, округліть до 1 знаку й поверніть один стовпець `retention_pct`.",
+      "starter": "WITH cohorts(n, returned) AS (\n  VALUES (1000, 300), (600, 150)\n)\n-- Ваш запит\n",
+      "solution": "WITH cohorts(n, returned) AS (\n  VALUES (1000, 300), (600, 150)\n)\nSELECT round(100.0 * sum(returned) / sum(n), 1) AS retention_pct\nFROM cohorts;",
+      "hints": [
+        "Складіть окремо `sum(returned)` і `sum(n)` — не беріть `avg` від готових відсотків.",
+        "Помножте відношення на `100.0`.",
+        "`SELECT round(100.0 * sum(returned) / sum(n), 1) AS retention_pct FROM cohorts;`."
+      ]
+    }
   },
   {
     "id": "m5-cr-simple",
@@ -133,7 +210,18 @@
       "Помножте на 100.",
       "`orders / sessions * 100`."
     ],
-    "explanation": "Важливо домовитися про знаменник: конверсія із сесій і з користувачів дає різні значення."
+    "explanation": "Важливо домовитися про знаменник: конверсія із сесій і з користувачів дає різні значення.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано `sessions = 6000` і покупок `purchases = 180`. Порахуйте конверсію у відсотках і поверніть один стовпець `cr_pct`.",
+      "starter": "WITH params AS (\n  SELECT 6000::numeric AS sessions, 180::numeric AS purchases\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 6000::numeric AS sessions, 180::numeric AS purchases\n)\nSELECT 100.0 * purchases / sessions AS cr_pct\nFROM params;",
+      "hints": [
+        "Покупки діляться на сесії.",
+        "Помножте на `100.0`.",
+        "`SELECT 100.0 * purchases / sessions AS cr_pct FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-abandon-simple",
@@ -150,7 +238,18 @@
       "Спочатку частка тих, хто купив, потім доповнення до одиниці.",
       "`(1 - bought / carts) * 100`."
     ],
-    "explanation": "Покинутий кошик зазвичай вважають найдорожчою втратою: користувач уже показав намір купити."
+    "explanation": "Покинутий кошик зазвичай вважають найдорожчою втратою: користувач уже показав намір купити.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано кошиків `carts = 400` і покупок `bought = 120`. Порахуйте Cart Abandonment у відсотках і поверніть один стовпець `abandonment_pct`.",
+      "starter": "WITH params AS (\n  SELECT 400::numeric AS carts, 120::numeric AS bought\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 400::numeric AS carts, 120::numeric AS bought\n)\nSELECT 100.0 * (1 - bought / carts) AS abandonment_pct\nFROM params;",
+      "hints": [
+        "Покинуті кошики — усі, що не завершилися покупкою.",
+        "Відніміть частку покупок `bought / carts` від одиниці.",
+        "`SELECT 100.0 * (1 - bought / carts) AS abandonment_pct FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-aov-simple",
@@ -167,7 +266,18 @@
       "Не на користувачів.",
       "`revenue / orders`."
     ],
-    "explanation": "Середній чек чутливий до великих замовлень, тому поруч із ним дивляться медіану."
+    "explanation": "Середній чек чутливий до великих замовлень, тому поруч із ним дивляться медіану.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано виручку `revenue = 1200000` і кількість замовлень `order_cnt = 480`. Порахуйте середній чек і поверніть один стовпець `aov`.",
+      "starter": "WITH params AS (\n  SELECT 1200000::numeric AS revenue, 480::numeric AS order_cnt\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 1200000::numeric AS revenue, 480::numeric AS order_cnt\n)\nSELECT revenue / order_cnt AS aov\nFROM params;",
+      "hints": [
+        "Середній чек — виручка, поділена на кількість замовлень.",
+        "Не на користувачів.",
+        "`SELECT revenue / order_cnt AS aov FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-refund-simple",
@@ -184,7 +294,18 @@
       "Додайте виконані та повернені.",
       "`returned / (completed + returned) * 100`."
     ],
-    "explanation": "Замовлення, скасовані до доставки, сюди не входять: їх не можна повернути."
+    "explanation": "Замовлення, скасовані до доставки, сюди не входять: їх не можна повернути.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано `completed = 470` і `returned = 30`. Порахуйте Refund Rate серед доставлених замовлень у відсотках і поверніть один стовпець `refund_rate_pct`.",
+      "starter": "WITH params AS (\n  SELECT 470::numeric AS completed, 30::numeric AS returned\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 470::numeric AS completed, 30::numeric AS returned\n)\nSELECT 100.0 * returned / (completed + returned) AS refund_rate_pct\nFROM params;",
+      "hints": [
+        "Знаменник — усі доставлені замовлення (`completed + returned`).",
+        "Поділіть `returned` на суму й помножте на `100.0`.",
+        "`SELECT 100.0 * returned / (completed + returned) AS refund_rate_pct FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-arpu-simple",
@@ -201,7 +322,18 @@
       "І платники, і ні.",
       "`revenue / mau`."
     ],
-    "explanation": "ARPU поєднує монетизацію та частку платників, тому його зростання може мати різні причини."
+    "explanation": "ARPU поєднує монетизацію та частку платників, тому його зростання може мати різні причини.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано `revenue = 900000` і `mau = 15000`. Порахуйте ARPU і поверніть один стовпець `arpu`.",
+      "starter": "WITH params AS (\n  SELECT 900000::numeric AS revenue, 15000::numeric AS mau\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 900000::numeric AS revenue, 15000::numeric AS mau\n)\nSELECT revenue / mau AS arpu\nFROM params;",
+      "hints": [
+        "У знаменнику ARPU — усі активні користувачі (`mau`).",
+        "І платники, і неплатники.",
+        "`SELECT revenue / mau AS arpu FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-arppu-simple",
@@ -218,7 +350,18 @@
       "Поділіть на них виручку.",
       "`revenue / payers`."
     ],
-    "explanation": "Зв’язок простий: ARPU дорівнює ARPPU, помноженому на частку платників."
+    "explanation": "Зв’язок простий: ARPU дорівнює ARPPU, помноженому на частку платників.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано `revenue = 900000` і платників `payers = 600`. Порахуйте ARPPU і поверніть один стовпець `arppu`.",
+      "starter": "WITH params AS (\n  SELECT 900000::numeric AS revenue, 600::numeric AS payers\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 900000::numeric AS revenue, 600::numeric AS payers\n)\nSELECT revenue / payers AS arppu\nFROM params;",
+      "hints": [
+        "У знаменнику ARPPU — лише платники (`payers`).",
+        "Поділіть виручку на кількість платників.",
+        "`SELECT revenue / payers AS arppu FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-cpm-simple",
@@ -235,7 +378,18 @@
       "Ціна одного показу множиться на 1000.",
       "`spend / impressions * 1000`."
     ],
-    "explanation": "CPM зручний для порівняння вартості охоплення між майданчиками."
+    "explanation": "CPM зручний для порівняння вартості охоплення між майданчиками.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано витрати `spend = 50000` і показів `impressions = 200000`. Порахуйте CPM (ціну тисячі показів) і поверніть один стовпець `cpm`.",
+      "starter": "WITH params AS (\n  SELECT 50000::numeric AS spend, 200000::numeric AS impressions\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 50000::numeric AS spend, 200000::numeric AS impressions\n)\nSELECT 1000.0 * spend / impressions AS cpm\nFROM params;",
+      "hints": [
+        "CPM — вартість 1000 показів.",
+        "Поділіть `spend` на `impressions` і помножте на `1000.0`.",
+        "`SELECT 1000.0 * spend / impressions AS cpm FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-ctr-simple",
@@ -252,7 +406,18 @@
       "Помножте на 100.",
       "`clicks / impressions * 100`."
     ],
-    "explanation": "CTR говорить про привабливість оголошення, але не про якість трафіку після кліку."
+    "explanation": "CTR говорить про привабливість оголошення, але не про якість трафіку після кліку.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано `impressions = 200000` і `clicks = 3000`. Порахуйте CTR у відсотках і поверніть один стовпець `ctr_pct`.",
+      "starter": "WITH params AS (\n  SELECT 200000::numeric AS impressions, 3000::numeric AS clicks\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 200000::numeric AS impressions, 3000::numeric AS clicks\n)\nSELECT 100.0 * clicks / impressions AS ctr_pct\nFROM params;",
+      "hints": [
+        "CTR — відношення кліків до показів.",
+        "Помножте на `100.0`.",
+        "`SELECT 100.0 * clicks / impressions AS ctr_pct FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-cac-simple",
@@ -269,7 +434,18 @@
       "Беріть один і той самий період.",
       "`spend / clients`."
     ],
-    "explanation": "Порівнювати CAC має сенс лише разом із цінністю клієнта."
+    "explanation": "Порівнювати CAC має сенс лише разом із цінністю клієнта.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано витрати `spend = 300000` і нових клієнтів `clients = 1500`. Порахуйте CAC і поверніть один стовпець `cac`.",
+      "starter": "WITH params AS (\n  SELECT 300000::numeric AS spend, 1500::numeric AS clients\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 300000::numeric AS spend, 1500::numeric AS clients\n)\nSELECT spend / clients AS cac\nFROM params;",
+      "hints": [
+        "CAC — витрати, поділені на кількість нових клієнтів.",
+        "Період витрат і залучення має збігатися.",
+        "`SELECT spend / clients AS cac FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-roas-simple",
@@ -286,7 +462,18 @@
       "Зазвичай це безрозмірне число або відсотки.",
       "`revenue / spend`."
     ],
-    "explanation": "ROAS 3 не гарантує прибутку: він рахується від виручки, а не від маржі."
+    "explanation": "ROAS 3 не гарантує прибутку: він рахується від виручки, а не від маржі.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано виручку від реклами `revenue = 900000` і витрати `spend = 300000`. Порахуйте ROAS і поверніть один стовпець `roas`.",
+      "starter": "WITH params AS (\n  SELECT 900000::numeric AS revenue, 300000::numeric AS spend\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 900000::numeric AS revenue, 300000::numeric AS spend\n)\nSELECT revenue / spend AS roas\nFROM params;",
+      "hints": [
+        "ROAS — відношення виручки до рекламних витрат.",
+        "Результат — безрозмірний коефіцієнт.",
+        "`SELECT revenue / spend AS roas FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-ltv-simple",
@@ -303,7 +490,18 @@
       "Прибуток на місяць — `arpu * margin`.",
       "`arpu * margin / churn`."
     ],
-    "explanation": "Формула припускає сталий відтік, тому на реальних даних вона часто завищує результат."
+    "explanation": "Формула припускає сталий відтік, тому на реальних даних вона часто завищує результат.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано місячний `arpu = 500`, маржу `margin = 0.4` і місячний відтік `churn = 0.05`. Порахуйте LTV і поверніть один стовпець `ltv`.",
+      "starter": "WITH params AS (\n  SELECT 500::numeric AS arpu, 0.4::numeric AS margin, 0.05::numeric AS churn\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 500::numeric AS arpu, 0.4::numeric AS margin, 0.05::numeric AS churn\n)\nSELECT arpu * margin / churn AS ltv\nFROM params;",
+      "hints": [
+        "Середній термін життя клієнта — `1 / churn`.",
+        "Валовий прибуток на місяць — `arpu * margin`.",
+        "`SELECT arpu * margin / churn AS ltv FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-ltv-cac-simple",
@@ -320,7 +518,18 @@
       "Значення безрозмірне.",
       "`ltv / cac`."
     ],
-    "explanation": "Орієнтир 3 поширений, але залежить від бізнесу та горизонту окупності."
+    "explanation": "Орієнтир 3 поширений, але залежить від бізнесу та горизонту окупності.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано `ltv = 4000` і `cac = 1000`. Поверніть один стовпець `ratio` — відношення LTV до CAC.",
+      "starter": "WITH params AS (\n  SELECT 4000::numeric AS ltv, 1000::numeric AS cac\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 4000::numeric AS ltv, 1000::numeric AS cac\n)\nSELECT ltv / cac AS ratio\nFROM params;",
+      "hints": [
+        "Поділіть `ltv` на `cac`.",
+        "Значення безрозмірне.",
+        "`SELECT ltv / cac AS ratio FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-nps-simple",
@@ -337,7 +546,18 @@
       "Нейтральні беруть участь лише в знаменнику.",
       "`(promoters - detractors) / total * 100`."
     ],
-    "explanation": "NPS вимірюється в пунктах від −100 до 100, а не у відсотках."
+    "explanation": "NPS вимірюється в пунктах від −100 до 100, а не у відсотках.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано `total = 1000`, `promoters = 450`, `detractors = 150`. Порахуйте NPS і поверніть один стовпець `nps`.",
+      "starter": "WITH params AS (\n  SELECT 1000::numeric AS total, 450::numeric AS promoters, 150::numeric AS detractors\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 1000::numeric AS total, 450::numeric AS promoters, 150::numeric AS detractors\n)\nSELECT 100.0 * (promoters - detractors) / total AS nps\nFROM params;",
+      "hints": [
+        "NPS — частка промоутерів мінус частка критиків, помножена на 100.",
+        "Нейтральні беруть участь лише у знаменнику `total`.",
+        "`SELECT 100.0 * (promoters - detractors) / total AS nps FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-csat-diff",
@@ -354,7 +574,18 @@
       "Середнє маски — частка.",
       "Округліть значення і різницю."
     ],
-    "explanation": "CSAT залежить від обраного порогу. Міняти його між сегментами не можна, інакше порівняння втрачає сенс."
+    "explanation": "CSAT залежить від обраного порогу. Міняти його між сегментами не можна, інакше порівняння втрачає сенс.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `ratings` — оцінки двох сегментів `a` і `b` за шкалою 1–5. Порахуйте CSAT кожного сегмента (частка оцінок 4 і 5 у відсотках, 1 знак) і різницю `csat_b - csat_a` (1 знак). Поверніть одним рядком стовпці `csat_a`, `csat_b`, `diff`.",
+      "starter": "WITH ratings AS (\n  SELECT 'a' AS seg, unnest(ARRAY[5, 4, 3, 2, 5, 4, 1, 4, 5, 3]) AS score\n  UNION ALL\n  SELECT 'b' AS seg, unnest(ARRAY[5, 5, 4, 4, 3, 5, 4, 5, 2, 4]) AS score\n)\n-- Ваш запит\n",
+      "solution": "WITH ratings AS (\n  SELECT 'a' AS seg, unnest(ARRAY[5, 4, 3, 2, 5, 4, 1, 4, 5, 3]) AS score\n  UNION ALL\n  SELECT 'b' AS seg, unnest(ARRAY[5, 5, 4, 4, 3, 5, 4, 5, 2, 4]) AS score\n),\ns AS (\n  SELECT round(100.0 * avg((score >= 4)::int) FILTER (WHERE seg = 'a'), 1) AS csat_a,\n         round(100.0 * avg((score >= 4)::int) FILTER (WHERE seg = 'b'), 1) AS csat_b\n  FROM ratings\n)\nSELECT csat_a, csat_b, round(csat_b - csat_a, 1) AS diff\nFROM s;",
+      "hints": [
+        "Задоволеність однієї відповіді — `(score >= 4)::int`.",
+        "Умовне середнє `avg((score >= 4)::int) FILTER (WHERE seg = 'a')` дає частку для сегмента.",
+        "Помножте на `100.0`, округліть до 1 знаку й порахуйте `csat_b - csat_a`."
+      ]
+    }
   },
   {
     "id": "m5-recency-simple",
@@ -371,7 +602,18 @@
       "Кількість днів міститься в `.days`.",
       "`(today - last).days`."
     ],
-    "explanation": "Це R у RFM: чим менше значення, тим свіжіший клієнт."
+    "explanation": "Це R у RFM: чим менше значення, тим свіжіший клієнт.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано дату останнього замовлення `last_order = DATE '2025-12-01'` і дату аналізу `as_of = DATE '2026-01-01'`. Поверніть один стовпець `recency_days` — кількість днів між ними.",
+      "starter": "WITH params AS (\n  SELECT DATE '2025-12-01' AS last_order, DATE '2026-01-01' AS as_of\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT DATE '2025-12-01' AS last_order, DATE '2026-01-01' AS as_of\n)\nSELECT as_of - last_order AS recency_days\nFROM params;",
+      "hints": [
+        "У PostgreSQL різниця двох значень типу `date` одразу повертає цілу кількість днів.",
+        "Відніміть `last_order` від `as_of`.",
+        "`SELECT as_of - last_order AS recency_days FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-abc-simple",
@@ -388,7 +630,19 @@
       "Поділіть на загальну суму.",
       "Помножте на 100, округліть, `.tolist()`."
     ],
-    "explanation": "За цим стовпцем товари ділять на класи A, B і C."
+    "explanation": "За цим стовпцем товари ділять на класи A, B і C.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `items` задано виручку 5 товарів, уже відсортовану за спаданням (`rn = 1..5`). Поверніть один стовпець `cum_share_pct` — накопичену частку виручки у відсотках (1 знак); відсортуйте за `rn`.",
+      "starter": "WITH items(rn, rev) AS (\n  VALUES (1, 500), (2, 300), (3, 100), (4, 60), (5, 40)\n)\n-- Ваш запит\n",
+      "solution": "WITH items(rn, rev) AS (\n  VALUES (1, 500), (2, 300), (3, 100), (4, 60), (5, 40)\n)\nSELECT round(100.0 * sum(rev) OVER (ORDER BY rn) / sum(rev) OVER (), 1) AS cum_share_pct\nFROM items\nORDER BY rn;",
+      "hints": [
+        "Накопичену суму дає віконна функція `sum(rev) OVER (ORDER BY rn)`.",
+        "Загальна сума — `sum(rev) OVER ()`.",
+        "Помножте відношення на `100.0`, округліть до 1 знаку й відсортуйте за `rn`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-drop-delta",
@@ -405,7 +659,18 @@
       "Різниця ділиться на травень.",
       "`(jun - may) / may * 100`."
     ],
-    "explanation": "Перший крок розбору: переконатися, що падіння справжнє, і оцінити його масштаб."
+    "explanation": "Перший крок розбору: переконатися, що падіння справжнє, і оцінити його масштаб.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано виручку за травень `may = 1200000` і червень `jun = 1080000`. Порахуйте зміну у відсотках і поверніть один стовпець `pct_change`.",
+      "starter": "WITH params AS (\n  SELECT 1200000::numeric AS may, 1080000::numeric AS jun\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 1200000::numeric AS may, 1080000::numeric AS jun\n)\nSELECT 100.0 * (jun - may) / may AS pct_change\nFROM params;",
+      "hints": [
+        "База порівняння — попередній період (`may`).",
+        "Поділіть різницю `jun - may` на `may`.",
+        "`SELECT 100.0 * (jun - may) / may AS pct_change FROM params;`."
+      ]
+    }
   },
   {
     "id": "m5-drop-factors",
@@ -422,6 +687,17 @@
       "Порахуйте зміну кожного множника окремо.",
       "Відношення мінус 1, помножене на 100."
     ],
-    "explanation": "Чек не змінився, отже причину падіння треба шукати в кількості замовлень."
+    "explanation": "Чек не змінився, отже причину падіння треба шукати в кількості замовлень.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано `orders_may = 500`, `aov_may = 2400` і `orders_jun = 450`, `aov_jun = 2400`. Поверніть одним рядком стовпці `orders_pct` і `aov_pct` — зміну кількості замовлень і зміну середнього чека у відсотках.",
+      "starter": "WITH params AS (\n  SELECT 500::numeric AS orders_may, 2400::numeric AS aov_may,\n         450::numeric AS orders_jun, 2400::numeric AS aov_jun\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 500::numeric AS orders_may, 2400::numeric AS aov_may,\n         450::numeric AS orders_jun, 2400::numeric AS aov_jun\n)\nSELECT 100.0 * (orders_jun / orders_may - 1) AS orders_pct,\n       100.0 * (aov_jun / aov_may - 1) AS aov_pct\nFROM params;",
+      "hints": [
+        "Порахуйте відносну зміну кожного множника окремо.",
+        "Формула у відсотках: `100.0 * (jun / may - 1)`.",
+        "Виведіть обидва стовпці в одному `SELECT`."
+      ]
+    }
   }
 ]

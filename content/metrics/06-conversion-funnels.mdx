@@ -134,9 +134,31 @@ session_cr = bought.mean() * 100    # 10.46%
 
 Перевіримо цю звірку в коді просто зараз:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Звірка подій purchase у events із таблицею orders (H2 2025)"
+  compare={false}
+  defaultTab="python"
   datasets={["events", "orders"]}
-  code={`import pandas as pd
+  sql={`WITH ev AS (
+  SELECT count(*) FILTER (WHERE event_type = 'purchase') AS ev_purchases,
+         count(DISTINCT session_id) FILTER (WHERE event_type = 'purchase') AS ev_buy_sessions
+  FROM events
+),
+ord AS (
+  SELECT count(*) FILTER (WHERE platform = 'web') AS web_orders,
+         count(*) FILTER (WHERE platform IN ('ios', 'android')) AS mob_orders_all,
+         count(*) FILTER (WHERE platform IN ('ios', 'android') AND status = 'completed') AS mob_orders_completed
+  FROM orders
+  WHERE ordered_at >= '2025-07-01'
+)
+SELECT ev.ev_purchases,
+       ev.ev_buy_sessions,
+       ord.web_orders,
+       ord.mob_orders_all,
+       ord.mob_orders_completed,
+       round(100.0 * (1 - ord.mob_orders_completed::numeric / ord.mob_orders_all), 1) AS post_purchase_loss_pct
+FROM ev, ord;`}
+  python={`import pandas as pd
 
 ev_purchases = int((events["event_type"] == "purchase").sum())
 ev_buy_sessions = events[events["event_type"] == "purchase"]["session_id"].nunique()

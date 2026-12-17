@@ -95,9 +95,46 @@ $$n = \left\lceil 2\left(\frac{(z_\alpha + z_\beta)\,\sigma}{\delta}\right)^2 \r
 
 Порівняємо, скільки користувачів і днів знадобиться ShopFlow, щоб упіймати **+10% відносного зростання** за конверсією і за ARPU (виходячи з масштабу `checkout_redesign`, де за 21 день прийшли 3 200 користувачів):
 
-<PythonSandbox
+<MetricsSandbox
+  title="Розрахунок вибірки та тривалості для конверсії й ARPU"
+  defaultTab="python"
   datasets={["ab_test_results"]}
-  code={`import numpy as np
+  sql={`WITH base AS (
+  SELECT count(*)::double precision / 21.0 AS daily_traffic,
+         avg(converted::int) FILTER (WHERE group_name = 'A')::double precision AS p1,
+         avg(revenue)::double precision AS mean_rev,
+         stddev_samp(revenue)::double precision AS sd_rev,
+         1.959963984540054 AS za,
+         0.8416212335729143 AS zb
+  FROM ab_test_results
+  WHERE experiment = 'checkout_redesign'
+),
+calc AS (
+  SELECT daily_traffic, p1, p1 * 1.10 AS p2, mean_rev,
+         ceil(
+           power(
+             za * sqrt(2 * ((p1 + p1 * 1.10) / 2.0) * (1 - (p1 + p1 * 1.10) / 2.0))
+             + zb * sqrt(p1 * (1 - p1) + (p1 * 1.10) * (1 - p1 * 1.10)),
+             2
+           ) / power(p1 * 0.10, 2)
+         )::int AS n_cr,
+         ceil(2.0 * power((za + zb) * sd_rev / (0.10 * mean_rev), 2))::int AS n_arpu
+  FROM base
+)
+SELECT 'Конверсія (+10% відн.)' AS "Метрика",
+       to_char(round((p1 * 100)::numeric, 2), 'FM990.00') || '%' AS "База",
+       to_char(round((p2 * 100)::numeric, 2), 'FM990.00') || '%' AS "Ціль",
+       n_cr AS "n на групу",
+       ceil(2.0 * n_cr / daily_traffic)::int AS "Днів (2*n/daily)"
+FROM calc
+UNION ALL
+SELECT 'ARPU (+10% відн.)',
+       to_char(round(mean_rev::numeric, 1), 'FM9990.0') || ' ₴',
+       to_char(round((mean_rev * 1.10)::numeric, 1), 'FM9990.0') || ' ₴',
+       n_arpu,
+       ceil(2.0 * n_arpu / daily_traffic)::int
+FROM calc;`}
+  python={`import numpy as np
 import pandas as pd
 from scipy import stats
 
@@ -142,9 +179,27 @@ pd.DataFrame([
 
 Стандарт індустрії — **детерміноване хешування з унікальною сіллю (`salt`)** для кожного експерименту: `hash(f"{salt}-{user_id}") % 2`. Перевіримо на 5 000 користувачів, що різні солі дають рівномірний спліт 50/50 і повністю **ортогональні** (незалежні) групи у двох паралельних тестах:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Хеш-рандомізація з унікальною сіллю та ортогональність"
+  defaultTab="python"
+  compare={false}
   datasets={[]}
-  code={`import hashlib
+  sql={`-- 1. Баланс 50/50 і ортогональність двох паралельних експериментів на 5 000 користувачах
+WITH assigned AS (
+  SELECT uid,
+         (('x' || right(md5('exp-checkout-' || uid), 8))::bit(32)::int & 1) AS exp_checkout,
+         (('x' || right(md5('exp-search-' || uid), 8))::bit(32)::int & 1) AS exp_search
+  FROM generate_series(1, 5000) AS uid
+)
+SELECT exp_checkout,
+       count(*) FILTER (WHERE exp_search = 0) AS search_0,
+       count(*) FILTER (WHERE exp_search = 1) AS search_1,
+       count(*) AS total,
+       round(avg(exp_search), 3) AS share_search_1
+FROM assigned
+GROUP BY exp_checkout
+ORDER BY exp_checkout;`}
+  python={`import hashlib
 import numpy as np
 import pandas as pd
 
@@ -184,9 +239,69 @@ $$\mathrm{Var}(Y_{\text{cuped}}) = \mathrm{Var}(Y)\,(1 - r^2)$$
 
 Перевіримо CUPED на реальних даних ShopFlow! Візьмемо всіх користувачів, зареєстрованих до `2025-01-01` (`n = 2 111`), порахуємо їхню виконану виручку в першому півріччі 2025 ($X$ — «до тесту») і в другому півріччі 2025 ($Y$ — «під час тесту»), і подивимося, скільки дисперсії з’їсть CUPED:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Зниження дисперсії виручки через CUPED на даних ShopFlow"
+  defaultTab="python"
   datasets={["users", "orders", "order_items"]}
-  code={`import numpy as np
+  sql={`WITH u24 AS (
+  SELECT id AS user_id
+  FROM users
+  WHERE registered_at < '2025-01-01'
+),
+ord_rev AS (
+  SELECT o.user_id, o.ordered_at,
+         sum(i.quantity * i.unit_price - i.discount)::double precision AS rev
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY o.id, o.user_id, o.ordered_at
+),
+user_xy AS (
+  SELECT u.user_id,
+         coalesce(sum(r.rev) FILTER (WHERE r.ordered_at >= '2025-01-01' AND r.ordered_at < '2025-07-01'), 0.0) AS x,
+         coalesce(sum(r.rev) FILTER (WHERE r.ordered_at >= '2025-07-01' AND r.ordered_at < '2026-01-01'), 0.0) AS y
+  FROM u24 u
+  LEFT JOIN ord_rev r ON r.user_id = u.user_id
+  GROUP BY u.user_id
+),
+params AS (
+  SELECT count(*) AS n,
+         corr(x, y) AS r,
+         covar_samp(y, x) / var_samp(x) AS theta,
+         avg(x) AS mean_x,
+         avg(y) AS mean_y,
+         var_samp(y) AS var_before
+  FROM user_xy
+),
+cuped AS (
+  SELECT p.n, p.r, p.theta, p.mean_y, p.var_before,
+         avg(u.y - p.theta * (u.x - p.mean_x)) AS mean_cuped,
+         var_samp(u.y - p.theta * (u.x - p.mean_x)) AS var_after
+  FROM user_xy u
+  CROSS JOIN params p
+  GROUP BY p.n, p.r, p.theta, p.mean_y, p.var_before
+)
+SELECT 'Користувачів у когорті' AS "Показник",
+       n::text AS "Значення"
+FROM cuped
+UNION ALL
+SELECT 'Кореляція X (H1) і Y (H2), r',
+       to_char(round(r::numeric, 3), 'FM0.000')
+FROM cuped
+UNION ALL
+SELECT 'Коефіцієнт theta',
+       to_char(round(theta::numeric, 3), 'FM0.000')
+FROM cuped
+UNION ALL
+SELECT 'Середнє Y до / після CUPED',
+       to_char(round(mean_y::numeric, 1), 'FM999990.0') || ' ₴ / '
+       || to_char(round(mean_cuped::numeric, 1), 'FM999990.0') || ' ₴'
+FROM cuped
+UNION ALL
+SELECT 'Зниження дисперсії (≈ r²)',
+       to_char(round(((1.0 - var_after / var_before) * 100)::numeric, 1), 'FM990.0') || '%'
+FROM cuped;`}
+  python={`import numpy as np
 import pandas as pd
 
 # Користувачі з історією до 2025 року

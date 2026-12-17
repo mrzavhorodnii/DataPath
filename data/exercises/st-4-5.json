@@ -16,7 +16,18 @@
       "`stats.chi2_contingency(table, correction=False)` повертає кортеж; перший елемент — χ².",
       "Округліть до 3 знаків."
     ],
-    "explanation": "χ² = 5,160 = z² — тест χ² за таблицею 2×2 еквівалентний z-тесту для двох часток."
+    "explanation": "χ² = 5,160 = z² — тест χ² за таблицею 2×2 еквівалентний z-тесту для двох часток.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "В експерименті `checkout_redesign` порахуйте таблицю спряженості 2×2 (групи A/B × `converted`). Обчисліть статистику Пірсона χ² без поправки Єйтса (`Σ (O − E)² / E` або еквівалентно `z²` для тесту двох часток) і поверніть один стовпець `chi2`, округлений до 3 знаків.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH g AS (\n  SELECT count(*) FILTER (WHERE group_name = 'A')::double precision AS n_a,\n         sum(converted::int) FILTER (WHERE group_name = 'A')::double precision AS x_a,\n         count(*) FILTER (WHERE group_name = 'B')::double precision AS n_b,\n         sum(converted::int) FILTER (WHERE group_name = 'B')::double precision AS x_b\n  FROM ab_test_results\n  WHERE experiment = 'checkout_redesign'\n),\np AS (\n  SELECT x_a / n_a AS pa, x_b / n_b AS pb, (x_a + x_b) / (n_a + n_b) AS pp, n_a, n_b FROM g\n)\nSELECT round(power((pb - pa) / sqrt(pp * (1 - pp) * (1.0 / n_a + 1.0 / n_b)), 2)::numeric, 3) AS chi2\nFROM p;",
+      "hints": [
+        "Для таблиці 2×2 без поправки Єйтса критерій χ² строго дорівнює квадрату z-статистики двох часток: `χ² = z²`.",
+        "Порахуйте `n_a, x_a, n_b, x_b` для `checkout_redesign` через `FILTER (WHERE group_name = ...)`.",
+        "Обчисліть `z`, піднесіть до квадрата (`power(..., 2)`) і округліть до 3 знаків."
+      ]
+    }
   },
   {
     "id": "st-welch-arpu",
@@ -35,7 +46,18 @@
       "У результата є поля `.statistic` і `.pvalue`.",
       "Складіть словник і округліть значення."
     ],
-    "explanation": "ARPU зріс із 297 до 385 ₴, p ≈ 0,034 — різниця значуща на рівні 5%."
+    "explanation": "ARPU зріс із 297 до 385 ₴, p ≈ 0,034 — різниця значуща на рівні 5%.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для експерименту `checkout_redesign` виконайте t-тест Велча для виручки на користувача `revenue` (B проти A): `t = (mean_b - mean_a) / sqrt(var_a / n_a + var_b / n_b)` і двосторонній `p` (`erfc(abs(t) / sqrt(2.0))`, бо `df > 2000`). Поверніть одним рядком стовпці `t` і `p`, обидва округлені до 3 знаків.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH g AS (\n  SELECT count(*) FILTER (WHERE group_name = 'A')::double precision AS n_a,\n         avg(revenue) FILTER (WHERE group_name = 'A')::double precision AS mean_a,\n         var_samp(revenue) FILTER (WHERE group_name = 'A')::double precision AS var_a,\n         count(*) FILTER (WHERE group_name = 'B')::double precision AS n_b,\n         avg(revenue) FILTER (WHERE group_name = 'B')::double precision AS mean_b,\n         var_samp(revenue) FILTER (WHERE group_name = 'B')::double precision AS var_b\n  FROM ab_test_results\n  WHERE experiment = 'checkout_redesign'\n),\nw AS (\n  SELECT (mean_b - mean_a) / sqrt(var_a / n_a + var_b / n_b) AS t FROM g\n)\nSELECT round(t::numeric, 3) AS t,\n       round(erfc(abs(t) / sqrt(2.0))::numeric, 3) AS p\nFROM w;",
+      "hints": [
+        "Агрегуйте по групах `count(*)`, `avg(revenue)` і `var_samp(revenue)` через `FILTER (WHERE group_name = ...)`.",
+        "t-статистика Велча: `(mean_b - mean_a) / sqrt(var_a / n_a + var_b / n_b)`.",
+        "На тисячах користувачів двосторонній p-value збігається з `erfc(abs(t) / sqrt(2.0))`."
+      ]
+    }
   },
   {
     "id": "st-mw-revenue",
@@ -54,7 +76,18 @@
       "Тест за замовчуванням двосторонній.",
       "Округліть до 4 знаків."
     ],
-    "explanation": "p ≈ 0,022: ранговий тест теж знаходить різницю, як і t-тест."
+    "explanation": "p ≈ 0,022: ранговий тест теж знаходить різницю, як і t-тест.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для експерименту `checkout_redesign` виконайте двосторонній тест Манна–Уітні за `revenue` (нормальне наближення з поправкою на однакові значення — ties — і поправкою на неперервність 0,5). У CTE `ranked` уже пораховано середні ранги (`midrank`) кожного користувача. Поверніть один стовпець `p_value`, округлений до 4 знаків.",
+      "starter": "WITH cr AS (\n  SELECT group_name, revenue\n  FROM ab_test_results\n  WHERE experiment = 'checkout_redesign'\n),\nrn AS (\n  SELECT group_name, revenue, row_number() OVER (ORDER BY revenue) AS r\n  FROM cr\n),\nranked AS (\n  SELECT group_name, revenue, avg(r) OVER (PARTITION BY revenue) AS midrank\n  FROM rn\n)\n-- Ваш запит\n",
+      "solution": "WITH cr AS (\n  SELECT group_name, revenue\n  FROM ab_test_results\n  WHERE experiment = 'checkout_redesign'\n),\nrn AS (\n  SELECT group_name, revenue, row_number() OVER (ORDER BY revenue) AS r\n  FROM cr\n),\nranked AS (\n  SELECT group_name, revenue, avg(r) OVER (PARTITION BY revenue) AS midrank\n  FROM rn\n),\nties AS (\n  SELECT sum(power(cnt, 3) - cnt)::double precision AS tie_sum\n  FROM (SELECT revenue, count(*) AS cnt FROM cr GROUP BY revenue) t\n),\nagg AS (\n  SELECT count(*) FILTER (WHERE group_name = 'A')::double precision AS na,\n         count(*) FILTER (WHERE group_name = 'B')::double precision AS nb,\n         sum(midrank) FILTER (WHERE group_name = 'B')::double precision AS rb\n  FROM ranked\n),\nu_calc AS (\n  SELECT na, nb, na + nb AS n,\n         rb - nb * (nb + 1.0) / 2.0 AS ub,\n         (SELECT tie_sum FROM ties) AS tie_sum\n  FROM agg\n),\nz_calc AS (\n  SELECT (abs(ub - na * nb / 2.0) - 0.5)\n         / sqrt((na * nb / 12.0) * (n + 1.0 - tie_sum / (n * (n - 1.0)))) AS z\n  FROM u_calc\n)\nSELECT round(erfc(z / sqrt(2.0))::numeric, 4) AS p_value\nFROM z_calc;",
+      "hints": [
+        "Статистика $U_B = \\sum_{i \\in B} r_i - n_B (n_B + 1) / 2$, де $r_i$ — `midrank`.",
+        "Оскільки 90% виручки — нулі, обов’язково врахуйте поправку на ties: `tie_sum = sum(cnt^3 - cnt)` за кожним унікальним значенням `revenue`.",
+        "Дисперсія $U$: `(na * nb / 12.0) * (n + 1 - tie_sum / (n * (n - 1)))`, а `p = erfc(z / sqrt(2.0))`."
+      ]
+    }
   },
   {
     "id": "st-buyers-check",
@@ -73,6 +106,17 @@
       "Тест Велча: `stats.ttest_ind(bb, ba, equal_var=False).pvalue`.",
       "Складіть словник і округліть значення."
     ],
-    "explanation": "Різниця середніх серед тих, хто купив (2 625 і 2 754 ₴), статистично незначуща. Це не доводить рівності. Склад покупців міг змінитися під дією тесту."
+    "explanation": "Різниця середніх серед тих, хто купив (2 625 і 2 754 ₴), статистично незначуща. Це не доводить рівності. Склад покупців міг змінитися під дією тесту.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "В експерименті `checkout_redesign` залиште лише **тих, хто купив** (`revenue > 0`). Поверніть одним рядком стовпці `mean_a`, `mean_b` (середні чеки покупців, до цілого) і `p` (двосторонній p-value тесту Велча, 3 знаки).",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH g AS (\n  SELECT count(*) FILTER (WHERE group_name = 'A')::double precision AS n_a,\n         avg(revenue) FILTER (WHERE group_name = 'A')::double precision AS mean_a,\n         var_samp(revenue) FILTER (WHERE group_name = 'A')::double precision AS var_a,\n         count(*) FILTER (WHERE group_name = 'B')::double precision AS n_b,\n         avg(revenue) FILTER (WHERE group_name = 'B')::double precision AS mean_b,\n         var_samp(revenue) FILTER (WHERE group_name = 'B')::double precision AS var_b\n  FROM ab_test_results\n  WHERE experiment = 'checkout_redesign' AND revenue > 0\n),\nw AS (\n  SELECT mean_a, mean_b,\n         (mean_b - mean_a) / sqrt(var_a / n_a + var_b / n_b) AS t\n  FROM g\n)\nSELECT round(mean_a::numeric) AS mean_a,\n       round(mean_b::numeric) AS mean_b,\n       round(erfc(abs(t) / sqrt(2.0))::numeric, 3) AS p\nFROM w;",
+      "hints": [
+        "Додайте в `WHERE` умову `revenue > 0`.",
+        "Порахуйте `count(*)`, `avg(revenue)` і `var_samp(revenue)` для груп A і B.",
+        "Обчисліть `t = (mean_b - mean_a) / sqrt(var_a / n_a + var_b / n_b)` і `p = erfc(abs(t) / sqrt(2.0))`."
+      ]
+    }
   }
 ]

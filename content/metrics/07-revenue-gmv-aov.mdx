@@ -153,9 +153,53 @@ $$1 + g_{\text{виручка}} = (1 + g_{\text{замовлення}}) \times (
 
 Порахуємо наживо факторне розкладання зростання ShopFlow між груднем 2024 і груднем 2025 (і заодно перевіримо ціну помилки з дужками в `discount`):
 
-<PythonSandbox
+<MetricsSandbox
+  title="YoY-зростання виручки (грудень 2025 vs 2024) і пастка знижки"
+  compare={false}
+  defaultTab="python"
   datasets={["orders", "order_items"]}
-  code={`import pandas as pd
+  sql={`WITH ord AS (
+  SELECT o.id,
+         to_char(o.ordered_at, 'YYYY-MM') AS ym,
+         sum(i.quantity * i.unit_price - i.discount) AS rev,
+         sum(i.quantity * (i.unit_price - i.discount)) AS wrong_rev
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+    AND to_char(o.ordered_at, 'YYYY-MM') IN ('2024-12', '2025-12')
+  GROUP BY o.id, 2
+),
+g AS (
+  SELECT ym,
+         count(*) AS orders,
+         round(sum(rev)) AS revenue,
+         round(avg(rev)) AS aov,
+         round(sum(rev - wrong_rev)) AS discount_error_uah
+  FROM ord
+  GROUP BY ym
+)
+SELECT * FROM g ORDER BY ym;
+
+-- YoY-зростання у відсотках (грудень 2025 до грудня 2024)
+WITH ord AS (
+  SELECT o.id,
+         to_char(o.ordered_at, 'YYYY-MM') AS ym,
+         sum(i.quantity * i.unit_price - i.discount) AS rev
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+    AND to_char(o.ordered_at, 'YYYY-MM') IN ('2024-12', '2025-12')
+  GROUP BY o.id, 2
+),
+g AS (
+  SELECT ym, count(*) AS orders, sum(rev) AS revenue, avg(rev) AS aov
+  FROM ord GROUP BY ym
+)
+SELECT round(100.0 * (b.revenue / a.revenue - 1), 1) AS rev_yoy_pct,
+       round(100.0 * (b.orders::numeric / a.orders - 1), 1) AS orders_yoy_pct,
+       round(100.0 * (b.aov / a.aov - 1), 1) AS aov_yoy_pct
+FROM g a JOIN g b ON a.ym = '2024-12' AND b.ym = '2025-12';`}
+  python={`import pandas as pd
 
 it = order_items.assign(
     amt=order_items["quantity"] * order_items["unit_price"] - order_items["discount"],

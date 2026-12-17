@@ -29,9 +29,49 @@ prerequisites:
 
 Подивімося на ЦГТ не в абстрактній симуляції, а прямо на `25 711` виконаних замовленнях ShopFlow. Візьмемо `2 000` випадкових вибірок по `n = 100` замовлень, порахуємо середнє в кожній і накладемо теоретичний дзвін $N(\mu, \sigma / \sqrt{100})$:
 
-<PythonSandbox
+<MetricsSandbox
+  title="ЦГТ на реальних чеках ShopFlow (вибірки по n = 100)"
+  defaultTab="python"
+  compare={false}
   datasets={["orders", "order_items"]}
-  code={`import numpy as np
+  sql={`WITH checks AS (
+  SELECT o.id AS order_id,
+         sum(i.quantity * i.unit_price - i.discount)::double precision AS total,
+         row_number() OVER (ORDER BY o.id) AS idx
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY o.id
+),
+pop AS (
+  SELECT count(*) AS pop_n,
+         avg(total) AS mu,
+         stddev_samp(total) AS sigma
+  FROM checks
+),
+-- 500 випадкових вибірок по n = 100 чеків із поверненням
+draws AS (
+  SELECT sim,
+         floor(random() * pop.pop_n)::int + 1 AS idx
+  FROM pop
+  CROSS JOIN generate_series(1, 500) AS sim
+  CROSS JOIN generate_series(1, 100) AS k
+),
+sample_means AS (
+  SELECT d.sim, avg(c.total) AS m
+  FROM draws d
+  JOIN checks c ON c.idx = d.idx
+  GROUP BY d.sim
+)
+SELECT round(pop.mu::numeric) AS pop_mean,
+       round(pop.sigma::numeric) AS pop_std,
+       round((pop.sigma / sqrt(100.0))::numeric) AS se_theory_n100,
+       round(avg(sm.m)::numeric) AS sim_mean,
+       round(stddev_samp(sm.m)::numeric) AS sim_se_n100
+FROM pop
+CROSS JOIN sample_means sm
+GROUP BY pop.mu, pop.sigma;`}
+  python={`import numpy as np
 import matplotlib.pyplot as plt
 from scipy import stats
 
@@ -122,9 +162,43 @@ $$n \ge \left(\frac{1{,}96 \cdot \sigma}{\Delta}\right)^2$$
 
 Перевіримо обидва розрахунки і закон $\sqrt{n}$ на даних ShopFlow:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Стандартна похибка, закон √n та підбір вибірки"
+  defaultTab="python"
+  compare={false}
   datasets={["orders", "order_items", "ab_test_results"]}
-  code={`import numpy as np
+  sql={`-- 1. Закон √n, ймовірність за ЦГТ і розмір вибірки для точності ±500 ₴
+WITH checks AS (
+  SELECT o.id AS order_id,
+         sum(i.quantity * i.unit_price - i.discount)::double precision AS total
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY o.id
+),
+s AS (
+  SELECT count(*) AS n, avg(total) AS mu, stddev_samp(total) AS sigma
+  FROM checks
+)
+SELECT round((sigma / sqrt(100.0))::numeric) AS se_n100,
+       round((sigma / sqrt(400.0))::numeric) AS se_n400,
+       round((sigma / sqrt(n::double precision))::numeric, 1) AS se_all,
+       round((50.0 * erfc((10000.0 - mu) / ((sigma / sqrt(100.0)) * sqrt(2.0))))::numeric, 1) AS p_gt_10k_pct,
+       ceil(power(1.96 * sigma / 500.0, 2))::int AS n_for_500
+FROM s;
+
+-- 2. Стандартна похибка конверсії в checkout_redesign (група B)
+WITH b AS (
+  SELECT count(*)::double precision AS n_b,
+         avg(converted::int)::double precision AS p_b
+  FROM ab_test_results
+  WHERE experiment = 'checkout_redesign' AND group_name = 'B'
+)
+SELECT n_b::int AS n_b,
+       round((p_b * 100)::numeric, 2) AS cr_b_pct,
+       round((sqrt(p_b * (1.0 - p_b) / n_b) * 100)::numeric, 2) AS se_b_pp
+FROM b;`}
+  python={`import numpy as np
 from scipy import stats
 
 o = order_items.merge(orders[["id", "status"]], left_on="order_id", right_on="id")

@@ -16,7 +16,18 @@
       "Частка в даних — середнє булевої маски `age < 25`.",
       "Помножте обидві частки на 100 і округліть `round(..., 1)`."
     ],
-    "explanation": "Модель (20,1%) і дані (19,7%) майже збігаються: нормальне наближення для віку працює."
+    "explanation": "Модель (20,1%) і дані (19,7%) майже збігаються: нормальне наближення для віку працює.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `clean` — очищений вік користувачів (14–100 років), у `stats` — середнє `m` і стандартне відхилення `s`. Поверніть одним рядком стовпці `model` і `actual` — частку користувачів молодших за 25 років у відсотках за нормальною моделлю (`0.5 * (1 + erf((25 - m) / (s * sqrt(2.0)))) * 100`) і фактично в даних; обидві округліть до одного знака.",
+      "starter": "WITH clean AS (\n  SELECT age::double precision AS age\n  FROM users\n  WHERE age BETWEEN 14 AND 100\n),\nstats AS (\n  SELECT avg(age) AS m, stddev_samp(age) AS s FROM clean\n)\n-- Ваш запит\n",
+      "solution": "WITH clean AS (\n  SELECT age::double precision AS age\n  FROM users\n  WHERE age BETWEEN 14 AND 100\n),\nstats AS (\n  SELECT avg(age) AS m, stddev_samp(age) AS s FROM clean\n)\nSELECT round((50.0 * (1 + erf((25.0 - max(s.m)) / (max(s.s) * sqrt(2.0)))))::numeric, 1) AS model,\n       round(100.0 * count(*) FILTER (WHERE c.age < 25) / count(*), 1) AS actual\nFROM clean c\nCROSS JOIN stats s;",
+      "hints": [
+        "Функція нормального розподілу в PostgreSQL 18: `0.5 * (1 + erf((x - m) / (s * sqrt(2.0))))`.",
+        "Фактичну частку порахуйте через `100.0 * count(*) FILTER (WHERE c.age < 25) / count(*)`.",
+        "Округліть обидва значення до 1 знака після коми."
+      ]
+    }
   },
   {
     "id": "st-binom-tail",
@@ -33,7 +44,18 @@
       "«200 і більше» = «більше 199».",
       "Округліть: `round(..., 4)`."
     ],
-    "explanation": "Близько 6%: навіть за незмінної конверсії кількість конверсій «гуляє» — звідси шум в A/B-тестах."
+    "explanation": "Близько 6%: навіть за незмінної конверсії кількість конверсій «гуляє» — звідси шум в A/B-тестах.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "В експерименті `checkout_redesign` у групі A — `n = 1591` користувач і `x = 180` конверсій (`p = 180/1591`). За біноміальним розподілом знайдіть імовірність побачити **200 і більше** конверсій як `1 - sum_{k=0..199} P(X = k)`, де `P(X = k) = exp(lgamma(n+1) - lgamma(k+1) - lgamma(n-k+1) + k*ln(p) + (n-k)*ln(1-p))`. Поверніть один стовпець `p_ge_200`, округлений до 4 знаків.",
+      "starter": "WITH params AS (\n  SELECT 1591 AS n, 180.0 / 1591.0 AS p\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 1591 AS n, 180.0 / 1591.0 AS p\n)\nSELECT round((1.0 - sum(\n         exp(\n           lgamma(n + 1.0) - lgamma(k + 1.0) - lgamma(n - k + 1.0)\n           + k * ln(p) + (n - k) * ln(1.0 - p)\n         )\n       ))::numeric, 4) AS p_ge_200\nFROM params\nCROSS JOIN generate_series(0, 199) AS k;",
+      "hints": [
+        "Згенеруйте значення `k` від 0 до 199 через `generate_series(0, 199) AS k` («200 і більше» = `1 - P(X ≤ 199)`).",
+        "Логарифм біноміального коефіцієнта $\\ln\\binom{n}{k}$ обчислюється через `lgamma(n + 1.0) - lgamma(k + 1.0) - lgamma(n - k + 1.0)`.",
+        "Додайте `k * ln(p) + (n - k) * ln(1.0 - p)`, візьміть `exp(...)`, відніміть `sum(...)` від `1.0` і округліть до 4 знаків."
+      ]
+    }
   },
   {
     "id": "st-poisson-hour",
@@ -52,7 +74,18 @@
       "`stats.poisson.sf(k, lam)` — ймовірність більше k подій.",
       "«8 і більше» = «більше 7»."
     ],
-    "explanation": "Пуассон дає шанс рідкісного сплеску; він застосовний, бо у денному вікні середнє майже дорівнює дисперсії."
+    "explanation": "Пуассон дає шанс рідкісного сплеску; він застосовний, бо у денному вікні середнє майже дорівнює дисперсії.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `day_hours` — кількість замовлень у кожну годину з 12 до 16 за тиждень 3–9 листопада 2025 (включаючи порожні години з 0). Вважаючи кількість замовлень пуассонівською з `λ = avg(cnt)`, знайдіть імовірність години з 8 і більше замовленнями (`1 - sum_{k=0..7} exp(-λ) * λ^k / k!`). Поверніть одним рядком `lambda` (2 знаки) і `p_ge_8` (4 знаки).",
+      "starter": "WITH hours AS (\n  SELECT h\n  FROM generate_series(timestamp '2025-11-03 00:00', timestamp '2025-11-09 23:00', interval '1 hour') AS h\n  WHERE extract(hour FROM h) IN (12, 13, 14, 15)\n),\nday_hours AS (\n  SELECT h.h, count(o.id) AS cnt\n  FROM hours h\n  LEFT JOIN orders o\n    ON date_trunc('hour', o.ordered_at) = h.h\n   AND o.ordered_at >= '2025-11-03' AND o.ordered_at < '2025-11-10'\n  GROUP BY h.h\n)\n-- Ваш запит\n",
+      "solution": "WITH hours AS (\n  SELECT h\n  FROM generate_series(timestamp '2025-11-03 00:00', timestamp '2025-11-09 23:00', interval '1 hour') AS h\n  WHERE extract(hour FROM h) IN (12, 13, 14, 15)\n),\nday_hours AS (\n  SELECT h.h, count(o.id) AS cnt\n  FROM hours h\n  LEFT JOIN orders o\n    ON date_trunc('hour', o.ordered_at) = h.h\n   AND o.ordered_at >= '2025-11-03' AND o.ordered_at < '2025-11-10'\n  GROUP BY h.h\n),\nlam AS (\n  SELECT avg(cnt)::double precision AS lam FROM day_hours\n)\nSELECT round(max(lam)::numeric, 2) AS lambda,\n       round((1.0 - sum(exp(-lam) * power(lam, k) / factorial(k)))::numeric, 4) AS p_ge_8\nFROM lam\nCROSS JOIN generate_series(0, 7) AS k;",
+      "hints": [
+        "Знайдіть `lam = avg(cnt)` по CTE `day_hours`.",
+        "Для `k = 0..7` (через `generate_series(0, 7)`) порахуйте пуассонівську ймовірність `exp(-lam) * power(lam, k) / factorial(k)`.",
+        "Відніміть суму від `1.0` і округліть `lambda` до 2 знаків, а `p_ge_8` — до 4."
+      ]
+    }
   },
   {
     "id": "st-exp-gaps",
@@ -71,6 +104,17 @@
       "Модель: `stats.expon.sf(5, scale=win.mean())` — ймовірність паузи більше 5 хвилин.",
       "Помножте на 100 і округліть `round(..., 1)`."
     ],
-    "explanation": "68,4% проти 69,6% — модель добре узгоджується з даними у вікні сталої інтенсивності."
+    "explanation": "68,4% проти 69,6% — модель добре узгоджується з даними у вікні сталої інтенсивності.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `win` — паузи (у хвилинах) між сусідніми замовленнями грудня 2025 у вікні 12–16 годин (`gap < 240`). Поверніть одним рядком стовпці `actual` і `model` — частку пауз довших за 5 хвилин у даних і за експоненційною моделлю `exp(-5.0 / avg(gap))`, обидві у відсотках з 1 знаком.",
+      "starter": "WITH dec_orders AS (\n  SELECT ordered_at\n  FROM orders\n  WHERE ordered_at >= '2025-12-01' AND ordered_at < '2026-01-01'\n),\ngaps AS (\n  SELECT ordered_at,\n         extract(epoch FROM ordered_at - lag(ordered_at) OVER (ORDER BY ordered_at)) / 60.0 AS gap\n  FROM dec_orders\n),\nwin AS (\n  SELECT gap\n  FROM gaps\n  WHERE extract(hour FROM ordered_at) BETWEEN 12 AND 15\n    AND gap < 240\n)\n-- Ваш запит\n",
+      "solution": "WITH dec_orders AS (\n  SELECT ordered_at\n  FROM orders\n  WHERE ordered_at >= '2025-12-01' AND ordered_at < '2026-01-01'\n),\ngaps AS (\n  SELECT ordered_at,\n         extract(epoch FROM ordered_at - lag(ordered_at) OVER (ORDER BY ordered_at)) / 60.0 AS gap\n  FROM dec_orders\n),\nwin AS (\n  SELECT gap\n  FROM gaps\n  WHERE extract(hour FROM ordered_at) BETWEEN 12 AND 15\n    AND gap < 240\n)\nSELECT round(100.0 * count(*) FILTER (WHERE gap > 5) / count(*), 1) AS actual,\n       round((100.0 * exp(-5.0 / avg(gap)))::numeric, 1) AS model\nFROM win;",
+      "hints": [
+        "Фактична частка: `100.0 * count(*) FILTER (WHERE gap > 5) / count(*)`.",
+        "Для експоненційного розподілу $P(X > t) = e^{-t / \\mu}$, де $\\mu = \\text{avg(gap)}$.",
+        "Помножте `exp(-5.0 / avg(gap))` на `100.0` і округліть до 1 знака."
+      ]
+    }
   }
 ]

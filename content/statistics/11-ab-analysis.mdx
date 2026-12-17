@@ -71,9 +71,39 @@ if srm_p < 0.001:
 
 Проженемо крок 1 одразу для обох експериментів ShopFlow:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Крок 1: перевірка SRM для обох експериментів"
+  defaultTab="python"
   datasets={["ab_test_results"]}
-  code={`import pandas as pd
+  sql={`WITH g AS (
+  SELECT experiment,
+         count(*) FILTER (WHERE group_name = 'A') AS n_a,
+         count(*) FILTER (WHERE group_name = 'B') AS n_b
+  FROM ab_test_results
+  GROUP BY experiment
+),
+calc AS (
+  SELECT experiment, n_a, n_b,
+         (n_a + n_b) / 2.0 AS exp_n,
+         power(n_a - (n_a + n_b) / 2.0, 2) / ((n_a + n_b) / 2.0)
+         + power(n_b - (n_a + n_b) / 2.0, 2) / ((n_a + n_b) / 2.0) AS chi2
+  FROM g
+),
+res AS (
+  SELECT experiment, n_a, n_b, chi2,
+         erfc(sqrt(chi2 / 2.0)) AS p_val
+  FROM calc
+)
+SELECT experiment,
+       n_a AS "n_A",
+       n_b AS "n_B",
+       round(100.0 * n_b / (n_a + n_b), 2) AS "Частка B, %",
+       round(chi2::numeric, 3) AS "SRM chi2",
+       round(p_val::numeric, 4) AS "SRM p-value",
+       CASE WHEN p_val < 0.001 THEN 'SRM! Стоп' ELSE 'OK' END AS "Статус"
+FROM res
+ORDER BY experiment;`}
+  python={`import pandas as pd
 from scipy import stats
 
 rows = []
@@ -102,9 +132,90 @@ pd.DataFrame(rows)`}
 
 Переходимо до `checkout_redesign`. Порахуємо одним блоком основну метрику (конверсія + 95% <Glossary term="confidence-interval">довірчий інтервал</Glossary> + z-тест / χ²) і дві грошові метрики: другорядну **ARPU** і guardrail-метрику **середній чек тих, хто купив** (`revenue > 0`):
 
-<PythonSandbox
+<MetricsSandbox
+  title="Кроки 2–3: основна метрика, ARPU та guardrail-чек"
+  defaultTab="python"
+  compare={false}
   datasets={["ab_test_results"]}
-  code={`import numpy as np
+  sql={`WITH cr AS (
+  SELECT count(*) FILTER (WHERE group_name = 'A')::double precision AS n_a,
+         sum(converted::int) FILTER (WHERE group_name = 'A')::double precision AS x_a,
+         count(*) FILTER (WHERE group_name = 'B')::double precision AS n_b,
+         sum(converted::int) FILTER (WHERE group_name = 'B')::double precision AS x_b
+  FROM ab_test_results
+  WHERE experiment = 'checkout_redesign'
+),
+cr_calc AS (
+  SELECT x_a / n_a AS p_a,
+         x_b / n_b AS p_b,
+         (x_a + x_b) / (n_a + n_b) AS p_pool,
+         n_a, n_b
+  FROM cr
+),
+rev_slices AS (
+  SELECT 2 AS ord, 'ARPU (Secondary), ₴' AS metric, group_name, revenue::double precision AS val
+  FROM ab_test_results
+  WHERE experiment = 'checkout_redesign'
+  UNION ALL
+  SELECT 3, 'Чек тих, хто купив (Guardrail), ₴', group_name, revenue::double precision
+  FROM ab_test_results
+  WHERE experiment = 'checkout_redesign' AND revenue > 0
+),
+rev_agg AS (
+  SELECT ord, metric,
+         count(*) FILTER (WHERE group_name = 'A')::double precision AS n_a,
+         avg(val) FILTER (WHERE group_name = 'A') AS m_a,
+         var_samp(val) FILTER (WHERE group_name = 'A') AS v_a,
+         count(*) FILTER (WHERE group_name = 'B')::double precision AS n_b,
+         avg(val) FILTER (WHERE group_name = 'B') AS m_b,
+         var_samp(val) FILTER (WHERE group_name = 'B') AS v_b
+  FROM rev_slices
+  GROUP BY ord, metric
+),
+rev_welch AS (
+  SELECT ord, metric, m_a, m_b,
+         (m_b - m_a) / sqrt(v_a / n_a + v_b / n_b) AS t_val,
+         sqrt(v_a / n_a + v_b / n_b) AS se,
+         power(v_a / n_a + v_b / n_b, 2)
+         / (power(v_a / n_a, 2) / (n_a - 1) + power(v_b / n_b, 2) / (n_b - 1)) AS df
+  FROM rev_agg
+),
+rev_p AS (
+  SELECT w.ord, w.metric, w.m_a, w.m_b, w.se,
+         1.0 - 2.0 * (abs(w.t_val) / 200.0) * sum(
+           exp(lgamma((w.df + 1.0) / 2.0) - lgamma(w.df / 2.0)) / sqrt(w.df * pi())
+           * power(1.0 + power((i - 0.5) * abs(w.t_val) / 200.0, 2) / w.df, -(w.df + 1.0) / 2.0)
+         ) AS p_val
+  FROM rev_welch w
+  CROSS JOIN generate_series(1, 200) AS i
+  GROUP BY w.ord, w.metric, w.m_a, w.m_b, w.se, w.t_val, w.df
+),
+combined AS (
+  SELECT 1 AS ord,
+         'Конверсія (Primary), %' AS metric,
+         round((p_a * 100)::numeric, 2) AS val_a,
+         round((p_b * 100)::numeric, 2) AS val_b,
+         round(((p_b - p_a) * 100)::numeric, 2) AS abs_diff,
+         round(((p_b / p_a - 1) * 100)::numeric, 1) AS rel_lift_pct,
+         round((((p_b - p_a) - 1.96 * sqrt(p_a * (1 - p_a) / n_a + p_b * (1 - p_b) / n_b)) * 100)::numeric, 2) AS ci_low,
+         round((((p_b - p_a) + 1.96 * sqrt(p_a * (1 - p_a) / n_a + p_b * (1 - p_b) / n_b)) * 100)::numeric, 2) AS ci_high,
+         round(erfc(abs((p_b - p_a) / sqrt(p_pool * (1 - p_pool) * (1.0 / n_a + 1.0 / n_b))) / sqrt(2.0))::numeric, 4) AS p_value
+  FROM cr_calc
+  UNION ALL
+  SELECT ord, metric,
+         round(m_a::numeric, 1),
+         round(m_b::numeric, 1),
+         round((m_b - m_a)::numeric, 1),
+         round(((m_b / m_a - 1) * 100)::numeric, 1),
+         round(((m_b - m_a) - 1.96 * se)::numeric, 1),
+         round(((m_b - m_a) + 1.96 * se)::numeric, 1),
+         round(p_val::numeric, 4)
+  FROM rev_p
+)
+SELECT metric, val_a, val_b, abs_diff, rel_lift_pct, ci_low, ci_high, p_value
+FROM combined
+ORDER BY ord;`}
+  python={`import numpy as np
 import pandas as pd
 from scipy import stats
 
@@ -160,9 +271,55 @@ pd.DataFrame([
 
 Зберемо обидва зрізи і намалюємо графіки:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Кроки 4–5: розріз за платформами і динаміка за тижнями"
+  defaultTab="python"
   datasets={["ab_test_results", "users"]}
-  code={`import numpy as np
+  sql={`-- 1. Динаміка конверсії за тижнями експерименту
+WITH base AS (
+  SELECT group_name, converted, assigned_at,
+         min(assigned_at) OVER () AS start_at
+  FROM ab_test_results
+  WHERE experiment = 'checkout_redesign'
+)
+SELECT floor(extract(epoch FROM assigned_at - start_at) / 86400.0)::int / 7 + 1 AS week,
+       round(100.0 * avg(converted::int) FILTER (WHERE group_name = 'A'), 2) AS cr_a_pct,
+       round(100.0 * avg(converted::int) FILTER (WHERE group_name = 'B'), 2) AS cr_b_pct,
+       round(100.0 * (avg(converted::int) FILTER (WHERE group_name = 'B')
+                    - avg(converted::int) FILTER (WHERE group_name = 'A')), 2) AS lift_pp
+FROM base
+GROUP BY 1
+ORDER BY 1;
+
+-- 2. Розріз за пристроями (sanity check)
+WITH seg AS (
+  SELECT u.device,
+         count(*) FILTER (WHERE ab.group_name = 'A')::double precision AS n_a,
+         sum(ab.converted::int) FILTER (WHERE ab.group_name = 'A')::double precision AS x_a,
+         count(*) FILTER (WHERE ab.group_name = 'B')::double precision AS n_b,
+         sum(ab.converted::int) FILTER (WHERE ab.group_name = 'B')::double precision AS x_b
+  FROM ab_test_results ab
+  JOIN users u ON u.id = ab.user_id
+  WHERE ab.experiment = 'checkout_redesign'
+  GROUP BY u.device
+),
+calc AS (
+  SELECT device, n_a, n_b,
+         x_a / n_a AS p_a,
+         x_b / n_b AS p_b,
+         (x_a + x_b) / (n_a + n_b) AS p_pool
+  FROM seg
+)
+SELECT device,
+       n_a::int AS "n_A",
+       n_b::int AS "n_B",
+       round((p_a * 100)::numeric, 2) AS "CR_A, %",
+       round((p_b * 100)::numeric, 2) AS "CR_B, %",
+       round(((p_b - p_a) * 100)::numeric, 2) AS "lift, в.п.",
+       round(erfc(abs((p_b - p_a) / sqrt(p_pool * (1 - p_pool) * (1.0 / n_a + 1.0 / n_b))) / sqrt(2.0))::numeric, 4) AS "p-value"
+FROM calc
+ORDER BY device;`}
+  python={`import numpy as np
 import pandas as pd
 from scipy import stats
 import matplotlib.pyplot as plt

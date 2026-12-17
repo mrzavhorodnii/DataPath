@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Play, RotateCcw, CircleCheck, Square } from "lucide-react";
 import dictionary from "@/data/seed/dictionary.json";
 import { useLessonId } from "@/components/lesson/LessonContext";
@@ -19,7 +19,7 @@ const SCHEMA: Record<string, string[]> = Object.fromEntries(
 const GRADING_ROWS = 20_000;
 
 /** Завдання з SQL з автоперевіркою: результат запиту порівнюється з результатом еталонного розв’язку. */
-export default function SqlExerciseView({ exercise }: { exercise: SqlExerciseData }) {
+export default function SqlExerciseView({ exercise, modeSwitcher }: { exercise: SqlExerciseData; modeSwitcher?: ReactNode }) {
   const lessonId = useLessonId();
   const recordExercise = useProgress((s) => s.recordExercise);
   const isolated = Boolean(exercise.writable) || exercise.dataset === "empty";
@@ -106,6 +106,7 @@ export default function SqlExerciseView({ exercise }: { exercise: SqlExerciseDat
       verdict={verdict}
       solution={exercise.solution}
       altSolution={exercise.altSolution}
+      modeSwitcher={modeSwitcher}
     >
       <div>
         <CodeEditor value={sql} onChange={setSql} language="sql" onRun={execute} ariaLabel={`Редактор розв’язку: ${exercise.title}`} schema={SCHEMA} minLines={6} />
@@ -146,6 +147,19 @@ export default function SqlExerciseView({ exercise }: { exercise: SqlExerciseDat
         <div className="mt-3" aria-live="polite">
           <SqlOutput state={state} />
         </div>
+        {exercise.dataset !== "empty" && (
+          <details className="mt-3 text-sm">
+            <summary className="cursor-pointer text-xs text-muted hover:text-fg">Таблиці та стовпці</summary>
+            <dl className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+              {Object.entries(SCHEMA).map(([table, columns]) => (
+                <div key={table}>
+                  <dt className="font-mono text-xs font-semibold">{table}</dt>
+                  <dd className="font-mono text-xs text-muted">{columns.join(", ")}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+        )}
       </div>
     </ExerciseShell>
   );

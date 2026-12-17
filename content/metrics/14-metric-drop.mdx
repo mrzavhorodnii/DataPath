@@ -134,9 +134,45 @@ p.reset_index().sort_values("delta").reset_index(drop=True)`}
 
 А тепер проведемо в Python наскрізне розкладання: спершу перевіримо внесок **замовлень** і **середнього чека**, а потім подивимося на перехресний зріз **`platform × category`** — саме там прихований головний осередок:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Перехресний зріз platform × category: топ-5 осередків падіння"
+  defaultTab="python"
   datasets={["orders", "order_items", "products"]}
-  code={`import pandas as pd
+  sql={`WITH t AS (
+  SELECT o.platform,
+         p.category,
+         to_char(o.ordered_at, 'YYYY-MM') AS month,
+         sum(i.quantity * i.unit_price - i.discount) AS amount
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  JOIN products p ON p.id = i.product_id
+  WHERE o.status = 'completed'
+    AND o.ordered_at >= '2025-05-01' AND o.ordered_at < '2025-07-01'
+  GROUP BY 1, 2, 3
+),
+pc AS (
+  SELECT platform,
+         category,
+         coalesce(sum(amount) FILTER (WHERE month = '2025-05'), 0) AS may,
+         coalesce(sum(amount) FILTER (WHERE month = '2025-06'), 0) AS jun
+  FROM t
+  GROUP BY platform, category
+),
+scored AS (
+  SELECT platform,
+         category,
+         round(may) AS "2025-05",
+         round(jun) AS "2025-06",
+         round(jun - may) AS delta,
+         round(100.0 * (jun / may - 1), 1) AS pct,
+         round(100.0 * (jun - may) / sum(jun - may) OVER (), 1) AS share_of_drop_pct
+  FROM pc
+)
+SELECT platform, category, "2025-05", "2025-06", delta, pct, share_of_drop_pct
+FROM scored
+ORDER BY delta
+LIMIT 5;`}
+  python={`import pandas as pd
 
 o = orders[
     (orders["status"] == "completed")

@@ -14,7 +14,18 @@
       "Середнє булевого масиву — частка; помножте на 100.",
       "NPS = промоутери − критики."
     ],
-    "explanation": "49% промоутерів, 21% критиків → NPS = 28: нейтральні відповіді у формулу не входять."
+    "explanation": "49% промоутерів, 21% критиків → NPS = 28: нейтральні відповіді у формулу не входять.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `survey` — розподіл 1000 відповідей на питання NPS (оцінки `0–10` і кількість респондентів `cnt`). Порахуйте частку промоутерів (9–10), частку критиків (0–6) і NPS (різниця у пунктах). Поверніть одним рядком стовпці `promoters`, `detractors`, `nps` з 1 знаком після коми.",
+      "starter": "WITH survey(score, cnt) AS (\n  VALUES (0,20),(1,10),(2,20),(3,30),(4,30),(5,50),(6,50),(7,100),(8,200),(9,220),(10,270)\n)\n-- Ваш запит\n",
+      "solution": "WITH survey(score, cnt) AS (\n  VALUES (0,20),(1,10),(2,20),(3,30),(4,30),(5,50),(6,50),(7,100),(8,200),(9,220),(10,270)\n)\nSELECT round(100.0 * sum(cnt) FILTER (WHERE score >= 9) / sum(cnt), 1) AS promoters,\n       round(100.0 * sum(cnt) FILTER (WHERE score <= 6) / sum(cnt), 1) AS detractors,\n       round(\n         100.0 * (sum(cnt) FILTER (WHERE score >= 9) - sum(cnt) FILTER (WHERE score <= 6))\n         / sum(cnt),\n         1\n       ) AS nps\nFROM survey;",
+      "hints": [
+        "Промоутери: `sum(cnt) FILTER (WHERE score >= 9)`, критики: `sum(cnt) FILTER (WHERE score <= 6)`.",
+        "Загальна кількість відповідей — `sum(cnt)`.",
+        "Помножте частки на `100.0` і округліть до 1 знаку; NPS = промоутери − критики."
+      ]
+    }
   },
   {
     "id": "m5-csat-calc",
@@ -31,7 +42,18 @@
       "Середнє булевого масиву — частка.",
       "Помножте на 100 і округліть."
     ],
-    "explanation": "CSAT = 80,0%: хороший рівень (орієнтир 80–85%)."
+    "explanation": "CSAT = 80,0%: хороший рівень (орієнтир 80–85%).",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `survey` — 1000 оцінок задоволеності за шкалою 1–5 (`score` і кількість відповідей `cnt`). CSAT — частка відповідей 4–5 у відсотках. Поверніть один стовпець `csat_pct` з 1 знаком після коми.",
+      "starter": "WITH survey(score, cnt) AS (\n  VALUES (1, 30), (2, 50), (3, 120), (4, 350), (5, 450)\n)\n-- Ваш запит\n",
+      "solution": "WITH survey(score, cnt) AS (\n  VALUES (1, 30), (2, 50), (3, 120), (4, 350), (5, 450)\n)\nSELECT round(100.0 * sum(cnt) FILTER (WHERE score >= 4) / sum(cnt), 1) AS csat_pct\nFROM survey;",
+      "hints": [
+        "Задоволені клієнти — це оцінки `score >= 4`.",
+        "Підсумуйте їхню кількість через `sum(cnt) FILTER (WHERE score >= 4)`.",
+        "Поділіть на `sum(cnt)`, помножте на `100.0` і округліть до 1 знаку."
+      ]
+    }
   },
   {
     "id": "m5-nps-boot",
@@ -48,7 +70,19 @@
       "Розпакуйте результат у `lo, hi`.",
       "Округліть до 1 знаку."
     ],
-    "explanation": "NPS = 28 з інтервалом приблизно [23; 33]: на 1000 відповідях точність ±5 пунктів."
+    "explanation": "NPS = 28 з інтервалом приблизно [23; 33]: на 1000 відповідях точність ±5 пунктів.",
+    "sql": {
+      "dataset": "shopflow",
+      "independentSeed": true,
+      "statement": "У CTE `boot` уже пораховано NPS для 400 бутстреп-перевибірок вихідного опитування (1000 відповідей: 210 критиків, 300 нейтральних, 490 промоутерів). Знайдіть 95% інтервал як 2,5-й і 97,5-й перцентилі (`percentile_cont`). Поверніть одним рядком стовпці `ci_low`, `ci_high`, округлені до 1 знаку.",
+      "starter": "WITH boot AS (\n  SELECT b,\n         avg(\n           CASE\n             WHEN r <= 210 THEN -100.0\n             WHEN r > 510 THEN 100.0\n             ELSE 0.0\n           END\n         ) AS nps\n  FROM (\n    SELECT b, 1 + abs(hashtext(b::text || '-' || j::text)) % 1000 AS r\n    FROM generate_series(1, 400) AS b\n    CROSS JOIN generate_series(1, 1000) AS j\n  ) draws\n  GROUP BY b\n)\n-- Ваш запит\n",
+      "solution": "WITH boot AS (\n  SELECT b,\n         avg(\n           CASE\n             WHEN r <= 210 THEN -100.0\n             WHEN r > 510 THEN 100.0\n             ELSE 0.0\n           END\n         ) AS nps\n  FROM (\n    SELECT b, 1 + abs(hashtext(b::text || '-' || j::text)) % 1000 AS r\n    FROM generate_series(1, 400) AS b\n    CROSS JOIN generate_series(1, 1000) AS j\n  ) draws\n  GROUP BY b\n)\nSELECT round(percentile_cont(0.025) WITHIN GROUP (ORDER BY nps)::numeric, 1) AS ci_low,\n       round(percentile_cont(0.975) WITHIN GROUP (ORDER BY nps)::numeric, 1) AS ci_high\nFROM boot;",
+      "hints": [
+        "Для 2,5-го перцентиля використовуйте `percentile_cont(0.025) WITHIN GROUP (ORDER BY nps)`.",
+        "Для 97,5-го — `percentile_cont(0.975) WITHIN GROUP (ORDER BY nps)`.",
+        "Перед `round(..., 1)` приведіть результат до `::numeric`."
+      ]
+    }
   },
   {
     "id": "m5-rfm-recency",
@@ -68,7 +102,18 @@
       "Кількість з давністю ≤ 30: `(u[\"recency_days\"] <= 30).sum()`.",
       "Середня кількість замовлень — `u[\"orders\"].mean()`."
     ],
-    "explanation": "Медіанний клієнт не купував 245 днів: значна частина бази «спить»."
+    "explanation": "Медіанний клієнт не купував 245 днів: значна частина бази «спить».",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `u` для кожного покупця з виконаними замовленнями пораховано кількість замовлень `orders` та давність останньої покупки `recency_days` у повних днях до `2026-01-01`. Поверніть одним рядком стовпці `median_recency` (медіана давності, до цілого), `active_30d` (кількість покупців із давністю ≤ 30 днів) та `avg_orders` (середня кількість замовлень на покупця, 1 знак).",
+      "starter": "WITH u AS (\n  SELECT user_id,\n         count(*) AS orders,\n         floor(extract(epoch FROM timestamp '2026-01-01' - max(ordered_at)) / 86400)::int AS recency_days\n  FROM orders\n  WHERE status = 'completed'\n  GROUP BY user_id\n)\n-- Ваш запит\n",
+      "solution": "WITH u AS (\n  SELECT user_id,\n         count(*) AS orders,\n         floor(extract(epoch FROM timestamp '2026-01-01' - max(ordered_at)) / 86400)::int AS recency_days\n  FROM orders\n  WHERE status = 'completed'\n  GROUP BY user_id\n)\nSELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY recency_days)::numeric) AS median_recency,\n       count(*) FILTER (WHERE recency_days <= 30) AS active_30d,\n       round(avg(orders), 1) AS avg_orders\nFROM u;",
+      "hints": [
+        "Медіана давності — `percentile_cont(0.5) WITHIN GROUP (ORDER BY recency_days)`.",
+        "Кількість активних за 30 днів — `count(*) FILTER (WHERE recency_days <= 30)`.",
+        "Середня кількість замовлень — `round(avg(orders), 1)`."
+      ]
+    }
   },
   {
     "id": "m5-abc-count",
@@ -89,7 +134,18 @@
       "Кількість товарів — `len(a)`, частка виручки — `a.sum() / p.sum() * 100`."
     ],
     "explanation": "54 з 300 товарів (18%) дають 80% виручки: правило Парето.",
-    "altSolution": "done = orders[orders[\"status\"] == \"completed\"][\"id\"]\nit = order_items[order_items[\"order_id\"].isin(done)]\nrev = (it[\"quantity\"] * it[\"unit_price\"] - it[\"discount\"]).groupby(it[\"product_id\"]).sum().sort_values(ascending=False)\ntotal = rev.sum()\nacc = a_sum = 0\nn = 0\nfor v in rev:\n    acc += v\n    if acc / total > 0.80:\n        break\n    n += 1\n    a_sum += v\nresult = {\"a_products\": n, \"a_share_pct\": round(a_sum / total * 100, 1)}"
+    "altSolution": "done = orders[orders[\"status\"] == \"completed\"][\"id\"]\nit = order_items[order_items[\"order_id\"].isin(done)]\nrev = (it[\"quantity\"] * it[\"unit_price\"] - it[\"discount\"]).groupby(it[\"product_id\"]).sum().sort_values(ascending=False)\ntotal = rev.sum()\nacc = a_sum = 0\nn = 0\nfor v in rev:\n    acc += v\n    if acc / total > 0.80:\n        break\n    n += 1\n    a_sum += v\nresult = {\"a_products\": n, \"a_share_pct\": round(a_sum / total * 100, 1)}",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `p` пораховано виручку виконаних замовлень за кожним товаром. Обчисліть накопичену частку виручки (за спаданням виручки), залиште товари класу A (кумулятивна частка ≤ 0,80) і поверніть одним рядком `a_products` (кількість товарів) та `a_share_pct` (їхня частка в загальній виручці у відсотках, 1 знак).",
+      "starter": "WITH p AS (\n  SELECT i.product_id,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM order_items i\n  JOIN orders o ON o.id = i.order_id\n  WHERE o.status = 'completed'\n  GROUP BY i.product_id\n)\n-- Ваш запит\n",
+      "solution": "WITH p AS (\n  SELECT i.product_id,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM order_items i\n  JOIN orders o ON o.id = i.order_id\n  WHERE o.status = 'completed'\n  GROUP BY i.product_id\n),\nranked AS (\n  SELECT product_id,\n         revenue,\n         sum(revenue) OVER (ORDER BY revenue DESC, product_id) / sum(revenue) OVER () AS cum_share,\n         sum(revenue) OVER () AS total_rev\n  FROM p\n)\nSELECT count(*) AS a_products,\n       round(100.0 * sum(revenue) / max(total_rev), 1) AS a_share_pct\nFROM ranked\nWHERE cum_share <= 0.80;",
+      "hints": [
+        "Накопичена сума за спаданням виручки: `sum(revenue) OVER (ORDER BY revenue DESC, product_id)`.",
+        "Поділіть її на загальну суму `sum(revenue) OVER ()`, щоб отримати `cum_share`.",
+        "У зовнішньому запиті відфільтруйте `WHERE cum_share <= 0.80` і порахуйте `count(*)` та частку виручки."
+      ]
+    }
   },
   {
     "id": "m5-xyz-count",
@@ -109,7 +165,18 @@
       "CV = `d.std(axis=1, ddof=0) / d.mean(axis=1)`.",
       "Класи: `pd.cut(cv, [-1, 0.5, 1.0, 99], labels=[\"X\", \"Y\", \"Z\"])`, потім `value_counts()`."
     ],
-    "explanation": "106 стабільних (X), 179 коливних (Y) і 15 нерегулярних (Z) товарів."
+    "explanation": "106 стабільних (X), 179 коливних (Y) і 15 нерегулярних (Z) товарів.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для виконаних замовлень 2025 року порахуйте місячний попит (сума `quantity`) за кожним товаром, що мав продажі у 2025 (усі 12 місяців, без продажів — 0), коефіцієнт варіації `CV = stddev_pop(qty) / avg(qty)` і класифікуйте: `X` — CV ≤ 0,5, `Y` — 0,5 < CV ≤ 1, `Z` — CV > 1. Поверніть одним рядком стовпці `\"X\"`, `\"Y\"`, `\"Z\"` — кількість товарів у кожному класі.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH sold AS (\n  SELECT DISTINCT i.product_id\n  FROM order_items i\n  JOIN orders o ON o.id = i.order_id\n  WHERE o.status = 'completed' AND o.ordered_at >= '2025-01-01' AND o.ordered_at < '2026-01-01'\n),\nmonths AS (\n  SELECT generate_series(date '2025-01-01', date '2025-12-01', interval '1 month')::date AS m\n),\nmonthly AS (\n  SELECT i.product_id,\n         date_trunc('month', o.ordered_at)::date AS m,\n         sum(i.quantity) AS qty\n  FROM order_items i\n  JOIN orders o ON o.id = i.order_id\n  WHERE o.status = 'completed' AND o.ordered_at >= '2025-01-01' AND o.ordered_at < '2026-01-01'\n  GROUP BY 1, 2\n),\ngrid AS (\n  SELECT s.product_id, m.m, coalesce(mo.qty, 0) AS qty\n  FROM sold s\n  CROSS JOIN months m\n  LEFT JOIN monthly mo ON mo.product_id = s.product_id AND mo.m = m.m\n),\ncv AS (\n  SELECT product_id, stddev_pop(qty) / avg(qty) AS cv\n  FROM grid\n  GROUP BY product_id\n)\nSELECT count(*) FILTER (WHERE cv <= 0.5) AS \"X\",\n       count(*) FILTER (WHERE cv > 0.5 AND cv <= 1.0) AS \"Y\",\n       count(*) FILTER (WHERE cv > 1.0) AS \"Z\"\nFROM cv;",
+      "hints": [
+        "Щоб місяці без продажів рахувалися як 0, побудуйте сітку `товари × 12 місяців` через `CROSS JOIN generate_series(...)` і `LEFT JOIN`.",
+        "Для кожного товару порахуйте `stddev_pop(qty) / avg(qty)` (`stddev_pop` відповідає `ddof=0`).",
+        "Порахуйте кількість товарів у кожному класі через `count(*) FILTER (WHERE ...)`."
+      ]
+    }
   },
   {
     "id": "m5-sql-top-products",
@@ -127,6 +194,21 @@
       "Відсортуйте за сумою за спаданням і візьміть `LIMIT 5`."
     ],
     "explanation": "Віконна функція над агрегатом рахує частку за всіма товарами до застосування LIMIT.",
-    "ordered": true
+    "ordered": true,
+    "python": {
+      "datasets": [
+        "orders",
+        "order_items"
+      ],
+      "statement": "Для виконаних замовлень знайдіть п’ять товарів з найбільшою виручкою (`quantity * unit_price - discount`). Збережіть у `result` таблицю `product_id`, `revenue` (до цілого), `share_pct` (частка в загальній виручці всіх товарів у відсотках, 2 знаки), відсортовану за спаданням виручки.",
+      "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+      "solution": "import pandas as pd\n\ndone = orders[orders[\"status\"] == \"completed\"][[\"id\"]]\nit = order_items.assign(rev=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"]).merge(done, left_on=\"order_id\", right_on=\"id\")\ng = it.groupby(\"product_id\")[\"rev\"].sum().reset_index()\ntotal = g[\"rev\"].sum()\ntop = g.sort_values(\"rev\", ascending=False).head(5).reset_index(drop=True)\ntop[\"revenue\"] = top[\"rev\"].round()\ntop[\"share_pct\"] = (top[\"rev\"] / total * 100).round(2)\nresult = top[[\"product_id\", \"revenue\", \"share_pct\"]]",
+      "hints": [
+        "З’єднайте `order_items` із виконаними `orders` і підсумуйте виручку за `product_id`.",
+        "Спочатку збережіть загальну виручку `total = g[\"rev\"].sum()`, а вже потім беріть `.head(5)`.",
+        "Порахуйте `share_pct = (rev / total * 100).round(2)` і округліть `revenue`."
+      ],
+      "ordered": true
+    }
   }
 ]

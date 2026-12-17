@@ -14,7 +14,18 @@
       "З поправкою поріг — `alpha / k`.",
       "Складіть словник і округліть значення до 4 знаків."
     ],
-    "explanation": "64% проти 4,9%: поправка Бонферроні повертає загальний ризик хибної знахідки до ≈ 5%."
+    "explanation": "64% проти 4,9%: поправка Бонферроні повертає загальний ризик хибної знахідки до ≈ 5%.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Перевіряються `k = 20` незалежних метрик за `alpha = 0.05`. Знайдіть імовірність хоча б одного хибного спрацьовування: `raw = 1 - (1 - alpha)^k` і `bonferroni = 1 - (1 - alpha / k)^k`. Поверніть одним рядком стовпці `raw` і `bonferroni`, округлені до 4 знаків.",
+      "starter": "WITH params AS (\n  SELECT 0.05::double precision AS alpha, 20 AS k\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 0.05::double precision AS alpha, 20 AS k\n)\nSELECT round((1.0 - power(1.0 - alpha, k))::numeric, 4) AS raw,\n       round((1.0 - power(1.0 - alpha / k, k))::numeric, 4) AS bonferroni\nFROM params;",
+      "hints": [
+        "Піднесення до степеня в PostgreSQL — `power(основа, степінь)`.",
+        "Без поправки: `1.0 - power(1.0 - alpha, k)`; з поправкою — замініть `alpha` на `alpha / k`.",
+        "Округліть обидва значення до 4 знаків."
+      ]
+    }
   },
   {
     "id": "st-srm-banner",
@@ -33,7 +44,18 @@
       "`stats.chisquare(sizes.values)` перевіряє «порівну».",
       "Другий елемент результату — p-value; округліть до 5 знаків."
     ],
-    "explanation": "p = 0,00074: перекіс груп не випадковий — результатам не можна довіряти."
+    "explanation": "p = 0,00074: перекіс груп не випадковий — результатам не можна довіряти.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для експерименту `free_shipping_banner` перевірте рівність розмірів груп A і B критерієм χ² (очікуваний поділ 50/50) і порахуйте p-value (`erfc(sqrt(chi2 / 2.0))`). Поверніть один стовпець `p_value`, округлений до 5 знаків.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH g AS (\n  SELECT count(*) FILTER (WHERE group_name = 'A')::double precision AS a,\n         count(*) FILTER (WHERE group_name = 'B')::double precision AS b\n  FROM ab_test_results\n  WHERE experiment = 'free_shipping_banner'\n),\nc AS (\n  SELECT power(a - (a + b) / 2.0, 2) / ((a + b) / 2.0)\n         + power(b - (a + b) / 2.0, 2) / ((a + b) / 2.0) AS chi2\n  FROM g\n)\nSELECT round(erfc(sqrt(chi2 / 2.0))::numeric, 5) AS p_value\nFROM c;",
+      "hints": [
+        "Порахуйте розміри груп `a` і `b` для `experiment = 'free_shipping_banner'`.",
+        "Статистика `chi2 = power(a - e, 2) / e + power(b - e, 2) / e`, де `e = (a + b) / 2.0`.",
+        "p-value для 1 ступеня свободи — `erfc(sqrt(chi2 / 2.0))`, округліть до 5 знаків."
+      ]
+    }
   },
   {
     "id": "st-simpson-total",
@@ -50,7 +72,18 @@
       "Конверсія = конверсії / користувачі × 100.",
       "Складіть словник за групами."
     ],
-    "explanation": "A = 33,0%, B = 15,4% — хоча в кожному сегменті B краще. Причина: різний склад груп."
+    "explanation": "A = 33,0%, B = 15,4% — хоча в кожному сегменті B краще. Причина: різний склад груп.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `df` — кількість користувачів і конверсій груп A і B у двох сегментах. Поверніть одним рядком стовпці `\"A\"` і `\"B\"` — **загальну** конверсію кожної групи (за сумою обох сегментів) у відсотках, округлену до 1 знака.",
+      "starter": "WITH df(segment, grp, users_cnt, conversions) AS (\n  VALUES ('лояльні', 'A', 800, 320),\n         ('лояльні', 'B', 200, 90),\n         ('нові', 'A', 200, 10),\n         ('нові', 'B', 800, 64)\n)\n-- Ваш запит\n",
+      "solution": "WITH df(segment, grp, users_cnt, conversions) AS (\n  VALUES ('лояльні', 'A', 800, 320),\n         ('лояльні', 'B', 200, 90),\n         ('нові', 'A', 200, 10),\n         ('нові', 'B', 800, 64)\n)\nSELECT round(100.0 * sum(conversions) FILTER (WHERE grp = 'A') / sum(users_cnt) FILTER (WHERE grp = 'A'), 1) AS \"A\",\n       round(100.0 * sum(conversions) FILTER (WHERE grp = 'B') / sum(users_cnt) FILTER (WHERE grp = 'B'), 1) AS \"B\"\nFROM df;",
+      "hints": [
+        "Сумуйте чисельник і знаменник окремо для кожної групи через `FILTER (WHERE grp = 'A')` та `FILTER (WHERE grp = 'B')`.",
+        "Помножте відношення на `100.0` і округліть до 1 знака.",
+        "Назвіть стовпці `\"A\"` і `\"B\"`."
+      ]
+    }
   },
   {
     "id": "st-novelty-window",
@@ -67,6 +100,17 @@
       "Середнє: `.mean()`.",
       "Список через генератор `for w in (7, 14, 28)`."
     ],
-    "explanation": "2,94 → 2,21 → 1,64 п. п.: чим коротший тест, тим сильніше він завищує ефект новизни."
+    "explanation": "2,94 → 2,21 → 1,64 п. п.: чим коротший тест, тим сильніше він завищує ефект новизни.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Справжній ефект за днями `day = 1..28`: `effect = 1 + 4 * exp(-day / 5.0)` (п. п.). Знайдіть середній ефект за перші 7, 14 і 28 днів. Поверніть одним рядком стовпці `d7`, `d14`, `d28`, округлені до 2 знаків.",
+      "starter": "WITH days AS (\n  SELECT d AS day, 1.0 + 4.0 * exp(-d / 5.0) AS effect\n  FROM generate_series(1, 28) AS d\n)\n-- Ваш запит\n",
+      "solution": "WITH days AS (\n  SELECT d AS day, 1.0 + 4.0 * exp(-d / 5.0) AS effect\n  FROM generate_series(1, 28) AS d\n)\nSELECT round(avg(effect) FILTER (WHERE day <= 7)::numeric, 2) AS d7,\n       round(avg(effect) FILTER (WHERE day <= 14)::numeric, 2) AS d14,\n       round(avg(effect)::numeric, 2) AS d28\nFROM days;",
+      "hints": [
+        "Для вікна в 7 днів використайте `avg(effect) FILTER (WHERE day <= 7)`.",
+        "Аналогічно `day <= 14` і загальне `avg(effect)` за всі 28 днів.",
+        "Округліть до 2 знаків."
+      ]
+    }
   }
 ]

@@ -12,6 +12,7 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { Sheet, a1, expandRange, parseA1 } from "../lib/excel/engine";
 import { getAllExercises } from "../lib/exercises/load";
+import { hasDualMode, toPythonExercise, toSqlExercise, type SqlExerciseData } from "../lib/exercises/types";
 import { getAllLessons, getLesson } from "../lib/content";
 import { splitStatements } from "../lib/sql/split";
 import { compareTables, compareValues, type Table } from "../lib/grading/compare";
@@ -51,14 +52,22 @@ async function loadDb(file: "schema" | "toy") {
 }
 
 const pairSql = new Map<string, { columns: string[]; rows: unknown[][] }>();
+const dualSql = new Map<string, { table: Table; ordered?: boolean; independentSeed?: boolean }>();
 
 async function verifySql() {
   console.log("\nSQL (PGlite)");
   const full = await loadDb("schema");
   const toy = await loadDb("toy");
-  const exercises = [...getAllExercises().values()].filter((e) => e.type === "sql");
-  for (const ex of exercises) {
-    if (ex.type !== "sql") continue;
+  const sqlItems: { ex: SqlExerciseData; label: string; dual: boolean; independentSeed?: boolean }[] = [];
+  for (const ex of getAllExercises().values()) {
+    if (only && !onlyList.some((o) => ex.id.startsWith(o))) continue;
+    if (ex.type === "sql") {
+      sqlItems.push({ ex, label: ex.id, dual: hasDualMode(ex), independentSeed: ex.python?.independentSeed });
+    } else if (hasDualMode(ex)) {
+      sqlItems.push({ ex: toSqlExercise(ex), label: `${ex.id}[sql]`, dual: true, independentSeed: ex.sql.independentSeed });
+    }
+  }
+  for (const { ex, label, dual, independentSeed } of sqlItems) {
     const own = Boolean(ex.writable) || ex.dataset === "empty";
     const db = own ? (ex.dataset === "empty" ? new PGlite() : await loadDb(ex.dataset === "toy" ? "toy" : "schema")) : ex.dataset === "toy" ? toy : full;
     try {
@@ -66,11 +75,14 @@ async function verifySql() {
       const last = [...res].reverse().find((r) => r.fields.length > 0) ?? res[res.length - 1];
       checked++;
       const table: Table = { columns: last.fields.map((f) => f.name), rows: last.rows.map((r) => Object.values(r as Record<string, unknown>)) };
-      if (!last.fields.length) fail(`${ex.id}: розв’язок нічого не повертає`);
-      else if (last.rows.length === 0) fail(`${ex.id}: розв’язок повернув 0 рядків`);
-      else if (last.rows.length > 20000) fail(`${ex.id}: розв’язок повернув ${last.rows.length} рядків — забагато для автоперевірки`);
-      else if (!ex.allowZero && isZeroAnswer(table)) fail(`${ex.id}: відповідь — нуль; такий самий нуль дають і типові хибні розв’язки. Змініть умову або додайте "allowZero": true`);
-      else ok(`${ex.id}: ${last.rows.length} рядк.`);
+      if (!last.fields.length) fail(`${label}: розв’язок нічого не повертає`);
+      else if (last.rows.length === 0) fail(`${label}: розв’язок повернув 0 рядків`);
+      else if (last.rows.length > 20000) fail(`${label}: розв’язок повернув ${last.rows.length} рядків — забагато для автоперевірки`);
+      else if (!ex.allowZero && isZeroAnswer(table)) fail(`${label}: відповідь — нуль; такий самий нуль дають і типові хибні розв’язки. Змініть умову або додайте "allowZero": true`);
+      else {
+        ok(`${label}: ${last.rows.length} рядк.`);
+        if (dual) dualSql.set(ex.id, { table, ordered: ex.ordered, independentSeed });
+      }
       if (ex.altSolution) {
         // Другий розв’язок проходить ту саму автоперевірку, що й відповідь учня (на свіжій копії для завдань на зміну даних).
         const altDb = own ? (ex.dataset === "empty" ? new PGlite() : await loadDb(ex.dataset === "toy" ? "toy" : "schema")) : db;
@@ -80,21 +92,21 @@ async function verifySql() {
           const alt: Table = { columns: altLast.fields.map((f) => f.name), rows: altLast.rows.map((r) => Object.values(r as Record<string, unknown>)) };
           const cmp = compareTables(alt, table, { ordered: ex.ordered, checkColumnNames: ex.checkColumnNames });
           checked++;
-          if (cmp.ok) ok(`${ex.id}: другий розв’язок збігся з еталоном`);
-          else fail(`${ex.id}: другий розв’язок розходиться з еталоном — ${cmp.reason}`);
+          if (cmp.ok) ok(`${label}: другий розв’язок збігся з еталоном`);
+          else fail(`${label}: другий розв’язок розходиться з еталоном — ${cmp.reason}`);
         } catch (e) {
-          fail(`${ex.id}: другий розв’язок упав: ${(e as Error).message}`);
+          fail(`${label}: другий розв’язок упав: ${(e as Error).message}`);
         } finally {
           if (own) await altDb.close();
         }
       }
     } catch (e) {
-      fail(`${ex.id}: ${(e as Error).message}`);
+      fail(`${label}: ${(e as Error).message}`);
     } finally {
       if (own) await db.close();
     }
   }
-  for (const ex of SQL_EXAMPLES) {
+  for (const ex of only ? [] : SQL_EXAMPLES) {
     if (ex.writable) {
       // Режим змін: перевіряємо на окремій копії toy-бази.
       const copy = await loadDb("toy");
@@ -117,7 +129,7 @@ async function verifySql() {
     }
   }
   // Пари «SQL ↔ Pandas»: SQL-частину виконуємо тут, звірка з Pandas — у verifyPython.
-  for (const pair of PAIRS) {
+  for (const pair of only ? [] : PAIRS) {
     try {
       const res = await full.exec(pair.sql);
       const last = res[res.length - 1];
@@ -142,6 +154,7 @@ async function verifySql() {
   await toy.exec("SET default_transaction_read_only = on");
   let snippets = 0;
   for (const meta of getAllLessons()) {
+    if (only && !onlyList.some((o) => meta.module === o || meta.id.startsWith(o))) continue;
     const lesson = getLesson(meta.module, meta.slug)!;
     for (const snip of extractSandboxes(lesson.source)) {
       if (snip.kind === "PythonSandbox") continue;
@@ -285,6 +298,46 @@ function gradePython(got: Captured, want: Captured, ordered?: boolean, checkColu
   return compareTables(g, w, { ordered, checkColumnNames, gotTotalRows: got.totalRows, expectedTotalRows: want.totalRows });
 }
 
+/** Звіряє результат Python-еталона з результатом SQL-еталона того самого двомовного завдання. */
+function compareDual(py: Captured, sql: Table, ordered?: boolean): { ok: boolean; reason?: string } {
+  if (py.kind === "table") {
+    return compareTables({ columns: py.columns!, rows: py.rows! }, sql, { ordered, checkColumnNames: false });
+  }
+  if (py.kind === "scalar") {
+    return compareTables({ columns: ["value"], rows: [[py.value]] }, sql, { ordered: true, checkColumnNames: false });
+  }
+  if (py.kind === "repr" && py.json !== undefined) {
+    if (Array.isArray(py.json)) {
+      if (sql.rows.length === 1 && sql.columns.length === py.json.length) {
+        return compareTables({ columns: sql.columns, rows: [py.json] }, sql, { ordered: true, checkColumnNames: false });
+      }
+      if (sql.columns.length === 1 && sql.rows.length === py.json.length) {
+        return compareTables({ columns: sql.columns, rows: py.json.map((v) => [v]) }, sql, { ordered: true, checkColumnNames: false });
+      }
+      return { ok: false, reason: `список довжини ${py.json.length} не відповідає таблиці SQL ${sql.rows.length}×${sql.columns.length}` };
+    }
+    if (py.json !== null && typeof py.json === "object") {
+      const obj = py.json as Record<string, unknown>;
+      const entries = Object.entries(obj);
+      // Варіант 1: один рядок SQL, де кожен ключ словника — окремий стовпець (можливо в іншому регістрі).
+      if (sql.rows.length === 1 && sql.columns.length === entries.length) {
+        const byLower = new Map(entries.map(([k, v]) => [k.toLowerCase(), v]));
+        if (sql.columns.every((c) => byLower.has(c.toLowerCase()))) {
+          const pyRow = sql.columns.map((c) => byLower.get(c.toLowerCase()));
+          return compareTables({ columns: sql.columns, rows: [pyRow] }, sql, { ordered: true, checkColumnNames: false });
+        }
+      }
+      // Варіант 2: двостовпчикова таблиця SQL «ключ, значення» (наприклад, для розподілу страт або XYZ).
+      if (sql.columns.length === 2 && sql.rows.length === entries.length) {
+        return compareTables({ columns: sql.columns, rows: entries.map(([k, v]) => [k, v]) }, sql, { ordered: false, checkColumnNames: false });
+      }
+      return { ok: false, reason: `словник із ключами [${entries.map(([k]) => k).join(", ")}] не відповідає стовпцям SQL [${sql.columns.join(", ")}] (${sql.rows.length} рядк.)` };
+    }
+    return compareTables({ columns: ["value"], rows: [[py.json]] }, sql, { ordered: true, checkColumnNames: false });
+  }
+  return { ok: false, reason: "невідомий формат Python-результату" };
+}
+
 async function verifyPython() {
   console.log("\nPython (Pyodide)");
   const worker = fs.readFileSync(path.join(ROOT, "public", "workers", "python.worker.js"), "utf8");
@@ -330,24 +383,35 @@ async function verifyPython() {
     return JSON.parse(runner(id, code, datasets, capture, 200)) as RunOut;
   };
 
-  for (const ex of getAllExercises().values()) {
-    if (ex.type !== "python") continue;
-    if (only && !onlyList.some((o) => ex.id.startsWith(o))) continue;
-    const res = await run(`ex:${ex.id}`, ex.solution, ex.datasets, "result");
+  for (const raw of getAllExercises().values()) {
+    if (only && !onlyList.some((o) => raw.id.startsWith(o))) continue;
+    const ex = raw.type === "python" ? raw : hasDualMode(raw) ? toPythonExercise(raw) : null;
+    if (!ex) continue;
+    const label = raw.type === "sql" ? `${raw.id}[py]` : raw.id;
+    const res = await run(`ex:${label}`, ex.solution, ex.datasets, "result");
     checked++;
-    if (res.error) fail(`${ex.id}: ${res.error.type}: ${res.error.message}`);
-    else if (!res.captured || (res.captured.kind === "repr" && res.captured.json === undefined)) fail(`${ex.id}: result має бути таблицею, числом, рядком, списком або словником`);
-    else if (res.captured.kind === "table" && res.captured.totalRows === 0) fail(`${ex.id}: розв’язок повернув порожню таблицю`);
-    else if (!ex.allowZero && isZeroPy(res.captured)) fail(`${ex.id}: відповідь — нуль; такий самий нуль дають і типові хибні розв’язки. Змініть умову або додайте "allowZero": true`);
-    else ok(`${ex.id}: ${res.captured.kind}${res.captured.totalRows !== undefined ? ` ${res.captured.totalRows} рядк.` : ""}`);
+    if (res.error) fail(`${label}: ${res.error.type}: ${res.error.message}`);
+    else if (!res.captured || (res.captured.kind === "repr" && res.captured.json === undefined)) fail(`${label}: result має бути таблицею, числом, рядком, списком або словником`);
+    else if (res.captured.kind === "table" && res.captured.totalRows === 0) fail(`${label}: розв’язок повернув порожню таблицю`);
+    else if (!ex.allowZero && isZeroPy(res.captured)) fail(`${label}: відповідь — нуль; такий самий нуль дають і типові хибні розв’язки. Змініть умову або додайте "allowZero": true`);
+    else {
+      ok(`${label}: ${res.captured.kind}${res.captured.totalRows !== undefined ? ` ${res.captured.totalRows} рядк.` : ""}`);
+      const sqlRef = dualSql.get(raw.id);
+      if (sqlRef && !sqlRef.independentSeed) {
+        const cmp = compareDual(res.captured, sqlRef.table, sqlRef.ordered);
+        checked++;
+        if (cmp.ok) ok(`${raw.id}: SQL ↔ Pandas збіглися`);
+        else fail(`${raw.id}: SQL і Pandas розходяться — ${cmp.reason}`);
+      }
+    }
     if (ex.altSolution && !res.error && res.captured) {
-      const alt = await run(`alt:${ex.id}`, ex.altSolution, ex.datasets, "result");
+      const alt = await run(`alt:${label}`, ex.altSolution, ex.datasets, "result");
       checked++;
-      if (alt.error || !alt.captured) fail(`${ex.id}: другий розв’язок упав: ${alt.error ? `${alt.error.type}: ${alt.error.message}` : "немає result"}`);
+      if (alt.error || !alt.captured) fail(`${label}: другий розв’язок упав: ${alt.error ? `${alt.error.type}: ${alt.error.message}` : "немає result"}`);
       else {
         const cmp = gradePython(alt.captured, res.captured, ex.ordered, ex.checkColumnNames ?? true);
-        if (cmp.ok) ok(`${ex.id}: другий розв’язок збігся з еталоном`);
-        else fail(`${ex.id}: другий розв’язок розходиться з еталоном — ${cmp.reason}`);
+        if (cmp.ok) ok(`${label}: другий розв’язок збігся з еталоном`);
+        else fail(`${label}: другий розв’язок розходиться з еталоном — ${cmp.reason}`);
       }
     }
   }

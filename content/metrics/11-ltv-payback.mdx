@@ -190,9 +190,40 @@ $$\text{NRR} = \frac{\text{MRR}_{\text{початок}} + \text{Expansion} - \te
 
 Подивимося на реальну динаміку `MRR` і `MRR Churn` підписок ShopFlow (`plus_monthly` 299 ₴, `plus_annual` 207,5 ₴, `premium_monthly` 599 ₴) у другому півріччі 2025 року:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Місячний MRR-churn підписок ShopFlow (липень–грудень 2025)"
+  defaultTab="python"
   datasets={["subscriptions"]}
-  code={`import pandas as pd
+  sql={`WITH months AS (
+  SELECT generate_series(date '2025-07-01', date '2025-12-01', interval '1 month') AS m_start
+),
+calc AS (
+  SELECT to_char(m.m_start, 'YYYY-MM') AS month,
+         sum(s.mrr) FILTER (
+           WHERE s.started_at < m.m_start
+             AND (s.ended_at IS NULL OR s.ended_at >= m.m_start)
+         ) AS mrr_start,
+         sum(s.mrr) FILTER (
+           WHERE s.started_at >= m.m_start
+             AND s.started_at < m.m_start + interval '1 month'
+         ) AS new_mrr,
+         sum(s.mrr) FILTER (
+           WHERE s.started_at < m.m_start
+             AND s.ended_at >= m.m_start
+             AND s.ended_at < m.m_start + interval '1 month'
+         ) AS churned_mrr
+  FROM months m
+  CROSS JOIN subscriptions s
+  GROUP BY m.m_start
+)
+SELECT month,
+       round(mrr_start::float8) AS mrr_start,
+       round(new_mrr::float8) AS new_mrr,
+       round(churned_mrr::float8) AS churned_mrr,
+       round(100.0 * churned_mrr / mrr_start, 1) AS mrr_churn_pct
+FROM calc
+ORDER BY month;`}
+  python={`import pandas as pd
 
 subs = subscriptions.copy()
 months = pd.date_range("2025-07-01", "2025-12-01", freq="MS")

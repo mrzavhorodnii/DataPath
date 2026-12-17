@@ -180,6 +180,9 @@ for (const ex of exercises.values()) {
   if (ex.type === "sql" && /відсортуйте/i.test(ex.statement) && !ex.ordered) {
     errors.push(`завдання «${ex.id}»: в умові є «відсортуйте», але немає "ordered": true`);
   }
+  if (ex.type === "python" && ex.sql && /відсортуйте/i.test(ex.sql.statement ?? ex.statement) && !ex.sql.ordered) {
+    errors.push(`завдання «${ex.id}» (sql): в умові є «відсортуйте», але немає "ordered": true`);
+  }
 }
 
 // Модуль вимагає (через граф requires) модулі, мовою яких написані його завдання:
@@ -207,9 +210,13 @@ for (const ex of exercises.values()) {
     if (cols.length) errors.push(`${where}: фільтр за «${cols.join("», «")}» стоїть в одному SELECT із вікном і виконається раніше за нього — порахуйте вікно в CTE і фільтруйте зовні (або поясніть коментарем «навмисно»)`);
   };
   for (const ex of exercises.values()) {
-    if (ex.type !== "sql") continue;
-    report(`завдання «${ex.id}»`, ex.solution);
-    if (ex.altSolution) report(`завдання «${ex.id}», друге розв’язання`, ex.altSolution);
+    if (ex.type === "sql") {
+      report(`завдання «${ex.id}»`, ex.solution);
+      if (ex.altSolution) report(`завдання «${ex.id}», друге розв’язання`, ex.altSolution);
+    } else if (ex.type === "python" && ex.sql) {
+      report(`завдання «${ex.id}» (sql)`, ex.sql.solution);
+      if (ex.sql.altSolution) report(`завдання «${ex.id}» (sql), друге розв’язання`, ex.sql.altSolution);
+    }
   }
   for (const meta of lessons) {
     for (const snip of extractSandboxes(getLesson(meta.module, meta.slug)!.source)) {

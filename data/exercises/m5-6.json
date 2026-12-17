@@ -16,7 +16,18 @@
       "Термін життя = `1 / churn`.",
       "LTV = `arpu * margin / churn`; округліть значення."
     ],
-    "explanation": "LTV ≈ 3 270 ₴ за ≈ 14 місяців життя; формула припускає сталі churn і ARPU."
+    "explanation": "LTV ≈ 3 270 ₴ за ≈ 14 місяців життя; формула припускає сталі churn і ARPU.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "ARPU — середній `mrr` підписки (`subscriptions`), місячний churn — `0.0694`, маржа — `0.70`. Поверніть одним рядком стовпці `arpu` (до цілого), `lifetime_months` (`1 / churn`, 1 знак) і `ltv` (`arpu * margin / churn`, до цілого).",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH base AS (\n  SELECT avg(mrr) AS arpu, 0.0694::numeric AS churn, 0.70::numeric AS margin\n  FROM subscriptions\n)\nSELECT round(arpu) AS arpu,\n       round(1.0 / churn, 1) AS lifetime_months,\n       round(arpu * margin / churn) AS ltv\nFROM base;",
+      "hints": [
+        "Порахуйте середній `mrr` за таблицею `subscriptions` (`avg(mrr)`).",
+        "Очікуваний термін життя — `1.0 / 0.0694`, округлений до 1 знаку.",
+        "LTV = `round(arpu * 0.70 / 0.0694)`."
+      ]
+    }
   },
   {
     "id": "m5-ltv30-total",
@@ -38,7 +49,18 @@
       "Валовий прибуток = виручка × 0,384; діліть на `len(u)`.",
       "Зберіть словник із двох значень."
     ],
-    "explanation": "До 30-го дня клієнт приносить ≈ 7,5 тис. ₴ валового прибутку, до 90-го — ≈ 14,2 тис. ₴."
+    "explanation": "До 30-го дня клієнт приносить ≈ 7,5 тис. ₴ валового прибутку, до 90-го — ≈ 14,2 тис. ₴.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `u` — користувачі, зареєстровані з 1 січня по 30 червня 2025, у `m` — позиції їхніх виконаних замовлень із `revenue` та кількістю днів `days` від реєстрації. Валова маржа — `0.384`. Поверніть одним рядком стовпці `ltv30` і `ltv90` — накопичений валовий прибуток на користувача когорти за 30 і 90 днів (`days < 30`, `days < 90`), округлені до цілого.",
+      "starter": "WITH u AS (\n  SELECT id, registered_at, acquisition_channel AS channel\n  FROM users\n  WHERE registered_at >= '2025-01-01' AND registered_at < '2025-07-01'\n),\nm AS (\n  SELECT u.id AS user_id,\n         u.channel,\n         extract(epoch FROM o.ordered_at - u.registered_at) / 86400.0 AS days,\n         i.quantity * i.unit_price - i.discount AS revenue\n  FROM u\n  JOIN orders o ON o.user_id = u.id AND o.status = 'completed'\n  JOIN order_items i ON i.order_id = o.id\n)\n-- Ваш запит\n",
+      "solution": "WITH u AS (\n  SELECT id, registered_at, acquisition_channel AS channel\n  FROM users\n  WHERE registered_at >= '2025-01-01' AND registered_at < '2025-07-01'\n),\nm AS (\n  SELECT u.id AS user_id,\n         u.channel,\n         extract(epoch FROM o.ordered_at - u.registered_at) / 86400.0 AS days,\n         i.quantity * i.unit_price - i.discount AS revenue\n  FROM u\n  JOIN orders o ON o.user_id = u.id AND o.status = 'completed'\n  JOIN order_items i ON i.order_id = o.id\n)\nSELECT round(sum(revenue) FILTER (WHERE days < 30) * 0.384 / (SELECT count(*) FROM u)) AS ltv30,\n       round(sum(revenue) FILTER (WHERE days < 90) * 0.384 / (SELECT count(*) FROM u)) AS ltv90\nFROM m;",
+      "hints": [
+        "Виручку у вікні порахуйте через `sum(revenue) FILTER (WHERE days < 30)` та `FILTER (WHERE days < 90)`.",
+        "Помножте на маржу `0.384` і поділіть на розмір усієї когорти `(SELECT count(*) FROM u)`.",
+        "Округліть обидва значення до цілого."
+      ]
+    }
   },
   {
     "id": "m5-payback-channel",
@@ -61,7 +83,19 @@
       "Беріть перший горизонт, де `ltv >= cac`, і переривайте цикл."
     ],
     "explanation": "Окупність у email і referral — перший тиждень, в інших платних каналах — у межах місяця.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `u`, `s`, `m` уже підготовлені користувачі когорти січня–червня 2025, витрати за каналами та позиції їхніх виконаних замовлень із `days` від реєстрації. Для кожного платного каналу знайдіть мінімальний горизонт із `(7, 30, 90, 180)` днів, до якого накопичений валовий прибуток на користувача (маржа `0.384`) досяг або перевищив `CAC = spend / users`. Поверніть таблицю `channel`, `payback_days`; відсортуйте за `channel`.",
+      "starter": "WITH u AS (\n  SELECT id, registered_at, acquisition_channel AS channel\n  FROM users\n  WHERE registered_at >= '2025-01-01' AND registered_at < '2025-07-01'\n),\ns AS (\n  SELECT channel, sum(spend) AS spend\n  FROM marketing_spend\n  WHERE date >= '2025-01-01' AND date <= '2025-06-30'\n  GROUP BY channel\n),\nm AS (\n  SELECT u.channel,\n         extract(epoch FROM o.ordered_at - u.registered_at) / 86400.0 AS days,\n         i.quantity * i.unit_price - i.discount AS revenue\n  FROM u\n  JOIN orders o ON o.user_id = u.id AND o.status = 'completed'\n  JOIN order_items i ON i.order_id = o.id\n)\n-- Ваш запит\n",
+      "solution": "WITH u AS (\n  SELECT id, registered_at, acquisition_channel AS channel\n  FROM users\n  WHERE registered_at >= '2025-01-01' AND registered_at < '2025-07-01'\n),\ns AS (\n  SELECT channel, sum(spend) AS spend\n  FROM marketing_spend\n  WHERE date >= '2025-01-01' AND date <= '2025-06-30'\n  GROUP BY channel\n),\nm AS (\n  SELECT u.channel,\n         extract(epoch FROM o.ordered_at - u.registered_at) / 86400.0 AS days,\n         i.quantity * i.unit_price - i.discount AS revenue\n  FROM u\n  JOIN orders o ON o.user_id = u.id AND o.status = 'completed'\n  JOIN order_items i ON i.order_id = o.id\n),\ncac AS (\n  SELECT s.channel, count(*) AS users, s.spend / count(*) AS cac\n  FROM s\n  JOIN u USING (channel)\n  GROUP BY s.channel, s.spend\n),\nhorizons(h) AS (\n  VALUES (7), (30), (90), (180)\n),\nltv AS (\n  SELECT c.channel, h.h, c.cac,\n         coalesce(sum(m.revenue) FILTER (WHERE m.days < h.h), 0) * 0.384 / c.users AS ltv\n  FROM cac c\n  CROSS JOIN horizons h\n  LEFT JOIN m ON m.channel = c.channel\n  GROUP BY c.channel, h.h, c.cac, c.users\n)\nSELECT channel, min(h) AS payback_days\nFROM ltv\nWHERE ltv >= cac\nGROUP BY channel\nORDER BY channel;",
+      "hints": [
+        "Спочатку порахуйте `cac = spend / users` для кожного платного каналу.",
+        "Задайте горизонти `(7), (30), (90), (180)` через `VALUES` і поєднайте їх з каналами через `CROSS JOIN`, порахувавши `ltv` у кожному вікні.",
+        "Залиште рядки `WHERE ltv >= cac` і візьміть `min(h)` по кожному каналу."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-sql-ltv-payers",
@@ -78,6 +112,20 @@
       "Покупка у вікні 30 днів — `EXISTS (SELECT 1 FROM orders …)` з умовою на `ordered_at`.",
       "Використовуйте `count(*) FILTER (WHERE EXISTS …)` і частку від `count(*)`."
     ],
-    "explanation": "Частка тих, хто купив за 30 днів, — проксі конверсії в платника і основа для розрахунку CAC платника."
+    "explanation": "Частка тих, хто купив за 30 днів, — проксі конверсії в платника і основа для розрахунку CAC платника.",
+    "python": {
+      "datasets": [
+        "users",
+        "orders"
+      ],
+      "statement": "Для користувачів, зареєстрованих з 1 січня по 30 червня 2025 (`registered_at < '2025-07-01'`), порахуйте загальну кількість (`users`), кількість тих, хто зробив хоча б одне виконане замовлення протягом 30 днів після реєстрації (`ordered_at < registered_at + 30 днів`, `payers30`), і їхню частку у відсотках (`payers30_pct`, 1 знак). Збережіть у `result` словник `{\"users\": ..., \"payers30\": ..., \"payers30_pct\": ...}`.",
+      "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+      "solution": "import pandas as pd\n\nu = users[(users[\"registered_at\"] >= \"2025-01-01\") & (users[\"registered_at\"] < \"2025-07-01\")][[\"id\", \"registered_at\"]]\nfirst = orders[orders[\"status\"] == \"completed\"].groupby(\"user_id\")[\"ordered_at\"].min().rename(\"first_order\")\nu = u.merge(first, left_on=\"id\", right_index=True, how=\"left\")\npaid = u[\"first_order\"] < u[\"registered_at\"] + pd.Timedelta(days=30)\nresult = {\"users\": int(len(u)), \"payers30\": int(paid.sum()), \"payers30_pct\": round(float(paid.mean() * 100), 1)}",
+      "hints": [
+        "Відберіть користувачів першого півріччя 2025 і знайдіть дату першого виконаного замовлення кожного покупця.",
+        "Приєднайте її через `merge(..., how=\"left\")` і перевірте `first_order < registered_at + pd.Timedelta(days=30)`.",
+        "Зберіть словник із `len(u)`, сумою прапорця та відсотком з 1 знаком."
+      ]
+    }
   }
 ]

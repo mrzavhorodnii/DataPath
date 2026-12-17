@@ -37,9 +37,46 @@ $$\overline{x} \pm z_{1-\alpha/2} \cdot \mathrm{SE}$$
 
 Побудуємо 95% t-інтервал для середнього чека ShopFlow і порівняємо множник t і z на різних `n`:
 
-<PythonSandbox
+<MetricsSandbox
+  title="95% довірчий інтервал для середнього чека ShopFlow"
+  defaultTab="python"
+  compare={false}
   datasets={["orders", "order_items"]}
-  code={`from scipy import stats
+  sql={`-- 1. 95% довірчий інтервал для середнього чека ShopFlow (n = 25 711)
+WITH checks AS (
+  SELECT o.id AS order_id,
+         sum(i.quantity * i.unit_price - i.discount)::double precision AS total
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY o.id
+),
+s AS (
+  SELECT count(*) AS n,
+         avg(total) AS mean_val,
+         stddev_samp(total) / sqrt(count(*)::double precision) AS se
+  FROM checks
+)
+SELECT n,
+       round(mean_val::numeric) AS mean_uah,
+       round((mean_val - 1.960056 * se)::numeric) AS ci_low_uah,
+       round((mean_val + 1.960056 * se)::numeric) AS ci_high_uah,
+       round((1.960056 * se)::numeric) AS half_width_uah
+FROM s;
+
+-- 2. Порівняння критичного множника t (df = n - 1) і нормального z = 1.960
+SELECT n,
+       n - 1 AS df,
+       t_crit_95,
+       1.960 AS z_crit_95
+FROM (VALUES
+  (5,    2.776),
+  (10,   2.262),
+  (30,   2.045),
+  (100,  1.984),
+  (1000, 1.962)
+) AS tbl(n, t_crit_95);`}
+  python={`from scipy import stats
 
 o = order_items.merge(orders[["id", "status"]], left_on="order_id", right_on="id")
 o["revenue"] = o["quantity"] * o["unit_price"] - o["discount"]
@@ -102,9 +139,67 @@ wilson = [round(ci.low * 100, 2), round(ci.high * 100, 2)]
 
 Побудуємо бутстреп-інтервал для медіани чека на вибірці з `200` замовлень ShopFlow (і заодно перевіримо інтервал Вілсона для конверсії `checkout_redesign`):
 
-<PythonSandbox
+<MetricsSandbox
+  title="Бутстреп-інтервал медіани та інтервал Вілсона"
+  defaultTab="python"
+  compare={false}
   datasets={["orders", "order_items", "ab_test_results"]}
-  code={`import numpy as np
+  sql={`-- 1. Бутстреп 95% ДІ для медіани на вибірці з 200 замовлень (400 перевибірок)
+WITH checks AS (
+  SELECT o.id AS order_id,
+         sum(i.quantity * i.unit_price - i.discount)::double precision AS total
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY o.id
+),
+pop_med AS (
+  SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY total) AS true_median FROM checks
+),
+sample_200 AS (
+  SELECT total,
+         row_number() OVER (ORDER BY md5(order_id::text || '-7')) AS idx
+  FROM checks
+  ORDER BY md5(order_id::text || '-7')
+  LIMIT 200
+),
+draws AS (
+  SELECT sim, floor(random() * 200)::int + 1 AS idx
+  FROM generate_series(1, 400) AS sim
+  CROSS JOIN generate_series(1, 200) AS k
+),
+boot_meds AS (
+  SELECT d.sim,
+         percentile_cont(0.5) WITHIN GROUP (ORDER BY s.total) AS med
+  FROM draws d
+  JOIN sample_200 s ON s.idx = d.idx
+  GROUP BY d.sim
+)
+SELECT round((SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY total) FROM sample_200)::numeric) AS sample_median,
+       round(percentile_cont(0.025) WITHIN GROUP (ORDER BY med)::numeric) AS boot_ci_low,
+       round(percentile_cont(0.975) WITHIN GROUP (ORDER BY med)::numeric) AS boot_ci_high,
+       round((SELECT true_median FROM pop_med)::numeric) AS true_pop_median
+FROM boot_meds;
+
+-- 2. Інтервали Вілсона (95%) для конверсії checkout_redesign
+WITH grp AS (
+  SELECT group_name,
+         count(*)::double precision AS n,
+         sum(converted::int)::double precision AS x,
+         avg(converted::int)::double precision AS p,
+         1.959963984540054 AS z
+  FROM ab_test_results
+  WHERE experiment = 'checkout_redesign'
+  GROUP BY group_name
+)
+SELECT group_name,
+       n::int AS users,
+       round((p * 100)::numeric, 2) AS cr_pct,
+       round((100.0 * (p + z*z/(2*n) - z * sqrt((p*(1-p) + z*z/(4*n)) / n)) / (1 + z*z/n))::numeric, 2) AS wilson_low_pct,
+       round((100.0 * (p + z*z/(2*n) + z * sqrt((p*(1-p) + z*z/(4*n)) / n)) / (1 + z*z/n))::numeric, 2) AS wilson_high_pct
+FROM grp
+ORDER BY group_name;`}
+  python={`import numpy as np
 import matplotlib.pyplot as plt
 from scipy import stats
 

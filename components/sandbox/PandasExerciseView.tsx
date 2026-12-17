@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Play, RotateCcw, CircleCheck, Square } from "lucide-react";
 import { useLessonId } from "@/components/lesson/LessonContext";
 import { compareTables, compareValues, type Table } from "@/lib/grading/compare";
@@ -21,7 +21,7 @@ function toTable(v: PyValue | null): { table: Table; total: number } | null {
 }
 
 /** Завдання з Python/Pandas: код користувача кладе відповідь у змінну `result`, яка порівнюється з еталоном. */
-export default function PandasExerciseView({ exercise }: { exercise: PythonExerciseData }) {
+export default function PandasExerciseView({ exercise, modeSwitcher }: { exercise: PythonExerciseData; modeSwitcher?: ReactNode }) {
   const lessonId = useLessonId();
   const recordExercise = useProgress((s) => s.recordExercise);
   const sandboxId = `exercise-${exercise.id}`;
@@ -117,6 +117,7 @@ export default function PandasExerciseView({ exercise }: { exercise: PythonExerc
       verdict={verdict}
       solution={exercise.solution}
       altSolution={exercise.altSolution}
+      modeSwitcher={modeSwitcher}
     >
       <div>
         <p className="mb-2 text-xs text-muted">

@@ -17,7 +17,18 @@
       "Середній чек = виручка / замовлення.",
       "Зміна = `jun / may - 1`, у відсотках."
     ],
-    "explanation": "Виручка −14,9% = замовлення −11,1% і середній чек −4,2%."
+    "explanation": "Виручка −14,9% = замовлення −11,1% і середній чек −4,2%.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `t` — позиції виконаних замовлень травня–червня 2025 із сумою `amount` і місяцем `month` (`'2025-05'`, `'2025-06'`). Поверніть одним рядком стовпці `revenue_pct`, `orders_pct`, `aov_pct` — зміну виручки, кількості замовлень і середнього чека в червні до травня, у відсотках з 1 знаком.",
+      "starter": "WITH t AS (\n  SELECT o.id AS order_id,\n         to_char(o.ordered_at, 'YYYY-MM') AS month,\n         i.quantity * i.unit_price - i.discount AS amount\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n    AND o.ordered_at >= '2025-05-01' AND o.ordered_at < '2025-07-01'\n)\n-- Ваш запит\n",
+      "solution": "WITH t AS (\n  SELECT o.id AS order_id,\n         to_char(o.ordered_at, 'YYYY-MM') AS month,\n         i.quantity * i.unit_price - i.discount AS amount\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n    AND o.ordered_at >= '2025-05-01' AND o.ordered_at < '2025-07-01'\n),\ng AS (\n  SELECT month,\n         sum(amount) AS revenue,\n         count(DISTINCT order_id) AS orders,\n         sum(amount) / count(DISTINCT order_id) AS aov\n  FROM t\n  GROUP BY month\n)\nSELECT round(100.0 * (jun.revenue / may.revenue - 1), 1) AS revenue_pct,\n       round(100.0 * (jun.orders::numeric / may.orders - 1), 1) AS orders_pct,\n       round(100.0 * (jun.aov / may.aov - 1), 1) AS aov_pct\nFROM g may\nJOIN g jun ON may.month = '2025-05' AND jun.month = '2025-06';",
+      "hints": [
+        "Згрупуйте `t` за `month`: виручка `sum(amount)`, замовлення `count(DISTINCT order_id)` і `aov`.",
+        "З’єднайте травень і червень в один рядок через `FROM g may JOIN g jun ON ...`.",
+        "Зміна у відсотках: `round(100.0 * (jun / may - 1), 1)`."
+      ]
+    }
   },
   {
     "id": "m5-drop-platform",
@@ -38,7 +49,19 @@
       "Внесок у падіння = Δ / ΣΔ × 100; відсортуйте за Δ."
     ],
     "explanation": "Android дає 81% падіння, iOS зріс і вносить від’ємний внесок (−7%).",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `t` — позиції виконаних замовлень травня–червня 2025 із `platform`, `month` і `amount`. Знайдіть за платформами зміну виручки `delta` (червень − травень, до цілого) і внесок у загальне падіння `share_of_drop_pct = delta / sum(delta) × 100` (1 знак). Поверніть таблицю `platform`, `delta`, `share_of_drop_pct`; відсортуйте за `delta` за зростанням.",
+      "starter": "WITH t AS (\n  SELECT o.platform,\n         to_char(o.ordered_at, 'YYYY-MM') AS month,\n         i.quantity * i.unit_price - i.discount AS amount\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n    AND o.ordered_at >= '2025-05-01' AND o.ordered_at < '2025-07-01'\n)\n-- Ваш запит\n",
+      "solution": "WITH t AS (\n  SELECT o.platform,\n         to_char(o.ordered_at, 'YYYY-MM') AS month,\n         i.quantity * i.unit_price - i.discount AS amount\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n    AND o.ordered_at >= '2025-05-01' AND o.ordered_at < '2025-07-01'\n),\nd AS (\n  SELECT platform,\n         sum(amount) FILTER (WHERE month = '2025-06')\n         - sum(amount) FILTER (WHERE month = '2025-05') AS delta\n  FROM t\n  GROUP BY platform\n)\nSELECT platform,\n       round(delta) AS delta,\n       round(100.0 * delta / sum(delta) OVER (), 1) AS share_of_drop_pct\nFROM d\nORDER BY delta;",
+      "hints": [
+        "У CTE `d` порахуйте `delta` за кожною платформою через `FILTER (WHERE month = '2025-06') - FILTER (WHERE month = '2025-05')`.",
+        "Загальне падіння — віконна сума `sum(delta) OVER ()`.",
+        "Округліть `delta` до цілого, `share_of_drop_pct` до 1 знаку й відсортуйте за `delta`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-drop-android-electronics",
@@ -60,7 +83,19 @@
       "Кількість замовлень за місяцями — `nunique` за `order_id`."
     ],
     "explanation": "Кількість таких замовлень впала з 124 у травні до 67 у червні (−46%) і залишилася низькою в липні.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для виконаних замовлень знайдіть за місяцями квітень–липень 2025 (`to_char(ordered_at, 'YYYY-MM')`) кількість замовлень (`count(DISTINCT o.id)`), у яких є позиція категорії «Електроніка» (`products.category`) і платформа замовлення — `android`. Поверніть таблицю `month`, `orders`; відсортуйте за `month`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT to_char(o.ordered_at, 'YYYY-MM') AS month,\n       count(DISTINCT o.id) AS orders\nFROM orders o\nJOIN order_items i ON i.order_id = o.id\nJOIN products p ON p.id = i.product_id\nWHERE o.status = 'completed'\n  AND o.platform = 'android'\n  AND o.ordered_at >= '2025-04-01' AND o.ordered_at < '2025-08-01'\n  AND p.category = 'Електроніка'\nGROUP BY 1\nORDER BY 1;",
+      "hints": [
+        "З’єднайте `orders`, `order_items` і `products`.",
+        "Відфільтруйте `status = 'completed'`, `platform = 'android'`, період квітень–липень 2025 і `category = 'Електроніка'`.",
+        "Згрупуйте за місяцем, порахуйте `count(DISTINCT o.id)` і відсортуйте за місяцем."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-sql-drop-category",
@@ -78,6 +113,22 @@
       "Зміна = червень / травень − 1, у відсотках; сортування за нею."
     ],
     "explanation": "Найбільше просіли «Дім і кухня» (−22%) та «Електроніка» (−21%), зросли «Спорт» і «Дітям».",
-    "ordered": true
+    "ordered": true,
+    "python": {
+      "datasets": [
+        "orders",
+        "order_items",
+        "products"
+      ],
+      "statement": "Для виконаних замовлень травня та червня 2025 порахуйте виручку за категоріями товарів (`products.category`): `may`, `jun` (округліть до цілого) і зміну у відсотках `pct_change` (1 знак). Збережіть у `result` таблицю `category`, `may`, `jun`, `pct_change`, відсортовану за `pct_change` за зростанням.",
+      "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+      "solution": "import pandas as pd\n\no = orders[(orders[\"status\"] == \"completed\") & (orders[\"ordered_at\"] >= \"2025-05-01\") & (orders[\"ordered_at\"] < \"2025-07-01\")][[\"id\", \"ordered_at\"]]\nm = (\n    order_items.assign(rev=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"])\n    .merge(o, left_on=\"order_id\", right_on=\"id\")\n    .merge(products[[\"id\", \"category\"]], left_on=\"product_id\", right_on=\"id\", suffixes=(\"\", \"_p\"))\n)\nm[\"month\"] = m[\"ordered_at\"].dt.strftime(\"%Y-%m\")\np = m.pivot_table(index=\"category\", columns=\"month\", values=\"rev\", aggfunc=\"sum\")\nout = pd.DataFrame({\n    \"may\": p[\"2025-05\"].round(),\n    \"jun\": p[\"2025-06\"].round(),\n    \"pct_change\": ((p[\"2025-06\"] / p[\"2025-05\"] - 1) * 100).round(1),\n}).reset_index()\nresult = out.sort_values(\"pct_change\").reset_index(drop=True)",
+      "hints": [
+        "З’єднайте `order_items`, виконані `orders` травня–червня і `products`.",
+        "Зробіть зведену таблицю `pivot_table(index=\"category\", columns=\"month\", values=\"rev\", aggfunc=\"sum\")`.",
+        "Порахуйте `pct_change = ((p[\"2025-06\"] / p[\"2025-05\"] - 1) * 100).round(1)` і відсортуйте за зростанням."
+      ],
+      "ordered": true
+    }
   }
 ]

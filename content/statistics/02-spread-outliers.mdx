@@ -79,9 +79,19 @@ $$\mathrm{CV} = \frac{s}{\overline{x}}$$
 
 CV безрозмірний (іноді його переводять у відсотки). Чим менший CV, тим стабільніший ряд відносно свого рівня. Перевіримо CV усіх категорій `products` у ShopFlow:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Коефіцієнт варіації (CV) цін за категоріями"
+  defaultTab="python"
   datasets={["products"]}
-  code={`cv_table = (
+  sql={`SELECT category,
+       round(avg(price)::float8) AS mean,
+       round(stddev_samp(price)::float8) AS std,
+       count(*) AS count,
+       round((stddev_samp(price) / avg(price))::numeric, 2) AS cv
+FROM products
+GROUP BY category
+ORDER BY cv DESC;`}
+  python={`cv_table = (
     products.groupby("category")["price"]
     .agg(mean="mean", std="std", count="size")
     .assign(cv=lambda d: d["std"] / d["mean"])
@@ -116,9 +126,48 @@ $$\mathrm{IQR} = Q_3 - Q_1$$
 
 Порахуємо квартилі, межі Тьюкі, реальний верхній вус і внесок «викидів» у виручку ShopFlow:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Квартилі, межа Тьюкі та частка «викидів» у виручці"
+  defaultTab="python"
+  compare={false}
   datasets={["orders", "order_items"]}
-  code={`o = order_items.merge(orders[["id", "status"]], left_on="order_id", right_on="id")
+  sql={`WITH checks AS (
+  SELECT o.id AS order_id,
+         sum(i.quantity * i.unit_price - i.discount) AS total
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY o.id
+),
+q AS (
+  SELECT percentile_cont(0.25) WITHIN GROUP (ORDER BY total) AS q1,
+         percentile_cont(0.50) WITHIN GROUP (ORDER BY total) AS med,
+         percentile_cont(0.75) WITHIN GROUP (ORDER BY total) AS q3,
+         percentile_cont(0.99) WITHIN GROUP (ORDER BY total) AS p99
+  FROM checks
+),
+bounds AS (
+  SELECT q1, med, q3, q3 - q1 AS iqr,
+         q3 + 1.5 * (q3 - q1) AS upper_fence,
+         p99
+  FROM q
+)
+SELECT round(b.q1::numeric) AS q1,
+       round(b.med::numeric) AS median,
+       round(b.q3::numeric) AS q3,
+       round(b.iqr::numeric) AS iqr,
+       round(b.upper_fence::numeric, 1) AS upper_fence,
+       round(max(c.total) FILTER (WHERE c.total <= b.upper_fence)::numeric) AS upper_whisker,
+       count(*) FILTER (WHERE c.total > b.upper_fence) AS outliers_cnt,
+       round(100.0 * count(*) FILTER (WHERE c.total > b.upper_fence) / count(*), 1) AS outliers_pct,
+       round(100.0 * sum(c.total) FILTER (WHERE c.total > b.upper_fence) / sum(c.total), 1) AS outliers_rev_pct,
+       round(avg(c.total)::numeric) AS mean_raw,
+       round(avg(c.total) FILTER (WHERE c.total <= b.upper_fence)::numeric) AS mean_no_outliers,
+       round(avg(least(c.total, b.p99))::numeric) AS mean_winsor_p99
+FROM checks c
+CROSS JOIN bounds b
+GROUP BY b.q1, b.med, b.q3, b.iqr, b.upper_fence, b.p99;`}
+  python={`o = order_items.merge(orders[["id", "status"]], left_on="order_id", right_on="id")
 o["revenue"] = o["quantity"] * o["unit_price"] - o["discount"]
 check = o[o["status"] == "completed"].groupby("order_id")["revenue"].sum()
 
@@ -178,9 +227,32 @@ winsorized = check.clip(upper=p99)
 
 Подивіться, як перетворюється `boxplot` чеків за платформами і категоріями, якщо поруч із звичайною шкалою побудувати логарифмічну:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Виручка позицій за категоріями у звичайній та log10-шкалі"
+  defaultTab="python"
+  compare={false}
   datasets={["orders", "order_items", "products"]}
-  code={`import numpy as np
+  sql={`WITH done AS (
+  SELECT p.category,
+         i.quantity * i.unit_price - i.discount AS revenue,
+         log(10, greatest(i.quantity * i.unit_price - i.discount, 1)) AS log_revenue
+  FROM order_items i
+  JOIN orders o ON o.id = i.order_id
+  JOIN products p ON p.id = i.product_id
+  WHERE o.status = 'completed'
+)
+SELECT category,
+       round(percentile_cont(0.25) WITHIN GROUP (ORDER BY revenue)::numeric) AS q1_uah,
+       round(percentile_cont(0.50) WITHIN GROUP (ORDER BY revenue)::numeric) AS median_uah,
+       round(percentile_cont(0.75) WITHIN GROUP (ORDER BY revenue)::numeric) AS q3_uah,
+       round(max(revenue)::numeric) AS max_uah,
+       round(percentile_cont(0.25) WITHIN GROUP (ORDER BY log_revenue)::numeric, 2) AS log10_q1,
+       round(percentile_cont(0.50) WITHIN GROUP (ORDER BY log_revenue)::numeric, 2) AS log10_median,
+       round(percentile_cont(0.75) WITHIN GROUP (ORDER BY log_revenue)::numeric, 2) AS log10_q3
+FROM done
+GROUP BY category
+ORDER BY category;`}
+  python={`import numpy as np
 import matplotlib.pyplot as plt
 
 o = (

@@ -41,9 +41,50 @@ prerequisites:
 
 Побудуємо RFM-сегментацію реальних покупців ShopFlow на 1 січня 2026 року:
 
-<PythonSandbox
+<MetricsSandbox
+  title="RFM-сегментація покупців ShopFlow"
+  defaultTab="python"
   datasets={["orders", "order_items"]}
-  code={`import pandas as pd
+  sql={`WITH rfm AS (
+  SELECT o.user_id,
+         floor(extract(epoch FROM timestamp '2026-01-01' - max(o.ordered_at)) / 86400)::int AS recency,
+         count(DISTINCT o.id) AS frequency,
+         sum(i.quantity * i.unit_price - i.discount) AS monetary
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY o.user_id
+),
+seg AS (
+  SELECT *,
+         CASE
+           WHEN recency <= 60 AND frequency >= 8 AND monetary >= 50000 THEN 'Champions'
+           WHEN recency <= 90 AND frequency >= 4 THEN 'Loyal'
+           WHEN recency <= 60 AND frequency < 4 THEN 'New / Promising'
+           WHEN recency > 180 AND frequency >= 5 THEN 'At Risk (VIP)'
+           WHEN recency > 180 THEN 'Hibernating'
+           ELSE 'Need Attention'
+         END AS segment
+  FROM rfm
+),
+agg AS (
+  SELECT segment,
+         count(*) AS buyers,
+         round(percentile_cont(0.5) WITHIN GROUP (ORDER BY recency)::numeric)::int AS median_recency,
+         round(avg(frequency), 1) AS avg_orders,
+         sum(monetary) AS revenue
+  FROM seg
+  GROUP BY segment
+)
+SELECT segment,
+       buyers,
+       median_recency,
+       avg_orders,
+       round(revenue) AS revenue,
+       round(100.0 * revenue / sum(revenue) OVER (), 1) AS rev_share_pct
+FROM agg
+ORDER BY revenue DESC;`}
+  python={`import pandas as pd
 
 done = orders[orders["status"] == "completed"][["id", "user_id", "ordered_at"]]
 it = order_items.assign(

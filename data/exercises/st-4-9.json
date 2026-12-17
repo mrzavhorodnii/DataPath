@@ -14,7 +14,18 @@
       "Усічене середнє: `stats.trim_mean(values, 0.1)`.",
       "Приведіть значення через `float` і округліть."
     ],
-    "explanation": "Викид 9000 збільшує середнє в рази, але майже не впливає на медіану і усічене середнє. Усічене середнє — компроміс: воно використовує майже всі дані і водночас стійке."
+    "explanation": "Викид 9000 збільшує середнє в рази, але майже не впливає на медіану і усічене середнє. Усічене середнє — компроміс: воно використовує майже всі дані і водночас стійке.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `vals` задано 10 чисел із викидом `9000`. Поверніть одним рядком стовпці `mean`, `median` і `trimmed` (10%-е усічене середнє: відкиньте 1 найменше й 1 найбільше значення за допомогою `row_number()`). Усі значення округліть до 1 знака.",
+      "starter": "WITH vals(v) AS (\n  VALUES (100), (110), (95), (105), (120), (90), (115), (100), (108), (9000)\n)\n-- Ваш запит\n",
+      "solution": "WITH vals(v) AS (\n  VALUES (100), (110), (95), (105), (120), (90), (115), (100), (108), (9000)\n),\nranked AS (\n  SELECT v, row_number() OVER (ORDER BY v) AS rn, count(*) OVER () AS n\n  FROM vals\n)\nSELECT round(avg(v)::numeric, 1) AS mean,\n       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY v)::numeric, 1) AS median,\n       round(avg(v) FILTER (WHERE rn > 1 AND rn < n)::numeric, 1) AS trimmed\nFROM ranked;",
+      "hints": [
+        "Пронумеруйте значення за зростанням: `row_number() OVER (ORDER BY v) AS rn`.",
+        "10% з кожного краю від 10 чисел — це рівно по 1 значенню (`rn > 1 AND rn < 10`).",
+        "Медіану дає `percentile_cont(0.5) WITHIN GROUP (ORDER BY v)`."
+      ]
+    }
   },
   {
     "id": "st-range-simple",
@@ -31,7 +42,18 @@
       "Функції `max` і `min` працюють зі списком.",
       "`max(values) - min(values)`."
     ],
-    "explanation": "Розмах простий, але залежить лише від двох значень, тож один викид повністю його змінює."
+    "explanation": "Розмах простий, але залежить лише від двох значень, тож один викид повністю його змінює.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `vals` задано набір чисел. Порахуйте розмах (`max(v) - min(v)`) і поверніть один стовпець `range_val`.",
+      "starter": "WITH vals(v) AS (\n  VALUES (12), (15), (11), (18), (14)\n)\n-- Ваш запит\n",
+      "solution": "WITH vals(v) AS (\n  VALUES (12), (15), (11), (18), (14)\n)\nSELECT max(v) - min(v) AS range_val\nFROM vals;",
+      "hints": [
+        "Розмах — різниця між максимумом і мінімумом.",
+        "Агрегати `max(v)` і `min(v)`.",
+        "`SELECT max(v) - min(v) AS range_val FROM vals;`."
+      ]
+    }
   },
   {
     "id": "st-std-simple",
@@ -48,7 +70,18 @@
       "За замовчуванням `ddof=1`: це і є вибіркове відхилення.",
       "`round(float(s.std()), 2)`."
     ],
-    "explanation": "Стандартне відхилення показує типову відстань значення від середнього в тих самих одиницях, що й самі дані."
+    "explanation": "Стандартне відхилення показує типову відстань значення від середнього в тих самих одиницях, що й самі дані.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `vals` задано числа. Порахуйте вибіркове стандартне відхилення (`stddev_samp`), округліть до 2 знаків і поверніть один стовпець `sd`.",
+      "starter": "WITH vals(v) AS (\n  VALUES (12), (15), (11), (18), (14)\n)\n-- Ваш запит\n",
+      "solution": "WITH vals(v) AS (\n  VALUES (12), (15), (11), (18), (14)\n)\nSELECT round(stddev_samp(v)::numeric, 2) AS sd\nFROM vals;",
+      "hints": [
+        "Вибіркове стандартне відхилення в PostgreSQL — `stddev_samp(v)`.",
+        "Воно відповідає `ddof=1` у Pandas.",
+        "`SELECT round(stddev_samp(v)::numeric, 2) AS sd FROM vals;`."
+      ]
+    }
   },
   {
     "id": "st-cv-compare",
@@ -65,7 +98,18 @@
       "Чим він менший, тим ряд стабільніший.",
       "Назву оберіть умовним виразом."
     ],
-    "explanation": "У великого магазину абсолютний розкид більший, але відносно середнього він стабільніший. Саме тому різні масштаби порівнюють через відношення."
+    "explanation": "У великого магазину абсолютний розкид більший, але відносно середнього він стабільніший. Саме тому різні масштаби порівнюють через відношення.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `shops` задано денні замовлення двох магазинів `a` і `b`. Порівняйте їх за коефіцієнтом варіації (`stddev_samp / avg`). Поверніть одним рядком стовпці `a`, `b` (округлені до 2 знаків) і `stable` — назву стабільнішого магазину (`'a'` або `'b'`).",
+      "starter": "WITH shops(shop, orders_cnt) AS (\n  VALUES ('a', 100), ('a', 120), ('a', 80), ('a', 110), ('a', 90),\n         ('b', 1000), ('b', 1050), ('b', 950), ('b', 1020), ('b', 980)\n)\n-- Ваш запит\n",
+      "solution": "WITH shops(shop, orders_cnt) AS (\n  VALUES ('a', 100), ('a', 120), ('a', 80), ('a', 110), ('a', 90),\n         ('b', 1000), ('b', 1050), ('b', 950), ('b', 1020), ('b', 980)\n),\ncv AS (\n  SELECT stddev_samp(orders_cnt) FILTER (WHERE shop = 'a') / avg(orders_cnt) FILTER (WHERE shop = 'a') AS cv_a,\n         stddev_samp(orders_cnt) FILTER (WHERE shop = 'b') / avg(orders_cnt) FILTER (WHERE shop = 'b') AS cv_b\n  FROM shops\n)\nSELECT round(cv_a::numeric, 2) AS a,\n       round(cv_b::numeric, 2) AS b,\n       CASE WHEN cv_a < cv_b THEN 'a' ELSE 'b' END AS stable\nFROM cv;",
+      "hints": [
+        "Коефіцієнт варіації — `stddev_samp(orders_cnt) / avg(orders_cnt)`.",
+        "Порахуйте `cv_a` і `cv_b` через `FILTER (WHERE shop = ...)`.",
+        "Назву стабільнішого магазину виберіть через `CASE WHEN cv_a < cv_b THEN 'a' ELSE 'b' END`."
+      ]
+    }
   },
   {
     "id": "st-iqr-simple",
@@ -82,7 +126,18 @@
       "Результат можна розпакувати у дві змінні.",
       "`float(q3 - q1)`."
     ],
-    "explanation": "В IQR потрапляє середня половина даних, тому він не реагує на крайні значення."
+    "explanation": "В IQR потрапляє середня половина даних, тому він не реагує на крайні значення.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `vals` задано числа від 10 до 90. Порахуйте IQR (`Q3 − Q1`) через `percentile_cont` і поверніть один стовпець `iqr`.",
+      "starter": "WITH vals(v) AS (\n  SELECT generate_series(10, 90, 10)\n)\n-- Ваш запит\n",
+      "solution": "WITH vals(v) AS (\n  SELECT generate_series(10, 90, 10)\n)\nSELECT percentile_cont(0.75) WITHIN GROUP (ORDER BY v)\n       - percentile_cont(0.25) WITHIN GROUP (ORDER BY v) AS iqr\nFROM vals;",
+      "hints": [
+        "Перший квартиль — `percentile_cont(0.25) WITHIN GROUP (ORDER BY v)`.",
+        "Третій квартиль — `percentile_cont(0.75) WITHIN GROUP (ORDER BY v)`.",
+        "Відніміть перший від третього."
+      ]
+    }
   },
   {
     "id": "st-fence-simple",
@@ -99,7 +154,18 @@
       "Межа віддалена від `q3` на півтора IQR.",
       "`q3 + 1.5 * (q3 - q1)`."
     ],
-    "explanation": "IQR дорівнює 200, отже межа 300 + 300 = 600. Значення вище за неї діаграма «коробка з вусами» показує окремими точками."
+    "explanation": "IQR дорівнює 200, отже межа 300 + 300 = 600. Значення вище за неї діаграма «коробка з вусами» показує окремими точками.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано `q1 = 100` і `q3 = 300`. Порахуйте верхню межу викидів (`q3 + 1.5 * (q3 - q1)`) і поверніть один стовпець `upper_fence`.",
+      "starter": "WITH params AS (\n  SELECT 100::numeric AS q1, 300::numeric AS q3\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 100::numeric AS q1, 300::numeric AS q3\n)\nSELECT q3 + 1.5 * (q3 - q1) AS upper_fence\nFROM params;",
+      "hints": [
+        "IQR — це `q3 - q1`.",
+        "Межа віддалена від `q3` на півтора IQR.",
+        "`SELECT q3 + 1.5 * (q3 - q1) AS upper_fence FROM params;`."
+      ]
+    }
   },
   {
     "id": "st-norm-simple",
@@ -116,7 +182,18 @@
       "Аргументи: `stats.norm.cdf(x, середнє, відхилення)`.",
       "Округліть до 3 знаків."
     ],
-    "explanation": "115 — рівно одне стандартне відхилення вище за середнє, тому відповідь близька до 0,841."
+    "explanation": "115 — рівно одне стандартне відхилення вище за середнє, тому відповідь близька до 0,841.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Величина розподілена нормально із середнім `100` і стандартним відхиленням `15`. Яка ймовірність отримати значення менше за `115` (`0.5 * (1 + erf((x - mu) / (sd * sqrt(2.0))))`)? Округліть до 3 знаків і поверніть один стовпець `prob`.",
+      "starter": "WITH params AS (\n  SELECT 115.0 AS x, 100.0 AS mu, 15.0 AS sd\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 115.0 AS x, 100.0 AS mu, 15.0 AS sd\n)\nSELECT round((0.5 * (1 + erf((x - mu) / (sd * sqrt(2.0)))))::numeric, 3) AS prob\nFROM params;",
+      "hints": [
+        "Переведіть `x` у z-оцінку: `(x - mu) / sd`.",
+        "Функція нормального розподілу в PostgreSQL 18 — `0.5 * (1 + erf(z / sqrt(2.0)))`.",
+        "Округліть результат до 3 знаків."
+      ]
+    }
   },
   {
     "id": "st-binom-simple",
@@ -133,7 +210,18 @@
       "Середнє біноміального дорівнює `n * p`.",
       "`float(stats.binom.mean(1000, 0.03))`."
     ],
-    "explanation": "Функція підтверджує формулу `n × p`. Реальна кількість конверсій коливатиметься навколо цього значення."
+    "explanation": "Функція підтверджує формулу `n × p`. Реальна кількість конверсій коливатиметься навколо цього значення.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано `n = 1000` відвідувачів і конверсію `p = 0.03`. Порахуйте математичне сподівання біноміального розподілу (`n * p`) і поверніть один стовпець `expected_conversions`.",
+      "starter": "WITH params AS (\n  SELECT 1000::numeric AS n, 0.03::numeric AS p\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 1000::numeric AS n, 0.03::numeric AS p\n)\nSELECT n * p AS expected_conversions\nFROM params;",
+      "hints": [
+        "Середнє біноміального розподілу дорівнює `n * p`.",
+        "Помножте `n` на `p`.",
+        "`SELECT n * p AS expected_conversions FROM params;`."
+      ]
+    }
   },
   {
     "id": "st-sample-simple",
@@ -150,7 +238,19 @@
       "Фіксований `random_state` робить результат відтворюваним.",
       "Потім `.mean()` і округлення."
     ],
-    "explanation": "Інший `random_state` дасть інше середнє: це і є випадкова помилка вибірки."
+    "explanation": "Інший `random_state` дасть інше середнє: це і є випадкова помилка вибірки.",
+    "sql": {
+      "dataset": "shopflow",
+      "independentSeed": true,
+      "statement": "У CTE `vals` задано числа від 10 до 80. Візьміть відтворювану випадкову вибірку з 3 значень (`ORDER BY md5(v::text || '-1') LIMIT 3`) і поверніть один стовпець `sample_mean` — її середнє, округлене до 1 знака.",
+      "starter": "WITH vals(v) AS (\n  SELECT generate_series(10, 80, 10)\n)\n-- Ваш запит\n",
+      "solution": "WITH vals(v) AS (\n  SELECT generate_series(10, 80, 10)\n),\nsample AS (\n  SELECT v\n  FROM vals\n  ORDER BY md5(v::text || '-1')\n  LIMIT 3\n)\nSELECT round(avg(v)::numeric, 1) AS sample_mean\nFROM sample;",
+      "hints": [
+        "Перемішайте рядки детерміновано через `ORDER BY md5(v::text || '-1')` і візьміть `LIMIT 3`.",
+        "У зовнішньому запиті порахуйте `avg(v)`.",
+        "Округліть до 1 знака."
+      ]
+    }
   },
   {
     "id": "st-strata-sizes",
@@ -169,7 +269,19 @@
       "Розмір страти — частка, помножена на 1000.",
       "Зберіть словник генератором за `.items()`."
     ],
-    "explanation": "Стратифікація гарантує, що малі групи потраплять у вибірку в потрібній частці, а випадкові перекоси не спотворять результат."
+    "explanation": "Стратифікація гарантує, що малі групи потраплять у вибірку в потрібній частці, а випадкові перекоси не спотворять результат.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Ви хочете опитати 1000 користувачів так, щоб частки пристроїв (`users.device`) збігалися з частками в `users`. Поверніть таблицю `device`, `sample_size` (розмір вибірки, округлений до цілого); відсортуйте за `device`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT device,\n       round(1000.0 * count(*) / sum(count(*)) OVER ()) AS sample_size\nFROM users\nGROUP BY device\nORDER BY device;",
+      "hints": [
+        "Згрупуйте таблицю `users` за `device`.",
+        "Частка страти — `count(*) / sum(count(*)) OVER ()`.",
+        "Помножте на `1000.0`, округліть і відсортуйте за `device`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "st-se-simple",
@@ -186,7 +298,18 @@
       "Корінь — це степінь 0.5.",
       "`sd / n ** 0.5`."
     ],
-    "explanation": "Щоб удвічі зменшити похибку, вибірку треба збільшити вчетверо, а не вдвічі: залежність іде через корінь."
+    "explanation": "Щоб удвічі зменшити похибку, вибірку треба збільшити вчетверо, а не вдвічі: залежність іде через корінь.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано `sd = 1500` і розмір вибірки `n = 100`. Порахуйте стандартну похибку середнього (`sd / sqrt(n)`) і поверніть один стовпець `se`.",
+      "starter": "WITH params AS (\n  SELECT 1500.0 AS sd, 100.0 AS n\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 1500.0 AS sd, 100.0 AS n\n)\nSELECT sd / sqrt(n) AS se\nFROM params;",
+      "hints": [
+        "Стандартна похибка — стандартне відхилення, поділене на корінь із розміру вибірки.",
+        "Корінь у PostgreSQL — `sqrt(n)`.",
+        "`SELECT sd / sqrt(n) AS se FROM params;`."
+      ]
+    }
   },
   {
     "id": "st-ci-z",
@@ -203,7 +326,18 @@
       "Ширина в кожен бік — `1.96 * se`.",
       "Складіть список із двох чисел."
     ],
-    "explanation": "1,96 — значення нормального розподілу: у межах від −1,96 до 1,96 лежить 95% ймовірності."
+    "explanation": "1,96 — значення нормального розподілу: у межах від −1,96 до 1,96 лежить 95% ймовірності.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано середнє `m = 1000` і стандартну похибку `se = 50`. Поверніть одним рядком межі 95% інтервалу `ci_low`, `ci_high` (множник `1.96`).",
+      "starter": "WITH params AS (\n  SELECT 1000::numeric AS m, 50::numeric AS se\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 1000::numeric AS m, 50::numeric AS se\n)\nSELECT m - 1.96 * se AS ci_low,\n       m + 1.96 * se AS ci_high\nFROM params;",
+      "hints": [
+        "Інтервал будується симетрично навколо `m`.",
+        "Півширина — `1.96 * se`.",
+        "`SELECT m - 1.96 * se AS ci_low, m + 1.96 * se AS ci_high FROM params;`."
+      ]
+    }
   },
   {
     "id": "st-ci-crit",
@@ -220,7 +354,18 @@
       "Потрібен квантиль 0,975.",
       "`stats.norm.ppf(0.975)`."
     ],
-    "explanation": "`ppf` — обернена функція до `cdf`: за ймовірністю повертає значення."
+    "explanation": "`ppf` — обернена функція до `cdf`: за ймовірністю повертає значення.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Знайдіть критичне значення `z` для двостороннього 95% інтервалу — найменше `z` (із кроком 0,001), для якого функція нормального розподілу `0.5 * (1 + erf(z / sqrt(2.0))) >= 0.975`. Округліть до 2 знаків і поверніть один стовпець `z_crit`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT round(min(i / 1000.0)::numeric, 2) AS z_crit\nFROM generate_series(0, 4000) AS i\nWHERE 0.5 * (1 + erf((i / 1000.0) / sqrt(2.0))) >= 0.975;",
+      "hints": [
+        "На кожен хвіст припадає по 2,5%, тому шукаємо квантиль `0.975`.",
+        "Переберіть `z = i / 1000.0` через `generate_series(0, 4000) AS i` з фільтром `WHERE 0.5 * (1 + erf(z / sqrt(2.0))) >= 0.975`.",
+        "Візьміть `round(min(...), 2)`."
+      ]
+    }
   },
   {
     "id": "st-z-simple",
@@ -237,7 +382,18 @@
       "Поділіть різницю на похибку.",
       "`round(diff / se, 1)`."
     ],
-    "explanation": "Значення 2,4 більше за 1,96, тож таку різницю рідко можна пояснити випадковістю."
+    "explanation": "Значення 2,4 більше за 1,96, тож таку різницю рідко можна пояснити випадковістю.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано `diff = 0.012` і `se = 0.005`. Порахуйте z-статистику (`diff / se`), округліть до 1 знака й поверніть один стовпець `z`.",
+      "starter": "WITH params AS (\n  SELECT 0.012::numeric AS diff, 0.005::numeric AS se\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 0.012::numeric AS diff, 0.005::numeric AS se\n)\nSELECT round(diff / se, 1) AS z\nFROM params;",
+      "hints": [
+        "z показує, скільки стандартних похибок становить різниця.",
+        "Поділіть `diff` на `se`.",
+        "`SELECT round(diff / se, 1) AS z FROM params;`."
+      ]
+    }
   },
   {
     "id": "st-p-from-z",
@@ -254,7 +410,18 @@
       "Двосторонній тест враховує обидва хвости, тому множимо на 2.",
       "`2 * stats.norm.sf(z)`."
     ],
-    "explanation": "p-value — імовірність отримати таке саме або сильніше відхилення, якщо насправді ефекту немає."
+    "explanation": "p-value — імовірність отримати таке саме або сильніше відхилення, якщо насправді ефекту немає.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для `z = 2.27` порахуйте двосторонній p-value стандартного нормального розподілу (`erfc(abs(z) / sqrt(2.0))`), округліть до 4 знаків і поверніть один стовпець `p_value`.",
+      "starter": "WITH params AS (\n  SELECT 2.27::double precision AS z\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 2.27::double precision AS z\n)\nSELECT round(erfc(abs(z) / sqrt(2.0))::numeric, 4) AS p_value\nFROM params;",
+      "hints": [
+        "Один хвіст нормального розподілу: `0.5 * erfc(abs(z) / sqrt(2.0))`.",
+        "Двосторонній p-value удвічі більший: `erfc(abs(z) / sqrt(2.0))`.",
+        "Округліть до 4 знаків."
+      ]
+    }
   },
   {
     "id": "st-false-expected",
@@ -271,7 +438,18 @@
       "Очікувана кількість — кількість перевірок, помножена на цю імовірність.",
       "`round(k * alpha, 1)`."
     ],
-    "explanation": "У середньому одна з двадцяти метрик «пофарбується» сама по собі. Це помилка I роду."
+    "explanation": "У середньому одна з двадцяти метрик «пофарбується» сама по собі. Це помилка I роду.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано `k = 20` метрик і рівень значущості `alpha = 0.05`. Порахуйте очікувану кількість хибних спрацьовувань (`k * alpha`), округліть до 1 знака й поверніть один стовпець `expected_fp`.",
+      "starter": "WITH params AS (\n  SELECT 20::numeric AS k, 0.05::numeric AS alpha\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 20::numeric AS k, 0.05::numeric AS alpha\n)\nSELECT round(k * alpha, 1) AS expected_fp\nFROM params;",
+      "hints": [
+        "Кожна перевірка помиляється з імовірністю `alpha`.",
+        "Очікувана кількість — `k * alpha`.",
+        "`SELECT round(k * alpha, 1) AS expected_fp FROM params;`."
+      ]
+    }
   },
   {
     "id": "st-beta-simple",
@@ -288,7 +466,18 @@
       "Помилка II роду — імовірність його пропустити.",
       "`1 - power`."
     ],
-    "explanation": "За потужності 80% кожен п’ятий справжній ефект залишиться непоміченим."
+    "explanation": "За потужності 80% кожен п’ятий справжній ефект залишиться непоміченим.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано потужність тесту `power = 0.8`. Поверніть один стовпець `beta` — імовірність помилки II роду (`1 - power`), округлену до 2 знаків.",
+      "starter": "WITH params AS (\n  SELECT 0.8::numeric AS power\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 0.8::numeric AS power\n)\nSELECT round(1 - power, 2) AS beta\nFROM params;",
+      "hints": [
+        "Потужність дорівнює `1 - beta`.",
+        "Отже, `beta = 1 - power`.",
+        "`SELECT round(1 - power, 2) AS beta FROM params;`."
+      ]
+    }
   },
   {
     "id": "st-ttest-simple",
@@ -305,7 +494,18 @@
       "Тест Велча задається параметром `equal_var=False`.",
       "p-value міститься в `.pvalue`."
     ],
-    "explanation": "Тест Велча не вимагає рівності дисперсій, тому його використовують за замовчуванням."
+    "explanation": "Тест Велча не вимагає рівності дисперсій, тому його використовують за замовчуванням.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `samples` задано дві невеликі групи `a` і `b` (по 6 значень). Порахуйте t-статистику Велча, число ступенів свободи Велча–Саттертуейта `df` і двосторонній p-value (інтегруванням густини розподілу Стьюдента на `[0, |t|]` методом середніх прямокутників). Поверніть один стовпець `p_value`, округлений до 3 знаків.",
+      "starter": "WITH samples(grp, val) AS (\n  SELECT 'a', unnest(ARRAY[12, 15, 11, 14, 13, 12]::double precision[])\n  UNION ALL\n  SELECT 'b', unnest(ARRAY[14, 17, 15, 16, 18, 15]::double precision[])\n)\n-- Ваш запит\n",
+      "solution": "WITH samples(grp, val) AS (\n  SELECT 'a', unnest(ARRAY[12, 15, 11, 14, 13, 12]::double precision[])\n  UNION ALL\n  SELECT 'b', unnest(ARRAY[14, 17, 15, 16, 18, 15]::double precision[])\n),\ng AS (\n  SELECT count(*) FILTER (WHERE grp = 'a')::double precision AS na,\n         avg(val) FILTER (WHERE grp = 'a') AS ma,\n         var_samp(val) FILTER (WHERE grp = 'a') AS va,\n         count(*) FILTER (WHERE grp = 'b')::double precision AS nb,\n         avg(val) FILTER (WHERE grp = 'b') AS mb,\n         var_samp(val) FILTER (WHERE grp = 'b') AS vb\n  FROM samples\n),\nw AS (\n  SELECT abs(mb - ma) / sqrt(va / na + vb / nb) AS t_abs,\n         power(va / na + vb / nb, 2)\n         / (power(va / na, 2) / (na - 1) + power(vb / nb, 2) / (nb - 1)) AS df\n  FROM g\n),\ngrid AS (\n  SELECT w.t_abs, w.df,\n         (i + 0.5) * w.t_abs / 500.0 AS x,\n         w.t_abs / 500.0 AS dx\n  FROM w\n  CROSS JOIN generate_series(0, 499) AS i\n)\nSELECT round((\n         1.0 - 2.0 * sum(\n           exp(lgamma((df + 1.0) / 2.0) - lgamma(df / 2.0))\n           / sqrt(df * pi())\n           * power(1.0 + x * x / df, -(df + 1.0) / 2.0)\n           * dx\n         )\n       )::numeric, 3) AS p_value\nFROM grid;",
+      "hints": [
+        "Знайдіть `t_abs = abs(mb - ma) / sqrt(va/na + vb/nb)` і ступені свободи `df = (va/na + vb/nb)^2 / ((va/na)^2/(na-1) + (vb/nb)^2/(nb-1))`.",
+        "Густина t-розподілу: `exp(lgamma((df+1)/2) - lgamma(df/2)) / sqrt(df * pi()) * power(1 + x*x/df, -(df+1)/2)`.",
+        "Проінтегруйте її на 500 кроках від `0` до `t_abs` (`generate_series(0, 499)`) і поверніть `1 - 2 * інтеграл`."
+      ]
+    }
   },
   {
     "id": "st-chi2-simple",
@@ -322,7 +522,18 @@
       "Поправку вимикає `correction=False`.",
       "p-value — другий елемент результату: індекс `[1]`."
     ],
-    "explanation": "Для двох часток цей тест еквівалентний двостороннього z-тесту."
+    "explanation": "Для двох часток цей тест еквівалентний двостороннього z-тесту.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `tbl` задано таблицю 2×2: група A (`90` конверсій із `1000`), група B (`120` із `1000`). Порахуйте статистику χ² без поправки (`z²`) і p-value (`erfc(sqrt(chi2 / 2.0))`), округлене до 4 знаків. Поверніть один стовпець `p_value`.",
+      "starter": "WITH tbl AS (\n  SELECT 90.0 AS x_a, 1000.0 AS n_a, 120.0 AS x_b, 1000.0 AS n_b\n)\n-- Ваш запит\n",
+      "solution": "WITH tbl AS (\n  SELECT 90.0 AS x_a, 1000.0 AS n_a, 120.0 AS x_b, 1000.0 AS n_b\n),\nz_calc AS (\n  SELECT (x_b / n_b - x_a / n_a)\n         / sqrt(((x_a + x_b) / (n_a + n_b)) * (1 - (x_a + x_b) / (n_a + n_b)) * (1.0 / n_a + 1.0 / n_b)) AS z\n  FROM tbl\n)\nSELECT round(erfc(abs(z) / sqrt(2.0))::numeric, 4) AS p_value\nFROM z_calc;",
+      "hints": [
+        "Без поправки Єйтса критерій хі-квадрат для таблиці 2×2 еквівалентний двосторонньому z-тесту двох часток.",
+        "Порахуйте `z` за об’єднаною часткою `p_pool = (x_a + x_b) / (n_a + n_b)`.",
+        "Двосторонній p-value — `round(erfc(abs(z) / sqrt(2.0))::numeric, 4)`."
+      ]
+    }
   },
   {
     "id": "st-mde-target",
@@ -339,7 +550,18 @@
       "Зростання на 10% — множення на 1,1.",
       "`round(base * (1 + mde), 4)`."
     ],
-    "explanation": "Різниця між 10% відносних і 10 відсотковими пунктами величезна. У дизайні тесту завжди уточнюють, що саме мають на увазі."
+    "explanation": "Різниця між 10% відносних і 10 відсотковими пунктами величезна. У дизайні тесту завжди уточнюють, що саме мають на увазі.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано базову конверсію `base = 0.05` і мінімальний відносний приріст `mde = 0.1`. Поверніть один стовпець `target_cr`, округлений до 4 знаків.",
+      "starter": "WITH params AS (\n  SELECT 0.05::numeric AS base, 0.1::numeric AS mde\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 0.05::numeric AS base, 0.1::numeric AS mde\n)\nSELECT round(base * (1 + mde), 4) AS target_cr\nFROM params;",
+      "hints": [
+        "Відносний приріст множить базу на `1 + mde`.",
+        "Помножте `base` на `1 + mde`.",
+        "`SELECT round(base * (1 + mde), 4) AS target_cr FROM params;`."
+      ]
+    }
   },
   {
     "id": "st-days-simple",
@@ -356,7 +578,18 @@
       "Поділіть на потік за день.",
       "Дні округлюються вгору: `np.ceil`."
     ],
-    "explanation": "Навіть за такого короткого строку тести зазвичай ведуть цілими тижнями, щоб врахувати відмінності між днями тижня."
+    "explanation": "Навіть за такого короткого строку тести зазвичай ведуть цілими тижнями, щоб врахувати відмінності між днями тижня.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано `n = 15000` користувачів у **кожній** із двох груп і щоденний потік `daily = 2000`. Поверніть один стовпець `days` — мінімальну кількість повних днів (округлення вгору `ceil`).",
+      "starter": "WITH params AS (\n  SELECT 15000::numeric AS n, 2000::numeric AS daily\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 15000::numeric AS n, 2000::numeric AS daily\n)\nSELECT ceil(2 * n / daily)::int AS days\nFROM params;",
+      "hints": [
+        "Усього на дві групи потрібно `2 * n` користувачів.",
+        "Поділіть на денний трафік `daily`.",
+        "Округліть угору: `ceil(2 * n / daily)::int`."
+      ]
+    }
   },
   {
     "id": "st-lift-simple",
@@ -373,7 +606,18 @@
       "Відносний — відношення мінус 1, помножене на 100.",
       "Складіть кортеж."
     ],
-    "explanation": "Та сама зміна звучить і як «2 п. п.», і як «20%». У звіті важливо вказувати, що саме мається на увазі."
+    "explanation": "Та сама зміна звучить і як «2 п. п.», і як «20%». У звіті важливо вказувати, що саме мається на увазі.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано конверсії груп `a = 0.10` і `b = 0.12`. Поверніть одним рядком стовпці `diff_pp` (приріст у відсоткових пунктах) і `rel_pct` (відносний приріст у відсотках); обидва округліть до 1 знака.",
+      "starter": "WITH params AS (\n  SELECT 0.10::numeric AS a, 0.12::numeric AS b\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 0.10::numeric AS a, 0.12::numeric AS b\n)\nSELECT round(100.0 * (b - a), 1) AS diff_pp,\n       round(100.0 * (b / a - 1), 1) AS rel_pct\nFROM params;",
+      "hints": [
+        "Абсолютний приріст у в. п.: `100.0 * (b - a)`.",
+        "Відносний приріст у відсотках: `100.0 * (b / a - 1)`.",
+        "Округліть обидва до 1 знака."
+      ]
+    }
   },
   {
     "id": "st-srm-simple",
@@ -390,7 +634,18 @@
       "Функція приймає список спостережуваних частот.",
       "p-value — елемент з індексом `[1]`."
     ],
-    "explanation": "Тут p-value близько 0,046: такий перекіс підозрілий. Зазвичай поріг SRM суворіший, наприклад 0,01, бо перевірку виконують часто."
+    "explanation": "Тут p-value близько 0,046: такий перекіс підозрілий. Зазвичай поріг SRM суворіший, наприклад 0,01, бо перевірку виконують часто.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано розміри груп `a = 5100` і `b = 4900` за очікуваного розбиття 50/50. Порахуйте статистику `chi2` і p-value (`erfc(sqrt(chi2 / 2.0))`), округлене до 4 знаків. Поверніть один стовпець `p_value`.",
+      "starter": "WITH params AS (\n  SELECT 5100.0 AS a, 4900.0 AS b\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 5100.0 AS a, 4900.0 AS b\n),\nc AS (\n  SELECT power(a - (a + b) / 2.0, 2) / ((a + b) / 2.0)\n         + power(b - (a + b) / 2.0, 2) / ((a + b) / 2.0) AS chi2\n  FROM params\n)\nSELECT round(erfc(sqrt(chi2 / 2.0))::numeric, 4) AS p_value\nFROM c;",
+      "hints": [
+        "Очікуваний розмір кожної групи: `e = (a + b) / 2.0`.",
+        "`chi2 = power(a - e, 2) / e + power(b - e, 2) / e`.",
+        "p-value для 1 ступеня свободи: `round(erfc(sqrt(chi2 / 2.0))::numeric, 4)`."
+      ]
+    }
   },
   {
     "id": "st-bonf-simple",
@@ -407,7 +662,18 @@
       "Поділіть `alpha` на кількість гіпотез.",
       "`alpha / k`."
     ],
-    "explanation": "Поправка сувора: вона знижує ризик хибних знахідок, але й потужність кожного тесту теж падає."
+    "explanation": "Поправка сувора: вона знижує ризик хибних знахідок, але й потужність кожного тесту теж падає.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано `alpha = 0.05` і `k = 10` гіпотез. Поверніть один стовпець `alpha_bonf` — поріг значущості з поправкою Бонферроні.",
+      "starter": "WITH params AS (\n  SELECT 0.05::numeric AS alpha, 10::numeric AS k\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 0.05::numeric AS alpha, 10::numeric AS k\n)\nSELECT alpha / k AS alpha_bonf\nFROM params;",
+      "hints": [
+        "Поправка Бонферроні ділить загальний поріг на кількість перевірок.",
+        "Поділіть `alpha` на `k`.",
+        "`SELECT alpha / k AS alpha_bonf FROM params;`."
+      ]
+    }
   },
   {
     "id": "st-simpson-simple",
@@ -424,7 +690,18 @@
       "Середнє двох часток тут хибне: сегменти різного розміру.",
       "`(c1 + c2) / (n1 + n2) * 100`."
     ],
-    "explanation": "Просте середнє дало б 17,5%, а правильна відповідь 10%. Така різниця і породжує парадокс Сімпсона."
+    "explanation": "Просте середнє дало б 17,5%, а правильна відповідь 10%. Така різниця і породжує парадокс Сімпсона.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `segs` задано два сегменти: 100 користувачів і 30 конверсій; 400 користувачів і 20 конверсій. Порахуйте загальну зважену конверсію у відсотках і поверніть один стовпець `cr_pct`.",
+      "starter": "WITH segs(n, conv) AS (\n  VALUES (100, 30), (400, 20)\n)\n-- Ваш запит\n",
+      "solution": "WITH segs(n, conv) AS (\n  VALUES (100, 30), (400, 20)\n)\nSELECT 100.0 * sum(conv) / sum(n) AS cr_pct\nFROM segs;",
+      "hints": [
+        "Загальна конверсія — сума всіх конверсій, поділена на суму всіх користувачів.",
+        "Не усереднюйте готові відсотки сегментів.",
+        "`SELECT 100.0 * sum(conv) / sum(n) AS cr_pct FROM segs;`."
+      ]
+    }
   },
   {
     "id": "sql-ab-users",
@@ -442,7 +719,21 @@
       "`count(*)` рахує користувачів."
     ],
     "explanation": "Спершу завжди дивляться на розміри груп: сильний перекіс означає, що результат не можна інтерпретувати.",
-    "ordered": true
+    "ordered": true,
+    "python": {
+      "datasets": [
+        "ab_test_results"
+      ],
+      "statement": "Для експерименту `checkout_redesign` порахуйте користувачів у кожній групі. Збережіть у `result` таблицю `group_name`, `users`, відсортовану за `group_name`.",
+      "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+      "solution": "import pandas as pd\n\nab = ab_test_results[ab_test_results[\"experiment\"] == \"checkout_redesign\"]\nresult = ab.groupby(\"group_name\").size().rename(\"users\").reset_index().sort_values(\"group_name\").reset_index(drop=True)",
+      "hints": [
+        "Відфільтруйте рядки `experiment == \"checkout_redesign\"`.",
+        "Згрупуйте за `group_name` і порахуйте розмір груп через `.size()`.",
+        "Назвіть стовпець `users`, викличте `.reset_index()` і відсортуйте за `group_name`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "st-corr-simple",
@@ -459,6 +750,17 @@
       "Коефіцієнт — перший елемент результату.",
       "Округліть до 3 знаків."
     ],
-    "explanation": "Значення близьке до 1: зв’язок сильний і прямий. Про причини воно нічого не каже."
+    "explanation": "Значення близьке до 1: зв’язок сильний і прямий. Про причини воно нічого не каже.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `pts` задано 5 пар `(x, y)`. Порахуйте коефіцієнт кореляції Пірсона (`corr(x, y)`), округліть до 3 знаків і поверніть один стовпець `r`.",
+      "starter": "WITH pts(x, y) AS (\n  VALUES (1, 2), (2, 4), (3, 5), (4, 8), (5, 9)\n)\n-- Ваш запит\n",
+      "solution": "WITH pts(x, y) AS (\n  VALUES (1, 2), (2, 4), (3, 5), (4, 8), (5, 9)\n)\nSELECT round(corr(x, y)::numeric, 3) AS r\nFROM pts;",
+      "hints": [
+        "У PostgreSQL коефіцієнт Пірсона обчислює агрегат `corr(x, y)`.",
+        "Перед `round(..., 3)` приведіть результат до `::numeric`.",
+        "`SELECT round(corr(x, y)::numeric, 3) AS r FROM pts;`."
+      ]
+    }
   }
 ]

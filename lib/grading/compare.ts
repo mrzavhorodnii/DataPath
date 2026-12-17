@@ -37,8 +37,9 @@ export function normalizeValue(v: Value): Value {
   if (typeof v === "bigint") return Number(v);
   if (typeof v === "string") {
     const trimmed = v.trim();
-    // Числа з PostgreSQL (numeric) приходять рядком: порівнюємо як числа.
-    if (trimmed !== "" && NUMERIC.test(trimmed) && trimmed.length < 18) return Number(trimmed);
+    // Числа з PostgreSQL (numeric) приходять рядком (зокрема з 20+ знаками після крапки): порівнюємо як числа.
+    // Довгі цілі рядки (18+ цифр без крапки, як-от ідентифікатори) лишаємо рядками, щоб не втратити точність.
+    if (trimmed !== "" && NUMERIC.test(trimmed) && (trimmed.length < 18 || trimmed.includes("."))) return Number(trimmed);
     return v;
   }
   if (Array.isArray(v)) return v.map(normalizeValue);

@@ -17,7 +17,18 @@
       "Згрупуйте за `status`: замовлення (`nunique`) і сума.",
       "GMV — сума за всіма статусами; net — за `completed`; Refund Rate — за замовленнями."
     ],
-    "explanation": "GMV ≈ 22,9 млн, чиста виручка 19,5 млн, Refund Rate 6,5% за замовленнями."
+    "explanation": "GMV ≈ 22,9 млн, чиста виручка 19,5 млн, Refund Rate 6,5% за замовленнями.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "За грудень 2025 (замовлення з 1 по 31 грудня) порахуйте за позиціями (`quantity * unit_price - discount`): `gmv` — суму за всіма статусами, `net` — суму лише для `completed` (обидві округліть до цілого), та `refund_rate_pct` — частку повернених замовлень (`returned / (completed + returned) × 100`, 1 знак). Поверніть одним рядком `gmv`, `net`, `refund_rate_pct`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH by_status AS (\n  SELECT o.status,\n         count(DISTINCT o.id) AS orders,\n         sum(i.quantity * i.unit_price - i.discount) AS amount\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.ordered_at >= '2025-12-01' AND o.ordered_at < '2026-01-01'\n  GROUP BY o.status\n)\nSELECT round(sum(amount)) AS gmv,\n       round(sum(amount) FILTER (WHERE status = 'completed')) AS net,\n       round(\n         100.0 * sum(orders) FILTER (WHERE status = 'returned')\n         / sum(orders) FILTER (WHERE status IN ('completed', 'returned')),\n         1\n       ) AS refund_rate_pct\nFROM by_status;",
+      "hints": [
+        "У CTE з’єднайте `orders` і `order_items` за грудень 2025 і згрупуйте за `o.status`.",
+        "Порахуйте для кожного статусу `count(DISTINCT o.id)` і `sum(quantity * unit_price - discount)`.",
+        "У зовнішньому `SELECT` візьміть загальну суму (`gmv`), суму з `FILTER (WHERE status = 'completed')` і частку повернень за замовленнями."
+      ]
+    }
   },
   {
     "id": "m5-aov-median",
@@ -38,7 +49,19 @@
       "`agg` з `mean` і `median`, округліть."
     ],
     "explanation": "Медіана вдвічі нижча за середнє в усі місяці: чек скошений вправо.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для виконаних замовлень жовтня–грудня 2025 (`ordered_at >= '2025-10-01'`) порахуйте суму кожного замовлення, потім за місяцями (`to_char(ordered_at, 'YYYY-MM')`) — середній (`aov`) і медіанний (`median_check`) чек, округлені до цілого. Поверніть таблицю `month`, `aov`, `median_check`; відсортуйте за `month`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH totals AS (\n  SELECT o.id,\n         to_char(o.ordered_at, 'YYYY-MM') AS month,\n         sum(i.quantity * i.unit_price - i.discount) AS amount\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed' AND o.ordered_at >= '2025-10-01'\n  GROUP BY o.id, 2\n)\nSELECT month,\n       round(avg(amount)) AS aov,\n       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY amount)::numeric) AS median_check\nFROM totals\nGROUP BY month\nORDER BY month;",
+      "hints": [
+        "Спочатку у CTE порахуйте суму кожного замовлення (`GROUP BY o.id`) і його місяць.",
+        "У зовнішньому запиті згрупуйте за `month`: середнє — `avg(amount)`, медіана — `percentile_cont(0.5) WITHIN GROUP (ORDER BY amount)`.",
+        "Округліть обидва значення до цілого (`::numeric` для медіани) і відсортуйте за `month`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-yoy-growth",
@@ -58,7 +81,18 @@
       "Середній чек = виручка / замовлення.",
       "Зростання = `b / a - 1`, у відсотках."
     ],
-    "explanation": "Виручка +29,0%: замовлення +26,8%, чек +1,7% — зростання дало число замовлень."
+    "explanation": "Виручка +29,0%: замовлення +26,8%, чек +1,7% — зростання дало число замовлень.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для виконаних замовлень порівняйте грудень 2025 і грудень 2024. Знайдіть зростання виручки, кількості замовлень і середнього чека (у відсотках з 1 знаком). Поверніть одним рядком стовпці `revenue`, `orders`, `aov`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH m AS (\n  SELECT to_char(o.ordered_at, 'YYYY-MM') AS month,\n         count(DISTINCT o.id) AS orders,\n         sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n    AND to_char(o.ordered_at, 'YYYY-MM') IN ('2024-12', '2025-12')\n  GROUP BY 1\n)\nSELECT round(100.0 * (b.revenue / a.revenue - 1), 1) AS revenue,\n       round(100.0 * (b.orders::numeric / a.orders - 1), 1) AS orders,\n       round(100.0 * ((b.revenue / b.orders) / (a.revenue / a.orders) - 1), 1) AS aov\nFROM m a\nJOIN m b ON a.month = '2024-12' AND b.month = '2025-12';",
+      "hints": [
+        "У CTE порахуйте кількість виконаних замовлень і виручку за `'2024-12'` та `'2025-12'`.",
+        "Зведіть два місяці в один рядок самоз’єднанням (`FROM m a JOIN m b ON a.month = '2024-12' AND b.month = '2025-12'`).",
+        "Зростання у відсотках: `100.0 * (b / a - 1)`, для цілих `orders` не забудьте `::numeric`."
+      ]
+    }
   },
   {
     "id": "m5-sql-refund-rate",
@@ -76,7 +110,21 @@
       "Знаменник — `count(*) FILTER (WHERE status IN ('completed', 'returned'))`."
     ],
     "explanation": "Refund Rate тримається в межах 6–7%: типовий рівень для онлайн-роздрібу.",
-    "ordered": true
+    "ordered": true,
+    "python": {
+      "datasets": [
+        "orders"
+      ],
+      "statement": "Для кожного місяця 2025 року (`YYYY-MM`) порахуйте кількість повернених замовлень (`returned`) і частку повернень серед виконаних і повернених (`returned / (completed + returned) × 100`, 1 знак). Збережіть у `result` таблицю `month`, `returned`, `refund_rate_pct`, відсортовану за `month`.",
+      "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+      "solution": "import pandas as pd\n\no = orders[(orders[\"ordered_at\"] >= \"2025-01-01\") & (orders[\"ordered_at\"] < \"2026-01-01\")].copy()\no = o[o[\"status\"].isin([\"completed\", \"returned\"])]\no[\"month\"] = o[\"ordered_at\"].dt.strftime(\"%Y-%m\")\no[\"is_ret\"] = o[\"status\"] == \"returned\"\ng = o.groupby(\"month\").agg(returned=(\"is_ret\", \"sum\"), total=(\"is_ret\", \"size\")).reset_index()\ng[\"returned\"] = g[\"returned\"].astype(int)\ng[\"refund_rate_pct\"] = (g[\"returned\"] / g[\"total\"] * 100).round(1)\nresult = g[[\"month\", \"returned\", \"refund_rate_pct\"]].sort_values(\"month\").reset_index(drop=True)",
+      "hints": [
+        "Залиште 2025 рік і статуси `completed` та `returned`.",
+        "Виділіть місяць через `ordered_at.dt.strftime(\"%Y-%m\")` і прапорець повернення `status == \"returned\"`.",
+        "Згрупуйте за місяцем: `returned` (`sum`) і `total` (`size`), потім `refund_rate_pct`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-arpu-platform",
@@ -98,7 +146,19 @@
       "ARPU = виручка / MAU; веб-платформи в подіях немає — після `dropna()` залишаються iOS і Android."
     ],
     "explanation": "ARPU мобільних платформ відрізняється незначно; платформи рахують окремо і в одному періоді.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "За грудень 2025 за мобільними платформами застосунку (`events.platform`) знайдіть MAU (унікальні `user_id`), виручку виконаних замовлень цієї платформи (`orders.platform`, сума `quantity * unit_price - discount`, до цілого) і `arpu = revenue / mau` (до цілого). Поверніть таблицю `platform`, `mau`, `revenue`, `arpu`; відсортуйте за `platform`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH mau AS (\n  SELECT platform, count(DISTINCT user_id) AS mau\n  FROM events\n  WHERE event_ts >= '2025-12-01' AND event_ts < '2026-01-01'\n  GROUP BY platform\n),\nrev AS (\n  SELECT o.platform, sum(i.quantity * i.unit_price - i.discount) AS revenue\n  FROM orders o\n  JOIN order_items i ON i.order_id = o.id\n  WHERE o.status = 'completed'\n    AND o.ordered_at >= '2025-12-01' AND o.ordered_at < '2026-01-01'\n  GROUP BY o.platform\n)\nSELECT m.platform,\n       m.mau,\n       round(r.revenue) AS revenue,\n       round(r.revenue / m.mau) AS arpu\nFROM mau m\nJOIN rev r USING (platform)\nORDER BY m.platform;",
+      "hints": [
+        "Окремо в CTE `mau` порахуйте `count(DISTINCT user_id)` за платформами в `events` за грудень.",
+        "У CTE `rev` порахуйте виручку виконаних замовлень за `orders.platform` за грудень.",
+        "`INNER JOIN` за `platform` автоматично відкине `web` (якого немає в `events`); порахуйте `round(r.revenue / m.mau)`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-margin-total",
@@ -119,7 +179,18 @@
       "Залиште позиції з відомою `cost` (`notna()`).",
       "Маржа = (виручка − собівартість) / виручка × 100."
     ],
-    "explanation": "38,4%: із кожних 100 ₴ виручки близько 38 ₴ залишається після собівартості."
+    "explanation": "38,4%: із кожних 100 ₴ виручки близько 38 ₴ залишається після собівартості.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для виконаних замовлень (лише позиції з відомою собівартістю `products.cost IS NOT NULL`) порахуйте виручку `quantity * unit_price - discount`, собівартість `quantity * cost` і валову маржу `(виручка − собівартість) / виручка × 100`. Поверніть один стовпець `margin_pct` у відсотках з 1 знаком.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT round(\n         100.0 * (sum(i.quantity * i.unit_price - i.discount) - sum(i.quantity * p.cost))\n         / sum(i.quantity * i.unit_price - i.discount),\n         1\n       ) AS margin_pct\nFROM order_items i\nJOIN orders o ON o.id = i.order_id\nJOIN products p ON p.id = i.product_id\nWHERE o.status = 'completed' AND p.cost IS NOT NULL;",
+      "hints": [
+        "З’єднайте `order_items`, `orders` (`status = 'completed'`) і `products` (`cost IS NOT NULL`).",
+        "Виручка позиції — `i.quantity * i.unit_price - i.discount`, собівартість — `i.quantity * p.cost`.",
+        "Маржа = `100.0 * (sum(виручка) - sum(собівартість)) / sum(виручка)`."
+      ]
+    }
   },
   {
     "id": "m5-gross-profit-category",
@@ -141,7 +212,19 @@
       "Відсортуйте за `gross_profit` за спаданням."
     ],
     "explanation": "Найбільше валового прибутку дає «Одяг і взуття» (≈ 45%), хоча за виручкою лідирує «Електроніка»: у неї тонка маржа.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для виконаних замовлень за категоріями (`products.category`; лише позиції з `cost IS NOT NULL`) знайдіть валовий прибуток у гривнях (`quantity * unit_price - discount - quantity * cost`, округліть до цілого) та його частку в загальному валовому прибутку у відсотках (1 знак). Поверніть таблицю `category`, `gross_profit`, `share_pct`; відсортуйте за `gross_profit` за спаданням.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH g AS (\n  SELECT p.category,\n         sum(i.quantity * i.unit_price - i.discount - i.quantity * p.cost) AS gp\n  FROM order_items i\n  JOIN orders o ON o.id = i.order_id\n  JOIN products p ON p.id = i.product_id\n  WHERE o.status = 'completed' AND p.cost IS NOT NULL\n  GROUP BY p.category\n)\nSELECT category,\n       round(gp) AS gross_profit,\n       round(100.0 * gp / sum(gp) OVER (), 1) AS share_pct\nFROM g\nORDER BY gross_profit DESC;",
+      "hints": [
+        "У CTE з’єднайте `order_items`, `orders` (`completed`) і `products` (`cost IS NOT NULL`) та підсумуйте валовий прибуток за категорією.",
+        "Частку в загальному прибутку порахуйте віконною функцією `sum(gp) OVER ()`.",
+        "Округліть прибуток до цілого, частку до 1 знаку й відсортуйте за `gross_profit DESC`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-sql-arppu-month",
@@ -159,6 +242,21 @@
       "ARPPU = виручка / покупці."
     ],
     "explanation": "ARPPU — виручка на платника: знаменник — унікальні покупці, а не замовлення.",
-    "ordered": true
+    "ordered": true,
+    "python": {
+      "datasets": [
+        "orders",
+        "order_items"
+      ],
+      "statement": "Для виконаних замовлень за 2025 рік за місяцями (`YYYY-MM`) порахуйте кількість унікальних покупців (`buyers`) і `arppu` (виручка `quantity * unit_price - discount` / покупці, округлений до цілого). Збережіть у `result` таблицю `month`, `buyers`, `arppu`, відсортовану за `month`.",
+      "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+      "solution": "import pandas as pd\n\no = orders[(orders[\"status\"] == \"completed\") & (orders[\"ordered_at\"] >= \"2025-01-01\") & (orders[\"ordered_at\"] < \"2026-01-01\")][[\"id\", \"user_id\", \"ordered_at\"]]\nm = order_items.assign(rev=order_items[\"quantity\"] * order_items[\"unit_price\"] - order_items[\"discount\"]).merge(o, left_on=\"order_id\", right_on=\"id\")\nm[\"month\"] = m[\"ordered_at\"].dt.strftime(\"%Y-%m\")\ng = m.groupby(\"month\").agg(buyers=(\"user_id\", \"nunique\"), revenue=(\"rev\", \"sum\")).reset_index()\ng[\"arppu\"] = (g[\"revenue\"] / g[\"buyers\"]).round()\nresult = g[[\"month\", \"buyers\", \"arppu\"]].sort_values(\"month\").reset_index(drop=True)",
+      "hints": [
+        "З’єднайте `order_items` з виконаними замовленнями 2025 року.",
+        "Додайте `month = ordered_at.dt.strftime(\"%Y-%m\")` і згрупуйте за місяцем: `buyers` (`nunique`), `revenue` (`sum`).",
+        "Порахуйте `arppu = (revenue / buyers).round()` і відсортуйте за `month`."
+      ],
+      "ordered": true
+    }
   }
 ]

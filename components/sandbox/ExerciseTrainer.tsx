@@ -2,15 +2,16 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Check, Dices, Search, SkipForward } from "lucide-react";
-import type { Exercise, TrainerExercise, TrainerKind } from "@/lib/exercises/types";
+import { hasDualMode, type Exercise, type TrainerExercise, type TrainerKind } from "@/lib/exercises/types";
 import { useHydrated, useProgress } from "@/lib/progress/store";
 import { cn } from "@/lib/utils";
-import { ExcelExerciseView, PandasExerciseView, SqlExerciseView } from "@/components/mdx/lazy";
+import { DualExerciseView, ExcelExerciseView, PandasExerciseView, SqlExerciseView } from "@/components/mdx/lazy";
 import { withBase } from "@/lib/base-path";
 
 const LEVEL_LABEL = { 1: "Легкі", 2: "Середні", 3: "Складні" } as const;
 
 function ExerciseView({ exercise }: { exercise: Exercise }) {
+  if (hasDualMode(exercise)) return <DualExerciseView exercise={exercise} />;
   if (exercise.type === "sql") return <SqlExerciseView exercise={exercise} />;
   if (exercise.type === "python") return <PandasExerciseView exercise={exercise} />;
   return <ExcelExerciseView exercise={exercise} />;

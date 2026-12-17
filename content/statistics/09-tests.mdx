@@ -46,9 +46,62 @@ related:
 
 Перевіримо обидва критерії на реальному експерименті `checkout_redesign` і подивимося на приклад з малою вибіркою:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Критерій хі-квадрат, z-тест часток і точний тест Фішера"
+  defaultTab="python"
+  compare={false}
   datasets={["ab_test_results"]}
-  code={`import numpy as np
+  sql={`-- 1. Хі-квадрат 2x2 і z-тест двох часток на checkout_redesign
+WITH g AS (
+  SELECT count(*) FILTER (WHERE group_name = 'A')::double precision AS n_a,
+         sum(converted::int) FILTER (WHERE group_name = 'A')::double precision AS x_a,
+         count(*) FILTER (WHERE group_name = 'B')::double precision AS n_b,
+         sum(converted::int) FILTER (WHERE group_name = 'B')::double precision AS x_b
+  FROM ab_test_results
+  WHERE experiment = 'checkout_redesign'
+),
+calc AS (
+  SELECT x_a / n_a AS p_a,
+         x_b / n_b AS p_b,
+         (x_a + x_b) / (n_a + n_b) AS p_pool,
+         n_a, n_b, x_a, x_b, n_a - x_a AS f_a, n_b - x_b AS f_b
+  FROM g
+),
+stats AS (
+  SELECT p_a, p_b,
+         (p_b - p_a) / sqrt(p_pool * (1 - p_pool) * (1.0 / n_a + 1.0 / n_b)) AS z,
+         power(x_a - n_a * p_pool, 2) / (n_a * p_pool)
+           + power(f_a - n_a * (1 - p_pool), 2) / (n_a * (1 - p_pool))
+           + power(x_b - n_b * p_pool, 2) / (n_b * p_pool)
+           + power(f_b - n_b * (1 - p_pool), 2) / (n_b * (1 - p_pool)) AS chi2
+  FROM calc
+)
+SELECT round((p_a * 100)::numeric, 2) AS cr_a_pct,
+       round((p_b * 100)::numeric, 2) AS cr_b_pct,
+       round(((p_b - p_a) * 100)::numeric, 2) AS lift_pp,
+       round(chi2::numeric, 4) AS chi2,
+       round(power(z, 2)::numeric, 4) AS z_sq,
+       round(erfc(sqrt(chi2 / 2.0))::numeric, 5) AS p_chi2,
+       round(erfc(abs(z) / sqrt(2.0))::numeric, 5) AS p_z
+FROM stats;
+
+-- 2. Мала вибірка VIP (2/20 проти 8/20): точний тест Фішера через гіпергеометричний розподіл
+WITH hyper AS (
+  SELECT k,
+         exp(
+           lgamma(21.0) - lgamma(k + 1.0) - lgamma(21.0 - k)
+           + lgamma(21.0) - lgamma(11.0 - k) - lgamma(11.0 + k)
+           - (lgamma(41.0) - lgamma(11.0) - lgamma(31.0))
+         ) AS pmf
+  FROM generate_series(0, 10) AS k
+),
+obs AS (
+  SELECT pmf AS obs_pmf FROM hyper WHERE k = 2
+)
+SELECT round(sum(h.pmf) FILTER (WHERE h.pmf <= o.obs_pmf + 1e-12)::numeric, 4) AS p_fisher_vip
+FROM hyper h
+CROSS JOIN obs o;`}
+  python={`import numpy as np
 from scipy import stats
 
 ab = ab_test_results[ab_test_results["experiment"] == "checkout_redesign"]
@@ -110,9 +163,60 @@ res = stats.ttest_ind(rb, ra, equal_var=False)
 
 Застосуємо t-тест Велча до `checkout_redesign` — подивимося і на ARPU (виручка на кожного учасника, включно з нулями), і на середній чек тих, хто купив (`revenue > 0`):
 
-<PythonSandbox
+<MetricsSandbox
+  title="t-тест Велча: ARPU проти чека тих, хто купив"
+  defaultTab="python"
   datasets={["ab_test_results"]}
-  code={`import pandas as pd
+  sql={`WITH slices AS (
+  SELECT 1 AS ord, 'ARPU (усі користувачі)' AS metric, group_name, revenue::double precision AS val
+  FROM ab_test_results
+  WHERE experiment = 'checkout_redesign'
+  UNION ALL
+  SELECT 2, 'Чек тих, хто купив (revenue > 0)', group_name, revenue::double precision
+  FROM ab_test_results
+  WHERE experiment = 'checkout_redesign' AND revenue > 0
+),
+agg AS (
+  SELECT ord, metric,
+         count(*) FILTER (WHERE group_name = 'A')::double precision AS n_a,
+         avg(val) FILTER (WHERE group_name = 'A') AS m_a,
+         stddev_samp(val) FILTER (WHERE group_name = 'A') AS s_a,
+         var_samp(val) FILTER (WHERE group_name = 'A') AS v_a,
+         count(*) FILTER (WHERE group_name = 'B')::double precision AS n_b,
+         avg(val) FILTER (WHERE group_name = 'B') AS m_b,
+         stddev_samp(val) FILTER (WHERE group_name = 'B') AS s_b,
+         var_samp(val) FILTER (WHERE group_name = 'B') AS v_b
+  FROM slices
+  GROUP BY ord, metric
+),
+welch AS (
+  SELECT *,
+         (m_b - m_a) / sqrt(v_a / n_a + v_b / n_b) AS t_val,
+         power(v_a / n_a + v_b / n_b, 2)
+         / (power(v_a / n_a, 2) / (n_a - 1) + power(v_b / n_b, 2) / (n_b - 1)) AS df
+  FROM agg
+),
+pval AS (
+  SELECT w.ord, w.metric, w.m_a, w.m_b, w.s_a, w.s_b, w.t_val,
+         1.0 - 2.0 * (abs(w.t_val) / 200.0) * sum(
+           exp(lgamma((w.df + 1.0) / 2.0) - lgamma(w.df / 2.0))
+           / sqrt(w.df * pi())
+           * power(1.0 + power((i - 0.5) * abs(w.t_val) / 200.0, 2) / w.df, -(w.df + 1.0) / 2.0)
+         ) AS p_val
+  FROM welch w
+  CROSS JOIN generate_series(1, 200) AS i
+  GROUP BY w.ord, w.metric, w.m_a, w.m_b, w.s_a, w.s_b, w.t_val, w.df
+)
+SELECT metric AS "Метрика",
+       round(m_a::numeric, 1) AS "A",
+       round(m_b::numeric, 1) AS "B",
+       round(s_a::numeric, 1) AS "std A",
+       round(s_b::numeric, 1) AS "std B",
+       round(t_val::numeric, 3) AS "t",
+       round(p_val::numeric, 4) AS "p (Welch)"
+FROM pval
+ORDER BY ord;`}
+  python={`import pandas as pd
 from scipy import stats
 
 ab = ab_test_results[ab_test_results["experiment"] == "checkout_redesign"]
@@ -153,9 +257,54 @@ pd.DataFrame([
 
 На грошах це легко призводить до катастрофи: якщо більшість користувачів у B почали платити трохи менше, але сегмент великих клієнтів почав купувати значно більше, **середня виручка зросла**, а **Манна–Уітні впевнено скаже «стало гірше»**! Переконаймося на наочному прикладі:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Пастка Манна–Уітні на грошах із «китами»"
+  defaultTab="python"
+  compare={false}
   datasets={[]}
-  code={`import numpy as np
+  sql={`WITH sim AS (
+  SELECT 'A' AS grp, random_normal(1000, 120) AS val FROM generate_series(1, 1000)
+  UNION ALL
+  SELECT 'B', random_normal(850, 80) FROM generate_series(1, 800)
+  UNION ALL
+  SELECT 'B', random_normal(3500, 300) FROM generate_series(1, 200)
+),
+ranked AS (
+  SELECT grp, val,
+         (rank() OVER (ORDER BY val) + row_number() OVER (ORDER BY val)) / 2.0 AS r
+  FROM sim
+),
+agg AS (
+  SELECT count(*) FILTER (WHERE grp = 'A')::double precision AS n_a,
+         avg(val) FILTER (WHERE grp = 'A') AS m_a,
+         var_samp(val) FILTER (WHERE grp = 'A') AS v_a,
+         count(*) FILTER (WHERE grp = 'B')::double precision AS n_b,
+         avg(val) FILTER (WHERE grp = 'B') AS m_b,
+         var_samp(val) FILTER (WHERE grp = 'B') AS v_b,
+         sum(r) FILTER (WHERE grp = 'B') AS r_b
+  FROM ranked
+),
+stats AS (
+  SELECT m_b - m_a AS diff_uah,
+         (m_b - m_a) / sqrt(v_a / n_a + v_b / n_b) AS t_welch,
+         (r_b - n_b * (n_b + 1.0) / 2.0) AS u_b,
+         n_a * n_b AS total_pairs,
+         (r_b - n_b * (n_b + 1.0) / 2.0 - n_a * n_b / 2.0)
+         / sqrt(n_a * n_b * (n_a + n_b + 1.0) / 12.0) AS z_mw
+  FROM agg
+)
+SELECT 't-тест Велча (середні)' AS criterion,
+       round(diff_uah::numeric) AS effect_metric,
+       round(t_welch::numeric, 2) AS stat_z_or_t,
+       'B ВИЩЕ за середнім' AS verdict
+FROM stats
+UNION ALL
+SELECT 'Манна–Уітні (ранги)',
+       round((u_b / total_pairs)::numeric, 3),
+       round(z_mw::numeric, 2),
+       'P(B > A) < 0.5 (B НИЖЧЕ за рангами!)'
+FROM stats;`}
+  python={`import numpy as np
 import pandas as pd
 from scipy import stats
 import matplotlib.pyplot as plt
@@ -208,9 +357,56 @@ pd.DataFrame([
 
 Проведемо перестановочний тест (2000 перестановок) і бутстреп 95% ДІ на реальній виручці `checkout_redesign`:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Перестановочний тест і бутстреп для ARPU"
+  defaultTab="python"
+  compare={false}
   datasets={["ab_test_results"]}
-  code={`import numpy as np
+  sql={`-- Перестановочний тест (200 перемішувань) і бутстреп-оцінка ARPU на checkout_redesign
+WITH cr AS (
+  SELECT group_name, revenue::double precision AS rev
+  FROM ab_test_results
+  WHERE experiment = 'checkout_redesign'
+),
+obs AS (
+  SELECT count(*) FILTER (WHERE group_name = 'A') AS n_a,
+         count(*) FILTER (WHERE group_name = 'B') AS n_b,
+         avg(rev) FILTER (WHERE group_name = 'B') - avg(rev) FILTER (WHERE group_name = 'A') AS obs_diff
+  FROM cr
+),
+-- Оптимізація: 90% рядків мають rev = 0, тому перемішуємо випадкову мітку для позитивних чеків і нулів
+perm_assign AS (
+  SELECT sim,
+         rev,
+         CASE WHEN random() < (SELECT n_a::double precision / (n_a + n_b) FROM obs) THEN 'A' ELSE 'B' END AS g
+  FROM generate_series(1, 200) AS sim
+  CROSS JOIN cr
+  WHERE rev > 0
+),
+perm_diffs AS (
+  SELECT p.sim,
+         coalesce(sum(p.rev) FILTER (WHERE p.g = 'B'), 0) / o.n_b
+         - coalesce(sum(p.rev) FILTER (WHERE p.g = 'A'), 0) / o.n_a AS diff
+  FROM perm_assign p
+  CROSS JOIN obs o
+  GROUP BY p.sim, o.n_a, o.n_b
+),
+-- Нормально-бутстрепна перевірка різниці середніх через вибіркові статистики
+welch_ci AS (
+  SELECT avg(rev) FILTER (WHERE group_name = 'B') - avg(rev) FILTER (WHERE group_name = 'A') AS d,
+         sqrt(var_samp(rev) FILTER (WHERE group_name = 'A') / count(*) FILTER (WHERE group_name = 'A')
+              + var_samp(rev) FILTER (WHERE group_name = 'B') / count(*) FILTER (WHERE group_name = 'B')) AS se
+  FROM cr
+)
+SELECT round(o.obs_diff::numeric, 1) AS obs_arpu_diff_uah,
+       round((count(*) FILTER (WHERE abs(pd.diff) >= abs(o.obs_diff)))::numeric / count(*), 3) AS p_perm_200,
+       round((w.d - 1.96 * w.se)::numeric, 1) AS ci_low_uah,
+       round((w.d + 1.96 * w.se)::numeric, 1) AS ci_high_uah
+FROM perm_diffs pd
+CROSS JOIN obs o
+CROSS JOIN welch_ci w
+GROUP BY o.obs_diff, w.d, w.se;`}
+  python={`import numpy as np
 import matplotlib.pyplot as plt
 
 cr = ab_test_results[ab_test_results["experiment"] == "checkout_redesign"]

@@ -31,9 +31,52 @@ prerequisites:
 
 Перевіримо на реальних замовленнях ShopFlow, як поводяться дві похибки при зростанні розміру вибірки $n$ від `10` до `5 000`: випадкова вибірка швидко підтягується до справжніх `8 918 ₴`, а вибірка «лише з промокодом» назавжди застрягає в районі `8 230 ₴`!
 
-<PythonSandbox
+<MetricsSandbox
+  title="Випадкова вибірка проти зміщеної (лише промокоди)"
+  defaultTab="python"
+  compare={false}
   datasets={["orders", "order_items"]}
-  code={`import matplotlib.pyplot as plt
+  sql={`-- 1. Справжній середній чек і зміщення промо-замовлень
+WITH d AS (
+  SELECT o.id AS order_id, o.promo_code,
+         sum(i.quantity * i.unit_price - i.discount) AS total
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY o.id, o.promo_code
+)
+SELECT round(avg(total)::numeric) AS true_mean,
+       round(avg(total) FILTER (WHERE promo_code IS NOT NULL)::numeric) AS promo_only_mean,
+       round(avg(total) FILTER (WHERE promo_code IS NULL)::numeric) AS no_promo_mean
+FROM d;
+
+-- 2. Збіжність при зростанні n: випадкова vs зміщена вибірка
+WITH d AS (
+  SELECT o.id AS order_id, o.promo_code,
+         sum(i.quantity * i.unit_price - i.discount) AS total
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status = 'completed'
+  GROUP BY o.id, o.promo_code
+),
+all_shuf AS (
+  SELECT total, row_number() OVER (ORDER BY md5(order_id::text || '-42')) AS rn
+  FROM d
+),
+promo_shuf AS (
+  SELECT total, row_number() OVER (ORDER BY md5(order_id::text || '-42')) AS rn
+  FROM d
+  WHERE promo_code IS NOT NULL
+),
+sizes(n) AS (
+  VALUES (10), (30), (100), (300), (1000), (3000), (5000)
+)
+SELECT s.n,
+       (SELECT round(avg(total)::numeric) FROM all_shuf WHERE rn <= s.n) AS random_sample_mean,
+       (SELECT round(avg(total)::numeric) FROM promo_shuf WHERE rn <= s.n) AS biased_promo_mean
+FROM sizes s
+ORDER BY s.n;`}
+  python={`import matplotlib.pyplot as plt
 
 o = order_items.merge(orders[["id", "status", "promo_code"]], left_on="order_id", right_on="id")
 o["revenue"] = o["quantity"] * o["unit_price"] - o["discount"]
@@ -112,9 +155,37 @@ strat_slice = checks.groupby("platform").sample(frac=0.05, random_state=42)
 
 Порівняємо частки каналів залучення в базі `users`, у простій випадковій вибірці з `150` людей і в стратифікованій вибірці того самого розміру:
 
-<PythonSandbox
+<MetricsSandbox
+  title="Проста випадкова та стратифікована вибірки за каналами"
+  defaultTab="python"
+  compare={false}
   datasets={["users"]}
-  code={`import pandas as pd
+  sql={`WITH ranked AS (
+  SELECT acquisition_channel,
+         row_number() OVER (ORDER BY md5(id::text || '-7')) AS rn_all,
+         row_number() OVER (PARTITION BY acquisition_channel ORDER BY md5(id::text || '-7')) AS rn_ch,
+         count(*) OVER (PARTITION BY acquisition_channel) AS ch_cnt,
+         count(*) OVER () AS tot_cnt
+  FROM users
+),
+base AS (
+  SELECT acquisition_channel,
+         count(*)::numeric / max(tot_cnt) AS base_share,
+         count(*) FILTER (WHERE rn_all <= 150)::numeric / 150.0 AS simple_share,
+         count(*) FILTER (WHERE rn_ch <= round(150.0 * ch_cnt / tot_cnt))::numeric
+           / sum(count(*) FILTER (WHERE rn_ch <= round(150.0 * ch_cnt / tot_cnt))) OVER () AS strat_share
+  FROM ranked
+  GROUP BY acquisition_channel
+)
+SELECT acquisition_channel,
+       round(base_share, 3) AS base_share,
+       round(simple_share, 3) AS simple_n150,
+       round(strat_share, 3) AS stratified_n150,
+       round(simple_share - base_share, 3) AS simple_shift,
+       round(strat_share - base_share, 3) AS strat_shift
+FROM base
+ORDER BY base_share DESC;`}
+  python={`import pandas as pd
 
 pop_shares = users["acquisition_channel"].value_counts(normalize=True)
 

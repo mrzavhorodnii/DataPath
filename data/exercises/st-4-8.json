@@ -16,7 +16,18 @@
       "`stats.pearsonr(x, y)[0]` — коефіцієнт.",
       "Складіть словник і округліть."
     ],
-    "explanation": "Ціна і собівартість пов’язані майже лінійно: r = 0,979, ρ = 0,984."
+    "explanation": "Ціна і собівартість пов’язані майже лінійно: r = 0,979, ρ = 0,984.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для товарів `products` з відомою собівартістю (`cost IS NOT NULL`) порахуйте кореляцію `price` і `cost` за Пірсоном (`corr(price, cost)`) і за Спірменом (кореляція Пірсона між середніми рангами `price` і `cost`). Поверніть одним рядком `pearson` і `spearman`, округлені до 3 знаків.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH d AS (\n  SELECT price::double precision AS price,\n         cost::double precision AS cost,\n         row_number() OVER (ORDER BY price) AS rp_raw,\n         row_number() OVER (ORDER BY cost) AS rc_raw\n  FROM products\n  WHERE cost IS NOT NULL\n),\nranked AS (\n  SELECT price, cost,\n         avg(rp_raw) OVER (PARTITION BY price) AS rp,\n         avg(rc_raw) OVER (PARTITION BY cost) AS rc\n  FROM d\n)\nSELECT round(corr(price, cost)::numeric, 3) AS pearson,\n       round(corr(rp, rc)::numeric, 3) AS spearman\nFROM ranked;",
+      "hints": [
+        "Відфільтруйте `WHERE cost IS NOT NULL`.",
+        "Кореляція Пірсона — вбудований агрегат `corr(price, cost)`.",
+        "Кореляція Спірмена — це `corr` між середніми рангами `avg(row_number) OVER (PARTITION BY значення)`."
+      ]
+    }
   },
   {
     "id": "st-corr-spearman-outlier",
@@ -33,7 +44,18 @@
       "Викид сильно впливає на Пірсона.",
       "Округліть значення до 2 знаків."
     ],
-    "explanation": "Пірсон падає до −0,24, Спірмен залишається додатним (0,45): ранги стійкіші до викидів."
+    "explanation": "Пірсон падає до −0,24, Спірмен залишається додатним (0,45): ранги стійкіші до викидів.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `pts` — 10 точок, де останній `y` замінено викидом `-20`. Порахуйте кореляцію Пірсона (`corr(x, y)`) і Спірмена (кореляція рангів). Поверніть одним рядком `pearson` і `spearman`, округлені до 2 знаків.",
+      "starter": "WITH pts(x, y) AS (\n  VALUES (1, 1.5), (2, 1.6), (3, 3.3), (4, 3.8), (5, 5.4),\n         (6, 5.5), (7, 7.2), (8, 7.7), (9, 9.1), (10, -20.0)\n)\n-- Ваш запит\n",
+      "solution": "WITH pts(x, y) AS (\n  VALUES (1, 1.5), (2, 1.6), (3, 3.3), (4, 3.8), (5, 5.4),\n         (6, 5.5), (7, 7.2), (8, 7.7), (9, 9.1), (10, -20.0)\n),\nranked AS (\n  SELECT x::double precision AS x,\n         y::double precision AS y,\n         rank() OVER (ORDER BY x) AS rx,\n         rank() OVER (ORDER BY y) AS ry\n  FROM pts\n)\nSELECT round(corr(x, y)::numeric, 2) AS pearson,\n       round(corr(rx, ry)::numeric, 2) AS spearman\nFROM ranked;",
+      "hints": [
+        "Для Пірсона викличте `corr(x, y)`.",
+        "Для Спірмена спочатку проранжуйте `x` і `y` через `rank() OVER (ORDER BY ...)`, а потім викличте `corr(rx, ry)`.",
+        "Округліть обидва коефіцієнти до 2 знаків."
+      ]
+    }
   },
   {
     "id": "st-corr-channels",
@@ -53,7 +75,19 @@
       "Зберіть `DataFrame` з пар і відсортуйте за `channel` (pandas імпортовано як `pd`)."
     ],
     "explanation": "Всередині каналів r = 0,97–0,98, а за всіма рядками разом — 0,87: об’єднання груп послаблює зв’язок.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для кожного каналу `marketing_spend.channel` порахуйте кореляцію Пірсона між `spend` і `clicks` (лише канали, де змінюються і `clicks`, і `spend`: `count(DISTINCT clicks) > 1 AND count(DISTINCT spend) > 1`). Поверніть таблицю `channel`, `r` (округліть `r` до 3 знаків); відсортуйте за `channel`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT channel,\n       round(corr(spend, clicks)::numeric, 3) AS r\nFROM marketing_spend\nGROUP BY channel\nHAVING count(DISTINCT clicks) > 1 AND count(DISTINCT spend) > 1\nORDER BY channel;",
+      "hints": [
+        "Згрупуйте `marketing_spend` за `channel`.",
+        "Відкиньте константні канали через `HAVING count(DISTINCT clicks) > 1 AND count(DISTINCT spend) > 1`.",
+        "Порахуйте `round(corr(spend, clicks)::numeric, 3)` і відсортуйте за `channel`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "st-corr-confounder",
@@ -70,6 +104,18 @@
       "Частка тих, хто купив, — `bought[mask].mean()`.",
       "Різницю часток помножте на 100."
     ],
-    "explanation": "Наївна різниця близько +10 п. п., усередині лояльних — близько −1: акція ні до чого, уся справа в лояльності."
+    "explanation": "Наївна різниця близько +10 п. п., усередині лояльних — близько −1: акція ні до чого, уся справа в лояльності.",
+    "sql": {
+      "dataset": "shopflow",
+      "independentSeed": true,
+      "statement": "У CTE `sim` змодельовано 2000 користувачів (`loyal`, `discount_seen`, `bought`): покупка залежить лише від лояльності, але акцію частіше бачать лояльні. Поверніть одним рядком `naive` і `loyal` — різницю часток покупок (`discount_seen` мінус `NOT discount_seen`) за всіма користувачами та всередині лояльних у відсоткових пунктах, округлені до 1 знака.",
+      "starter": "SELECT setseed(0.01);\nWITH base AS (\n  SELECT i, random() < 0.3 AS loyal\n  FROM generate_series(1, 2000) AS i\n),\nsim AS (\n  SELECT loyal,\n         random() < CASE WHEN loyal THEN 0.7 ELSE 0.2 END AS discount_seen,\n         random() < CASE WHEN loyal THEN 0.30 ELSE 0.05 END AS bought\n  FROM base\n)\n-- Ваш запит\n",
+      "solution": "SELECT setseed(0.01);\nWITH base AS (\n  SELECT i, random() < 0.3 AS loyal\n  FROM generate_series(1, 2000) AS i\n),\nsim AS (\n  SELECT loyal,\n         random() < CASE WHEN loyal THEN 0.7 ELSE 0.2 END AS discount_seen,\n         random() < CASE WHEN loyal THEN 0.30 ELSE 0.05 END AS bought\n  FROM base\n)\nSELECT round(100.0 * (\n         avg(bought::int) FILTER (WHERE discount_seen)\n         - avg(bought::int) FILTER (WHERE NOT discount_seen)\n       ), 1) AS naive,\n       round(100.0 * (\n         avg(bought::int) FILTER (WHERE loyal AND discount_seen)\n         - avg(bought::int) FILTER (WHERE loyal AND NOT discount_seen)\n       ), 1) AS loyal\nFROM sim;",
+      "hints": [
+        "Частка покупок серед тих, хто бачив акцію: `avg(bought::int) FILTER (WHERE discount_seen)`.",
+        "Для «чесного» порівняння додайте у `FILTER` умову `loyal AND ...`.",
+        "Різниці помножте на `100.0` і округліть до 1 знака."
+      ]
+    }
   }
 ]

@@ -16,7 +16,18 @@
       "SE = `np.sqrt(p * (1 - p) * (1 / n_a + 1 / n_b))`.",
       "z = (частка B − частка A) / SE."
     ],
-    "explanation": "z ≈ 2,272: різниця на 2,27 стандартних похибки від нуля."
+    "explanation": "z ≈ 2,272: різниця на 2,27 стандартних похибки від нуля.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `ab` — кількість користувачів (`n_a`, `n_b`) і конверсій (`x_a`, `x_b`) в експерименті `checkout_redesign`. Порахуйте z-статистику тесту двох часток з об’єднаною часткою `p = (x_a + x_b) / (n_a + n_b)`. Поверніть один стовпець `z`, округлений до 3 знаків.",
+      "starter": "WITH ab AS (\n  SELECT count(*) FILTER (WHERE group_name = 'A')::numeric AS n_a,\n         sum(converted::int) FILTER (WHERE group_name = 'A')::numeric AS x_a,\n         count(*) FILTER (WHERE group_name = 'B')::numeric AS n_b,\n         sum(converted::int) FILTER (WHERE group_name = 'B')::numeric AS x_b\n  FROM ab_test_results\n  WHERE experiment = 'checkout_redesign'\n)\n-- Ваш запит\n",
+      "solution": "WITH ab AS (\n  SELECT count(*) FILTER (WHERE group_name = 'A')::numeric AS n_a,\n         sum(converted::int) FILTER (WHERE group_name = 'A')::numeric AS x_a,\n         count(*) FILTER (WHERE group_name = 'B')::numeric AS n_b,\n         sum(converted::int) FILTER (WHERE group_name = 'B')::numeric AS x_b\n  FROM ab_test_results\n  WHERE experiment = 'checkout_redesign'\n),\np AS (\n  SELECT x_a / n_a AS p_a,\n         x_b / n_b AS p_b,\n         (x_a + x_b) / (n_a + n_b) AS p_pool,\n         n_a, n_b\n  FROM ab\n)\nSELECT round(((p_b - p_a) / sqrt(p_pool * (1 - p_pool) * (1.0 / n_a + 1.0 / n_b)))::numeric, 3) AS z\nFROM p;",
+      "hints": [
+        "Порахуйте `p_a`, `p_b` і об’єднану частку `p_pool = (x_a + x_b) / (n_a + n_b)`.",
+        "Стандартна похибка: `sqrt(p_pool * (1 - p_pool) * (1.0 / n_a + 1.0 / n_b))`.",
+        "Поділіть `p_b - p_a` на `se` і округліть до 3 знаків."
+      ]
+    }
   },
   {
     "id": "st-pvalue-two-sided",
@@ -35,7 +46,18 @@
       "Двосторонній p-value: `2 * stats.norm.sf(abs(z))`.",
       "Складіть словник і округліть значення."
     ],
-    "explanation": "p ≈ 0,64 — не відхиляємо H₀: різницю не вдалося відрізнити від випадковості."
+    "explanation": "p ≈ 0,64 — не відхиляємо H₀: різницю не вдалося відрізнити від випадковості.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `bn` — дані експерименту `free_shipping_banner`. Порахуйте `z` двовибіркового тесту часток (з об’єднаною часткою за H₀) і двосторонній p-value через `erfc(abs(z) / sqrt(2.0))`. Поверніть одним рядком `z` (2 знаки) і `p` (3 знаки).",
+      "starter": "WITH bn AS (\n  SELECT count(*) FILTER (WHERE group_name = 'A')::numeric AS n_a,\n         sum(converted::int) FILTER (WHERE group_name = 'A')::numeric AS x_a,\n         count(*) FILTER (WHERE group_name = 'B')::numeric AS n_b,\n         sum(converted::int) FILTER (WHERE group_name = 'B')::numeric AS x_b\n  FROM ab_test_results\n  WHERE experiment = 'free_shipping_banner'\n)\n-- Ваш запит\n",
+      "solution": "WITH bn AS (\n  SELECT count(*) FILTER (WHERE group_name = 'A')::numeric AS n_a,\n         sum(converted::int) FILTER (WHERE group_name = 'A')::numeric AS x_a,\n         count(*) FILTER (WHERE group_name = 'B')::numeric AS n_b,\n         sum(converted::int) FILTER (WHERE group_name = 'B')::numeric AS x_b\n  FROM ab_test_results\n  WHERE experiment = 'free_shipping_banner'\n),\ncalc AS (\n  SELECT (x_b / n_b - x_a / n_a)\n         / sqrt(((x_a + x_b) / (n_a + n_b)) * (1 - (x_a + x_b) / (n_a + n_b)) * (1.0 / n_a + 1.0 / n_b)) AS z\n  FROM bn\n)\nSELECT round(z::numeric, 2) AS z,\n       round(erfc(abs(z) / sqrt(2.0))::numeric, 3) AS p\nFROM calc;",
+      "hints": [
+        "Обчисліть z-статистику за об’єднаною часткою `p_pool = (x_a + x_b) / (n_a + n_b)`.",
+        "Двосторонній нормальний p-value в PostgreSQL 18 — `erfc(abs(z) / sqrt(2.0))`.",
+        "Округліть `z` до 2 знаків, а `p` — до 3 знаків."
+      ]
+    }
   },
   {
     "id": "st-pvalue-sim",
@@ -52,7 +74,19 @@
       "Середнє булевого масиву — частка True.",
       "Округліть: `round(..., 4)`."
     ],
-    "explanation": "Частка «порожніх» експериментів з таким самим або сильнішим z і є p-value."
+    "explanation": "Частка «порожніх» експериментів з таким самим або сильнішим z і є p-value.",
+    "sql": {
+      "dataset": "shopflow",
+      "independentSeed": true,
+      "statement": "У CTE `z_vals` згенеровано z-статистики 10 000 симульованих експериментів без ефекту (обидві групи з конверсією 11,31%, по 1600 користувачів). Знайдіть частку експериментів з `abs(z) >= 2.27` і поверніть один стовпець `p_sim`, округлений до 4 знаків.",
+      "starter": "SELECT setseed(0.5);\nWITH sims AS (\n  SELECT i,\n         round(random_normal(1600 * 0.1131, sqrt(1600 * 0.1131 * (1 - 0.1131)))) AS a,\n         round(random_normal(1600 * 0.1131, sqrt(1600 * 0.1131 * (1 - 0.1131)))) AS b\n  FROM generate_series(1, 10000) AS i\n),\nz_vals AS (\n  SELECT (b - a) / 1600.0\n         / sqrt(((a + b) / 3200.0) * (1 - (a + b) / 3200.0) * (2.0 / 1600.0)) AS z\n  FROM sims\n)\n-- Ваш запит\n",
+      "solution": "SELECT setseed(0.5);\nWITH sims AS (\n  SELECT i,\n         round(random_normal(1600 * 0.1131, sqrt(1600 * 0.1131 * (1 - 0.1131)))) AS a,\n         round(random_normal(1600 * 0.1131, sqrt(1600 * 0.1131 * (1 - 0.1131)))) AS b\n  FROM generate_series(1, 10000) AS i\n),\nz_vals AS (\n  SELECT (b - a) / 1600.0\n         / sqrt(((a + b) / 3200.0) * (1 - (a + b) / 3200.0) * (2.0 / 1600.0)) AS z\n  FROM sims\n)\nSELECT round(avg((abs(z) >= 2.27)::int)::numeric, 4) AS p_sim\nFROM z_vals;",
+      "hints": [
+        "Умова потрапляння у хвіст: `abs(z) >= 2.27`.",
+        "Частку можна порахувати через `avg((abs(z) >= 2.27)::int)` або `count(*) FILTER (WHERE abs(z) >= 2.27)::numeric / count(*)`.",
+        "Округліть до 4 знаків."
+      ]
+    }
   },
   {
     "id": "st-banner-interval",
@@ -71,7 +105,18 @@
       "SE різниці без об’єднання часток: `sqrt(pa(1−pa)/n_a + pb(1−pb)/n_b)`.",
       "Межі `d ± 1.96 * se`, помножте на 100."
     ],
-    "explanation": "Інтервал [−1,76; 2,87] п. п. включає і шкоду, і користь: даних замало для висновку."
+    "explanation": "Інтервал [−1,76; 2,87] п. п. включає і шкоду, і користь: даних замало для висновку.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `bn` — дані експерименту `free_shipping_banner`. Побудуйте 95% інтервал різниці часток `p_b − p_a`: `d ± 1,96 · √(p_a(1−p_a)/n_a + p_b(1−p_b)/n_b)`. Поверніть одним рядком `ci_low`, `ci_high` у відсоткових пунктах, округлені до 2 знаків.",
+      "starter": "WITH bn AS (\n  SELECT count(*) FILTER (WHERE group_name = 'A')::numeric AS n_a,\n         sum(converted::int) FILTER (WHERE group_name = 'A')::numeric AS x_a,\n         count(*) FILTER (WHERE group_name = 'B')::numeric AS n_b,\n         sum(converted::int) FILTER (WHERE group_name = 'B')::numeric AS x_b\n  FROM ab_test_results\n  WHERE experiment = 'free_shipping_banner'\n)\n-- Ваш запит\n",
+      "solution": "WITH bn AS (\n  SELECT count(*) FILTER (WHERE group_name = 'A')::numeric AS n_a,\n         sum(converted::int) FILTER (WHERE group_name = 'A')::numeric AS x_a,\n         count(*) FILTER (WHERE group_name = 'B')::numeric AS n_b,\n         sum(converted::int) FILTER (WHERE group_name = 'B')::numeric AS x_b\n  FROM ab_test_results\n  WHERE experiment = 'free_shipping_banner'\n),\np AS (\n  SELECT x_a / n_a AS pa, x_b / n_b AS pb, n_a, n_b FROM bn\n),\ncalc AS (\n  SELECT pb - pa AS d,\n         sqrt(pa * (1 - pa) / n_a + pb * (1 - pb) / n_b) AS se\n  FROM p\n)\nSELECT round((100.0 * (d - 1.96 * se))::numeric, 2) AS ci_low,\n       round((100.0 * (d + 1.96 * se))::numeric, 2) AS ci_high\nFROM calc;",
+      "hints": [
+        "Окремі частки: `pa = x_a / n_a`, `pb = x_b / n_b`.",
+        "SE різниці без об’єднання: `sqrt(pa * (1 - pa) / n_a + pb * (1 - pb) / n_b)`.",
+        "Помножте `d - 1.96 * se` і `d + 1.96 * se` на `100.0` і округліть до 2 знаків."
+      ]
+    }
   },
   {
     "id": "st-power-formula",
@@ -88,7 +133,18 @@
       "`se0` і `se1` — за формулами з умови.",
       "`stats.norm.cdf((abs(p2 - p1) - 1.96 * se0) / se1)`."
     ],
-    "explanation": "Потужність 0,524: за 2000 користувачів ефект +2 п. п. помічають лише близько половини тестів."
+    "explanation": "Потужність 0,524: за 2000 користувачів ефект +2 п. п. помічають лише близько половини тестів.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `params` задано `n = 2000`, `p1 = 0.10`, `p2 = 0.12`. Розрахуйте потужність двостороннього z-тесту (α = 5%): `SE₀ = √(2·p̄(1−p̄)/n)`, `SE₁ = √((p₁(1−p₁)+p₂(1−p₂))/n)`, потужність = `0.5 * (1 + erf(((abs(p2 - p1) - 1.96 * SE0) / SE1) / sqrt(2.0)))`. Поверніть один стовпець `power`, округлений до 3 знаків.",
+      "starter": "WITH params AS (\n  SELECT 2000.0 AS n, 0.10::double precision AS p1, 0.12::double precision AS p2\n)\n-- Ваш запит\n",
+      "solution": "WITH params AS (\n  SELECT 2000.0 AS n, 0.10::double precision AS p1, 0.12::double precision AS p2\n),\nse AS (\n  SELECT p1, p2,\n         sqrt(2.0 * ((p1 + p2) / 2.0) * (1.0 - (p1 + p2) / 2.0) / n) AS se0,\n         sqrt((p1 * (1.0 - p1) + p2 * (1.0 - p2)) / n) AS se1\n  FROM params\n)\nSELECT round((0.5 * (1 + erf(((abs(p2 - p1) - 1.96 * se0) / se1) / sqrt(2.0))))::numeric, 3) AS power\nFROM se;",
+      "hints": [
+        "Порахуйте `pbar = (p1 + p2) / 2.0`, `se0` і `se1` у CTE.",
+        "Функція нормального розподілу $\\Phi(z)$ у PostgreSQL 18 — `0.5 * (1 + erf(z / sqrt(2.0)))`.",
+        "Підставте `z = (abs(p2 - p1) - 1.96 * se0) / se1` і округліть до 3 знаків."
+      ]
+    }
   },
   {
     "id": "st-power-sim",
@@ -105,7 +161,19 @@
       "Середнє булевого масиву — частка.",
       "Округліть до 3 знаків."
     ],
-    "explanation": "Потужність близько 0,45: за 1600 користувачів ефект +2 п. п. виявляється менше ніж у половині тестів — до 80% не вистачає даних."
+    "explanation": "Потужність близько 0,45: за 1600 користувачів ефект +2 п. п. виявляється менше ніж у половині тестів — до 80% не вистачає даних.",
+    "sql": {
+      "dataset": "shopflow",
+      "independentSeed": true,
+      "statement": "У CTE `z_vals` — z-статистики 20 000 змодельованих експериментів (конверсія зросла з 10% до 12%, по 1600 користувачів у групі). Знайдіть частку експериментів із `abs(z) > 1.96` (оцінку потужності) і поверніть один стовпець `power`, округлений до 3 знаків.",
+      "starter": "SELECT setseed(0.11);\nWITH sims AS (\n  SELECT i,\n         round(random_normal(1600 * 0.10, sqrt(1600 * 0.10 * 0.90))) AS a,\n         round(random_normal(1600 * 0.12, sqrt(1600 * 0.12 * 0.88))) AS b\n  FROM generate_series(1, 20000) AS i\n),\nz_vals AS (\n  SELECT (b - a) / 1600.0\n         / sqrt(((a + b) / 3200.0) * (1 - (a + b) / 3200.0) * (2.0 / 1600.0)) AS z\n  FROM sims\n)\n-- Ваш запит\n",
+      "solution": "SELECT setseed(0.11);\nWITH sims AS (\n  SELECT i,\n         round(random_normal(1600 * 0.10, sqrt(1600 * 0.10 * 0.90))) AS a,\n         round(random_normal(1600 * 0.12, sqrt(1600 * 0.12 * 0.88))) AS b\n  FROM generate_series(1, 20000) AS i\n),\nz_vals AS (\n  SELECT (b - a) / 1600.0\n         / sqrt(((a + b) / 3200.0) * (1 - (a + b) / 3200.0) * (2.0 / 1600.0)) AS z\n  FROM sims\n)\nSELECT round(avg((abs(z) > 1.96)::int)::numeric, 3) AS power\nFROM z_vals;",
+      "hints": [
+        "Значущий експеримент на рівні 5%: `abs(z) > 1.96`.",
+        "Частка: `avg((abs(z) > 1.96)::int)`.",
+        "Округліть до 3 знаків."
+      ]
+    }
   },
   {
     "id": "st-alpha-sim",
@@ -122,7 +190,19 @@
       "Частка True — середнє булевого масиву.",
       "`round(..., 3)`."
     ],
-    "explanation": "Близько 5%: рівно стільки хибних спрацьовувань ми дозволяємо, обираючи α = 5%."
+    "explanation": "Близько 5%: рівно стільки хибних спрацьовувань ми дозволяємо, обираючи α = 5%.",
+    "sql": {
+      "dataset": "shopflow",
+      "independentSeed": true,
+      "statement": "У CTE `z_vals` — z-статистики 20 000 експериментів без ефекту (конверсія 11,3% в обох групах, по 1600 користувачів). Знайдіть частку експериментів із `abs(z) > 1.96` (частоту помилки I роду) і поверніть один стовпець `alpha_hat`, округлений до 3 знаків.",
+      "starter": "SELECT setseed(0.21);\nWITH sims AS (\n  SELECT i,\n         round(random_normal(1600 * 0.113, sqrt(1600 * 0.113 * 0.887))) AS a,\n         round(random_normal(1600 * 0.113, sqrt(1600 * 0.113 * 0.887))) AS b\n  FROM generate_series(1, 20000) AS i\n),\nz_vals AS (\n  SELECT (b - a) / 1600.0\n         / sqrt(((a + b) / 3200.0) * (1 - (a + b) / 3200.0) * (2.0 / 1600.0)) AS z\n  FROM sims\n)\n-- Ваш запит\n",
+      "solution": "SELECT setseed(0.21);\nWITH sims AS (\n  SELECT i,\n         round(random_normal(1600 * 0.113, sqrt(1600 * 0.113 * 0.887))) AS a,\n         round(random_normal(1600 * 0.113, sqrt(1600 * 0.113 * 0.887))) AS b\n  FROM generate_series(1, 20000) AS i\n),\nz_vals AS (\n  SELECT (b - a) / 1600.0\n         / sqrt(((a + b) / 3200.0) * (1 - (a + b) / 3200.0) * (2.0 / 1600.0)) AS z\n  FROM sims\n)\nSELECT round(avg((abs(z) > 1.96)::int)::numeric, 3) AS alpha_hat\nFROM z_vals;",
+      "hints": [
+        "Хибне спрацьовування: `abs(z) > 1.96`.",
+        "Частка — `avg((abs(z) > 1.96)::int)`.",
+        "Округліть до 3 знаків."
+      ]
+    }
   },
   {
     "id": "st-winner-curse",
@@ -139,6 +219,18 @@
       "Оберіть значущі: `diff[z > 1.96]`.",
       "Візьміть `.mean()` і округліть до 2 знаків."
     ],
-    "explanation": "У середньому близько +2,7 п. п. за справжніх +1: значущість відбирає випадково завищені оцінки."
+    "explanation": "У середньому близько +2,7 п. п. за справжніх +1: значущість відбирає випадково завищені оцінки.",
+    "sql": {
+      "dataset": "shopflow",
+      "independentSeed": true,
+      "statement": "У CTE `z_vals` — 20 000 симульованих експериментів зі справжнім ефектом +1 п. п. (`10% → 11%`, по 1600 користувачів): є `diff_pp = (b - a) / 1600.0 * 100.0` і `z`. Знайдіть середню оцінку ефекту **лише серед значущих на користь B експериментів** (`z > 1.96`). Поверніть один стовпець `avg_winner_pp`, округлений до 2 знаків.",
+      "starter": "SELECT setseed(0.02);\nWITH sims AS (\n  SELECT i,\n         round(random_normal(1600 * 0.10, sqrt(1600 * 0.10 * 0.90))) AS a,\n         round(random_normal(1600 * 0.11, sqrt(1600 * 0.11 * 0.89))) AS b\n  FROM generate_series(1, 20000) AS i\n),\nz_vals AS (\n  SELECT (b - a) / 1600.0 * 100.0 AS diff_pp,\n         (b - a) / 1600.0\n         / sqrt(((a + b) / 3200.0) * (1 - (a + b) / 3200.0) * (2.0 / 1600.0)) AS z\n  FROM sims\n)\n-- Ваш запит\n",
+      "solution": "SELECT setseed(0.02);\nWITH sims AS (\n  SELECT i,\n         round(random_normal(1600 * 0.10, sqrt(1600 * 0.10 * 0.90))) AS a,\n         round(random_normal(1600 * 0.11, sqrt(1600 * 0.11 * 0.89))) AS b\n  FROM generate_series(1, 20000) AS i\n),\nz_vals AS (\n  SELECT (b - a) / 1600.0 * 100.0 AS diff_pp,\n         (b - a) / 1600.0\n         / sqrt(((a + b) / 3200.0) * (1 - (a + b) / 3200.0) * (2.0 / 1600.0)) AS z\n  FROM sims\n)\nSELECT round(avg(diff_pp)::numeric, 2) AS avg_winner_pp\nFROM z_vals\nWHERE z > 1.96;",
+      "hints": [
+        "Залиште лише значущі на користь B: `WHERE z > 1.96`.",
+        "Візьміть `avg(diff_pp)` по відібраних рядках.",
+        "Округліть до 2 знаків."
+      ]
+    }
   }
 ]

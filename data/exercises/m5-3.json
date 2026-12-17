@@ -16,7 +16,18 @@
       "Зсув дня: `(act[\"day\"] - act[\"user_id\"].map(cohort)).dt.days`.",
       "Classic — `k == 7`, rolling — `k >= 7`; діліть на розмір когорти."
     ],
-    "explanation": "Rolling-retention завжди не менший за classic: він зараховує і тих, хто повернувся пізніше 7-го дня."
+    "explanation": "Rolling-retention завжди не менший за classic: він зараховує і тих, хто повернувся пізніше 7-го дня.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `e` — події застосунку з датою `day`, у `first_day` — день першої події кожного користувача. Для когорти тих, у кого перший день у **вересні 2025**, знайдіть Retention D7 двома способами: `classic` (активний рівно на 7-й день після першого) і `rolling` (активний на 7-й день або пізніше). Поверніть одним рядком `classic`, `rolling` у відсотках з 1 знаком.",
+      "starter": "WITH e AS (\n  SELECT DISTINCT user_id, event_ts::date AS day\n  FROM events\n),\nfirst_day AS (\n  SELECT user_id, min(day) AS first_day\n  FROM e\n  GROUP BY user_id\n)\n-- Ваш запит\n",
+      "solution": "WITH e AS (\n  SELECT DISTINCT user_id, event_ts::date AS day\n  FROM events\n),\nfirst_day AS (\n  SELECT user_id, min(day) AS first_day\n  FROM e\n  GROUP BY user_id\n),\ncohort AS (\n  SELECT user_id, first_day\n  FROM first_day\n  WHERE first_day >= '2025-09-01' AND first_day < '2025-10-01'\n),\nper_user AS (\n  SELECT c.user_id,\n         bool_or(e.day - c.first_day = 7) AS is_classic,\n         bool_or(e.day - c.first_day >= 7) AS is_rolling\n  FROM cohort c\n  JOIN e ON e.user_id = c.user_id\n  GROUP BY c.user_id\n)\nSELECT round(100.0 * count(*) FILTER (WHERE is_classic) / count(*), 1) AS classic,\n       round(100.0 * count(*) FILTER (WHERE is_rolling) / count(*), 1) AS rolling\nFROM per_user;",
+      "hints": [
+        "Відберіть когорту вересня: `first_day >= '2025-09-01' AND first_day < '2025-10-01'`.",
+        "З’єднайте когорту з `e` за `user_id` і згрупуйте по користувачу: `bool_or(e.day - c.first_day = 7)` і `bool_or(e.day - c.first_day >= 7)`.",
+        "Порахуйте частки через `count(*) FILTER (WHERE ...) / count(*)` у відсотках."
+      ]
+    }
   },
   {
     "id": "m5-return-rate",
@@ -35,7 +46,18 @@
       "Частка покупців — середнє булевої маски `c >= 2`.",
       "Помножте на 100 і округліть."
     ],
-    "explanation": "84% покупців ShopFlow повертаються за другим замовленням — рекордний показник навчального датасету."
+    "explanation": "84% покупців ShopFlow повертаються за другим замовленням — рекордний показник навчального датасету.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для виконаних замовлень (`status = 'completed'`) порахуйте кількість замовлень кожного покупця. Поверніть одним рядком стовпці `ge2` і `ge3` — відсоток покупців із 2 і більше та з 3 і більше замовленнями, округлені до 1 знаку.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH c AS (\n  SELECT user_id, count(*) AS n\n  FROM orders\n  WHERE status = 'completed'\n  GROUP BY user_id\n)\nSELECT round(100.0 * count(*) FILTER (WHERE n >= 2) / count(*), 1) AS ge2,\n       round(100.0 * count(*) FILTER (WHERE n >= 3) / count(*), 1) AS ge3\nFROM c;",
+      "hints": [
+        "У CTE порахуйте кількість виконаних замовлень для кожного `user_id`.",
+        "У зовнішньому запиті використовуйте `count(*) FILTER (WHERE n >= 2)` і `FILTER (WHERE n >= 3)`.",
+        "Поділіть на `count(*)`, помножте на `100.0` і округліть до 1 знаку."
+      ]
+    }
   },
   {
     "id": "m5-churn-nov",
@@ -54,7 +76,18 @@
       "Пішли в листопаді: із активних ті, у кого `m0 <= ended_at < m1`.",
       "Churn = пішли / активні × 100."
     ],
-    "explanation": "7,76%: за листопад пішли 28 з 361 підписки."
+    "explanation": "7,76%: за листопад пішли 28 з 361 підписки.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У `subscriptions` у кожної підписки є `started_at` і `ended_at` (`NULL` — діє). Для листопада 2025 знайдіть churn: серед підписок, активних на 1 листопада (`started_at < '2025-11-01'` і `ended_at IS NULL OR ended_at >= '2025-11-01'`), частку тих, хто закінчився в листопаді (`ended_at >= '2025-11-01' AND ended_at < '2025-12-01'`). Поверніть один стовпець `churn_pct` у відсотках із 2 знаками.",
+      "starter": "-- Ваш запит\n",
+      "solution": "SELECT round(\n         100.0 * count(*) FILTER (WHERE ended_at >= '2025-11-01' AND ended_at < '2025-12-01')\n         / count(*),\n         2\n       ) AS churn_pct\nFROM subscriptions\nWHERE started_at < '2025-11-01'\n  AND (ended_at IS NULL OR ended_at >= '2025-11-01');",
+      "hints": [
+        "У `WHERE` залиште підписки, активні на початок листопада: `started_at < '2025-11-01' AND (ended_at IS NULL OR ended_at >= '2025-11-01')`.",
+        "Ті, хто пішов у листопаді: `count(*) FILTER (WHERE ended_at >= '2025-11-01' AND ended_at < '2025-12-01')`.",
+        "Поділіть на `count(*)`, помножте на `100.0` і округліть до 2 знаків."
+      ]
+    }
   },
   {
     "id": "m5-sql-repeat-buyers",
@@ -71,7 +104,20 @@
       "У зовнішньому запиті використовуйте `count(*) FILTER (WHERE n >= 2)`.",
       "Частка = повторні / усі × 100, округліть до 1 знаку."
     ],
-    "explanation": "Повторні покупці — основа виручки магазину; частка рахується від усіх покупців, а не від усіх користувачів."
+    "explanation": "Повторні покупці — основа виручки магазину; частка рахується від усіх покупців, а не від усіх користувачів.",
+    "python": {
+      "datasets": [
+        "orders"
+      ],
+      "statement": "Для виконаних замовлень (`status == 'completed'`) порахуйте кількість унікальних покупців (`buyers`), кількість покупців із двома й більше замовленнями (`repeat_buyers`) та частку повторних у відсотках (`repeat_pct`, 1 знак). Збережіть у `result` словник `{\"buyers\": ..., \"repeat_buyers\": ..., \"repeat_pct\": ...}`.",
+      "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+      "solution": "import pandas as pd\n\nc = orders[orders[\"status\"] == \"completed\"].groupby(\"user_id\").size()\nbuyers = int(len(c))\nrep = int((c >= 2).sum())\nresult = {\"buyers\": buyers, \"repeat_buyers\": rep, \"repeat_pct\": round(rep / buyers * 100, 1)}",
+      "hints": [
+        "Залиште `status == 'completed'` і порахуйте замовлення на покупця: `groupby(\"user_id\").size()`.",
+        "Усього покупців — `len(c)`, повторних — `(c >= 2).sum()`.",
+        "Поділіть повторних на всіх, помножте на 100 і округліть до 1 знаку."
+      ]
+    }
   },
   {
     "id": "m5-cohort-size",
@@ -91,7 +137,19 @@
       "Перетворіть на таблицю `reset_index()` і приведіть `cohort` до рядка."
     ],
     "explanation": "У січні 133 нових покупці, у червні 169. Зростання немонотонне. Щоб пояснити динаміку виручки, також потрібно перевірити повторні замовлення та середній чек.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Когорта — місяць першого виконаного замовлення клієнта. Для когорт із січня по червень 2025 (`'2025-01'` .. `'2025-06'`) знайдіть кількість клієнтів у кожній. Поверніть таблицю `cohort` (рядок `YYYY-MM`), `customers`; відсортуйте за `cohort`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH first_order AS (\n  SELECT user_id,\n         to_char(date_trunc('month', min(ordered_at)), 'YYYY-MM') AS cohort\n  FROM orders\n  WHERE status = 'completed'\n  GROUP BY user_id\n)\nSELECT cohort, count(*) AS customers\nFROM first_order\nWHERE cohort BETWEEN '2025-01' AND '2025-06'\nGROUP BY cohort\nORDER BY cohort;",
+      "hints": [
+        "У CTE для кожного користувача знайдіть місяць першого виконаного замовлення: `min(ordered_at)`.",
+        "Відформатуйте місяць як `YYYY-MM` і відфільтруйте когорти з `'2025-01'` по `'2025-06'`.",
+        "Згрупуйте за `cohort`, порахуйте `count(*)` і відсортуйте за `cohort`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-cohort-m1",
@@ -110,7 +168,18 @@
       "Утримання = активні в місяці 1 / розмір когорти (місяць 0).",
       "Помножте на 100 і округліть."
     ],
-    "explanation": "Для когорти березня 2024 на другому місяці повертаються 62,6% клієнтів."
+    "explanation": "Для когорти березня 2024 на другому місяці повертаються 62,6% клієнтів.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Когорта — місяць першого виконаного замовлення клієнта. Знайдіть утримання на першому місяці (`k = 1`, тобто квітень 2024) для когорти `2024-03`: частку клієнтів цієї когорти, які зробили виконане замовлення в наступному місяці. Поверніть один стовпець `retention_m1_pct` у відсотках з 1 знаком.",
+      "starter": "WITH o AS (\n  SELECT user_id, date_trunc('month', ordered_at)::date AS order_month\n  FROM orders\n  WHERE status = 'completed'\n),\ncohorts AS (\n  SELECT user_id, min(order_month) AS cohort\n  FROM o\n  GROUP BY user_id\n)\n-- Ваш запит\n",
+      "solution": "WITH o AS (\n  SELECT user_id, date_trunc('month', ordered_at)::date AS order_month\n  FROM orders\n  WHERE status = 'completed'\n),\ncohorts AS (\n  SELECT user_id, min(order_month) AS cohort\n  FROM o\n  GROUP BY user_id\n),\nmarch AS (\n  SELECT user_id FROM cohorts WHERE cohort = '2024-03-01'\n)\nSELECT round(\n         100.0 * count(DISTINCT o.user_id) FILTER (WHERE o.order_month = '2024-04-01')\n         / count(DISTINCT m.user_id),\n         1\n       ) AS retention_m1_pct\nFROM march m\nLEFT JOIN o ON o.user_id = m.user_id;",
+      "hints": [
+        "Відберіть користувачів когорти `cohort = '2024-03-01'`.",
+        "З’єднайте їх з таблицею замовлень `o` і порахуйте унікальних користувачів з `o.order_month = '2024-04-01'`.",
+        "Поділіть на розмір когорти (`count(DISTINCT m.user_id)`), помножте на `100.0` і округліть до 1 знаку."
+      ]
+    }
   },
   {
     "id": "m5-repeat-channel",
@@ -131,7 +200,19 @@
       "Умова: `t2 <= t1 + pd.Timedelta(days=30)`; для клієнтів без другого замовлення буде `False`."
     ],
     "explanation": "Вікно 30 днів показує швидку повторну покупку; у referral та organic вона вища, ніж у партнерського каналу.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для клієнтів, перше виконане замовлення яких зроблено до 1 листопада 2025, знайдіть за каналами залучення (`users.acquisition_channel`) частку тих, хто зробив **друге** виконане замовлення протягом 30 днів після першого (`t2 <= t1 + interval '30 days'`). Поверніть таблицю `acquisition_channel`, `customers`, `repeat_30d_pct` (відсотки з 1 знаком); відсортуйте за `acquisition_channel`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH ranked AS (\n  SELECT user_id,\n         ordered_at,\n         row_number() OVER (PARTITION BY user_id ORDER BY ordered_at, id) AS rn\n  FROM orders\n  WHERE status = 'completed'\n),\nper_user AS (\n  SELECT user_id,\n         max(ordered_at) FILTER (WHERE rn = 1) AS t1,\n         max(ordered_at) FILTER (WHERE rn = 2) AS t2\n  FROM ranked\n  WHERE rn <= 2\n  GROUP BY user_id\n)\nSELECT u.acquisition_channel,\n       count(*) AS customers,\n       round(100.0 * count(*) FILTER (WHERE p.t2 <= p.t1 + interval '30 days') / count(*), 1) AS repeat_30d_pct\nFROM per_user p\nJOIN users u ON u.id = p.user_id\nWHERE p.t1 < '2025-11-01'\nGROUP BY u.acquisition_channel\nORDER BY u.acquisition_channel;",
+      "hints": [
+        "Пронумеруйте виконані замовлення кожного клієнта через `row_number() OVER (PARTITION BY user_id ORDER BY ordered_at, id)`.",
+        "Зведіть перше (`t1`) і друге (`t2`) замовлення в один рядок на користувача через `FILTER (WHERE rn = 1 / 2)`.",
+        "Приєднайте `users`, відфільтруйте `t1 < '2025-11-01'` і порахуйте частку з `t2 <= t1 + interval '30 days'`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-funnel-steps",
@@ -150,7 +231,18 @@
       "Сума булевого Series — кількість сесій.",
       "Приведіть значення до `int`."
     ],
-    "explanation": "61 307 → 42 688 → 19 717 → 11 621 → 6 411: воронка звужується на кожному кроці."
+    "explanation": "61 307 → 42 688 → 19 717 → 11 621 → 6 411: воронка звужується на кожному кроці.",
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "Для всіх сесій у `events` визначте, чи були в них події `view_item`, `add_to_cart`, `checkout`, `purchase`. Поверніть одним рядком кількість сесій на кожному кроці: стовпці `sessions`, `viewed`, `carted`, `checkout`, `purchased`.",
+      "starter": "-- Ваш запит\n",
+      "solution": "WITH ps AS (\n  SELECT session_id,\n         bool_or(event_type = 'view_item') AS viewed,\n         bool_or(event_type = 'add_to_cart') AS carted,\n         bool_or(event_type = 'checkout') AS checkout,\n         bool_or(event_type = 'purchase') AS purchased\n  FROM events\n  GROUP BY session_id\n)\nSELECT count(*) AS sessions,\n       count(*) FILTER (WHERE viewed) AS viewed,\n       count(*) FILTER (WHERE carted) AS carted,\n       count(*) FILTER (WHERE checkout) AS checkout,\n       count(*) FILTER (WHERE purchased) AS purchased\nFROM ps;",
+      "hints": [
+        "Згорніть події до сесій через `GROUP BY session_id`.",
+        "Для кожного кроку воронки обчисліть прапорець `bool_or(event_type = '...')`.",
+        "У зовнішньому запиті порахуйте `count(*)` і `count(*) FILTER (WHERE ...)` для кожного кроку."
+      ]
+    }
   },
   {
     "id": "m5-add-to-cart-rate",
@@ -170,7 +262,19 @@
       "Помножте на 100, округліть, `reset_index()`."
     ],
     "explanation": "Частка тих, хто переглядав, і додав товар до кошика, на обох платформах близько 46%.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `ps` зібрано сесії з платформою та прапорцями `viewed`, `carted`, `bought`. Для кожної платформи знайдіть Add-to-Cart Rate: частку сесій з кошиком серед сесій із переглядом товару, у відсотках з 1 знаком. Поверніть таблицю `platform`, `add_to_cart_rate_pct`; відсортуйте за `platform`.",
+      "starter": "WITH ps AS (\n  SELECT session_id,\n         min(platform) AS platform,\n         bool_or(event_type = 'view_item') AS viewed,\n         bool_or(event_type = 'add_to_cart') AS carted,\n         bool_or(event_type = 'purchase') AS bought\n  FROM events\n  GROUP BY session_id\n)\n-- Ваш запит\n",
+      "solution": "WITH ps AS (\n  SELECT session_id,\n         min(platform) AS platform,\n         bool_or(event_type = 'view_item') AS viewed,\n         bool_or(event_type = 'add_to_cart') AS carted,\n         bool_or(event_type = 'purchase') AS bought\n  FROM events\n  GROUP BY session_id\n)\nSELECT platform,\n       round(100.0 * count(*) FILTER (WHERE carted) / count(*), 1) AS add_to_cart_rate_pct\nFROM ps\nWHERE viewed\nGROUP BY platform\nORDER BY platform;",
+      "hints": [
+        "Залиште лише сесії з переглядом: `WHERE viewed`.",
+        "Згрупуйте за `platform` і порахуйте частку сесій із `carted` через `FILTER (WHERE carted)`.",
+        "Помножте на `100.0`, округліть до 1 знаку й відсортуйте за `platform`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-abandonment",
@@ -190,7 +294,19 @@
       "Abandonment = 100 − частка × 100."
     ],
     "explanation": "Близько двох третин кошиків не завершуються покупкою на будь-якій платформі.",
-    "ordered": true
+    "ordered": true,
+    "sql": {
+      "dataset": "shopflow",
+      "statement": "У CTE `ps` зібрано сесії з платформою та прапорцями `carted`, `bought`. Для кожної платформи знайдіть Cart Abandonment = `100 − (сесії з покупкою серед сесій з кошиком) / (сесії з кошиком) × 100`, у відсотках з 1 знаком. Поверніть таблицю `platform`, `abandonment_pct`; відсортуйте за `platform`.",
+      "starter": "WITH ps AS (\n  SELECT session_id,\n         min(platform) AS platform,\n         bool_or(event_type = 'view_item') AS viewed,\n         bool_or(event_type = 'add_to_cart') AS carted,\n         bool_or(event_type = 'purchase') AS bought\n  FROM events\n  GROUP BY session_id\n)\n-- Ваш запит\n",
+      "solution": "WITH ps AS (\n  SELECT session_id,\n         min(platform) AS platform,\n         bool_or(event_type = 'view_item') AS viewed,\n         bool_or(event_type = 'add_to_cart') AS carted,\n         bool_or(event_type = 'purchase') AS bought\n  FROM events\n  GROUP BY session_id\n)\nSELECT platform,\n       round(100.0 - 100.0 * count(*) FILTER (WHERE bought) / count(*), 1) AS abandonment_pct\nFROM ps\nWHERE carted\nGROUP BY platform\nORDER BY platform;",
+      "hints": [
+        "Залиште лише сесії з кошиком: `WHERE carted`.",
+        "Частка покупок серед них — `count(*) FILTER (WHERE bought) / count(*)`.",
+        "Відніміть частку у відсотках від `100.0`, округліть до 1 знаку і відсортуйте за `platform`."
+      ],
+      "ordered": true
+    }
   },
   {
     "id": "m5-sql-cr-platform",
@@ -208,6 +324,20 @@
       "Потім згрупуйте сесії за платформою і порахуйте `count(*) FILTER (WHERE bought)`."
     ],
     "explanation": "Спочатку згортаємо події до сесій — одиниць підрахунку конверсії, потім рахуємо частку.",
-    "ordered": true
+    "ordered": true,
+    "python": {
+      "datasets": [
+        "events"
+      ],
+      "statement": "Для всіх сесій у `events` знайдіть платформу (`platform`), кількість сесій (`sessions`), кількість сесій із покупкою (`event_type == 'purchase'`, стовпець `purchases`) і конверсію у відсотках з 2 знаками (`cr_pct`). Збережіть у `result` таблицю `platform`, `sessions`, `purchases`, `cr_pct`, відсортовану за `platform`.",
+      "starter": "import pandas as pd\n\n# Ваш код\nresult = ...\n",
+      "solution": "import pandas as pd\n\nps = events.assign(bought=events[\"event_type\"] == \"purchase\").groupby(\"session_id\").agg(\n    platform=(\"platform\", \"first\"),\n    bought=(\"bought\", \"any\"),\n)\ng = ps.groupby(\"platform\").agg(sessions=(\"bought\", \"size\"), purchases=(\"bought\", \"sum\")).reset_index()\ng[\"purchases\"] = g[\"purchases\"].astype(int)\ng[\"cr_pct\"] = (g[\"purchases\"] / g[\"sessions\"] * 100).round(2)\nresult = g.sort_values(\"platform\").reset_index(drop=True)",
+      "hints": [
+        "Згорніть події до сесій: для кожної сесії візьміть `platform` і прапорець покупки `any`.",
+        "Згрупуйте сесії за `platform`: `sessions` (`size`) і `purchases` (`sum`).",
+        "Порахуйте `cr_pct = (purchases / sessions * 100).round(2)` і відсортуйте за `platform`."
+      ],
+      "ordered": true
+    }
   }
 ]

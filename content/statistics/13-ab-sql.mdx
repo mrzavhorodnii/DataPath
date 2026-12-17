@@ -59,8 +59,11 @@ GROUP BY group_name;
 
 Щоб вивести групи A і B **в одному рядку** (зручно для розрахунку різниці `B − A`), використовують умовну агрегацію `FILTER (WHERE group_name = 'A')` і `FILTER (WHERE group_name = 'B')`:
 
-<SqlSandbox
-  code={`-- 1. Детальне зведення по групах для checkout_redesign
+<MetricsSandbox
+  title="Зведення по групах і лифт конверсії"
+  defaultTab="sql"
+  datasets={["ab_test_results"]}
+  sql={`-- 1. Детальне зведення по групах для checkout_redesign
 SELECT group_name,
        count(*) AS users,
        count(*) FILTER (WHERE converted) AS conversions,
@@ -80,6 +83,30 @@ SELECT experiment,
 FROM ab_test_results
 GROUP BY experiment
 ORDER BY experiment;`}
+  python={`import pandas as pd
+
+# 1. Детальне зведення по групах для checkout_redesign
+cr = ab_test_results[ab_test_results["experiment"] == "checkout_redesign"]
+summary = (
+    cr.groupby("group_name", as_index=False)
+    .agg(
+        users=("user_id", "size"),
+        conversions=("converted", "sum"),
+        conversion_pct=("converted", lambda s: round(s.mean() * 100, 2)),
+        arpu=("revenue", lambda s: round(s.mean(), 1)),
+    )
+    .sort_values("group_name")
+)
+print(summary.to_string(index=False))
+
+# 2. Порівняння A і B в одному рядку одразу за всіма експериментами
+piv = ab_test_results.pivot_table(index="experiment", columns="group_name", values="converted", aggfunc="mean") * 100
+pd.DataFrame({
+    "experiment": piv.index,
+    "cr_a_pct": piv["A"].round(2).to_numpy(),
+    "cr_b_pct": piv["B"].round(2).to_numpy(),
+    "lift_pp": (piv["B"] - piv["A"]).round(2).to_numpy(),
+}).sort_values("experiment").reset_index(drop=True)`}
 />
 
 Порівняйте числа з тим, що ми отримували в Python: для `checkout_redesign` конверсія зросла з `11,31%` до `13,98%` (`+2,67 в. п.`), а для `free_shipping_banner` — з `9,74%` до `10,30%` (`+0,56 в. п.`).
@@ -97,8 +124,11 @@ $$\chi^2 = \frac{(a - e)^2}{e} + \frac{(b - e)^2}{e}$$
 
 Перевіримо обидва експерименти ShopFlow:
 
-<SqlSandbox
-  code={`WITH g AS (
+<MetricsSandbox
+  title="Перевірка SRM за критерієм хі-квадрат"
+  defaultTab="sql"
+  datasets={["ab_test_results"]}
+  sql={`WITH g AS (
   SELECT experiment,
          count(*) FILTER (WHERE group_name = 'A') AS a,
          count(*) FILTER (WHERE group_name = 'B') AS b
@@ -118,6 +148,20 @@ SELECT experiment, a, b,
        chi2 > 10.83 AS srm_p001
 FROM calc
 ORDER BY experiment;`}
+  python={`import pandas as pd
+
+cnt = ab_test_results.pivot_table(index="experiment", columns="group_name", aggfunc="size", fill_value=0).sort_index()
+exp_n = (cnt["A"] + cnt["B"]) / 2
+chi2 = (cnt["A"] - exp_n) ** 2 / exp_n + (cnt["B"] - exp_n) ** 2 / exp_n
+
+pd.DataFrame({
+    "experiment": cnt.index,
+    "a": cnt["A"].to_numpy(),
+    "b": cnt["B"].to_numpy(),
+    "chi2": chi2.round(2).to_numpy(),
+    "srm_p05": (chi2 > 3.84).to_numpy(),
+    "srm_p001": (chi2 > 10.83).to_numpy(),
+})`}
 />
 
 Результат збігся з SciPy один в один: у `checkout_redesign` статистика `chi2 = 0,10` (чисто), а у `free_shipping_banner` — `chi2 = 11,38 > 10,83` (`p < 0,001`, строгий SRM!).
@@ -132,8 +176,11 @@ ORDER BY experiment;`}
    - **z-статистику** (з об’єднаною $SE_0 = \sqrt{p(1 - p)(1/n_a + 1/n_b)}$) і прапорець `abs(z) > 1.96`;
    - **95% <Glossary term="confidence-interval">довірчий інтервал</Glossary>** різниці конверсій у в. п. (з необ’єднаною $SE_{\text{CI}} = \sqrt{p_a(1 - p_a)/n_a + p_b(1 - p_b)/n_b}$).
 
-<SqlSandbox
-  code={`WITH g AS (
+<MetricsSandbox
+  title="z-тест двох часток і 95% довірчий інтервал"
+  defaultTab="sql"
+  datasets={["ab_test_results"]}
+  sql={`WITH g AS (
   SELECT experiment,
          count(*) FILTER (WHERE group_name = 'A')::numeric AS n_a,
          sum(converted::int) FILTER (WHERE group_name = 'A')::numeric AS x_a,
@@ -164,6 +211,31 @@ SELECT experiment,
        abs(diff / se_z) > 1.96 AS significant
 FROM metrics
 ORDER BY experiment;`}
+  python={`import numpy as np
+import pandas as pd
+
+rows = []
+for exp, g in ab_test_results.groupby("experiment"):
+    a = g[g["group_name"] == "A"]["converted"]
+    b = g[g["group_name"] == "B"]["converted"]
+    n_a, x_a = len(a), a.sum()
+    n_b, x_b = len(b), b.sum()
+    p_a, p_b = x_a / n_a, x_b / n_b
+    p_pool = (x_a + x_b) / (n_a + n_b)
+    diff = p_b - p_a
+    se_z = np.sqrt(p_pool * (1 - p_pool) * (1 / n_a + 1 / n_b))
+    se_ci = np.sqrt(p_a * (1 - p_a) / n_a + p_b * (1 - p_b) / n_b)
+    z = diff / se_z
+    rows.append({
+        "experiment": exp,
+        "diff_pp": round(100 * diff, 2),
+        "ci_low_pp": round(100 * (diff - 1.96 * se_ci), 2),
+        "ci_high_pp": round(100 * (diff + 1.96 * se_ci), 2),
+        "z": round(float(z), 2),
+        "significant": bool(abs(z) > 1.96),
+    })
+
+pd.DataFrame(rows).sort_values("experiment").reset_index(drop=True)`}
 />
 
 Погляньте на вивід для `checkout_redesign`: `diff_pp = +2,67`, 95% ДІ `[+0,37; +4,97] в. п.`, `z = 2,27` (`|z| > 1,96`, значуще!) — до останнього сотого знака ті самі цифри, що виводив Python!
@@ -176,8 +248,11 @@ $$t_{\text{Welch}} = \frac{\bar{x}_B - \bar{x}_A}{\sqrt{\frac{s_A^2}{n_A} + \fra
 
 На вибірках від кількох сотень користувачів розподіл Стьюдента майже не відрізняється від нормального, тому поріг значущості для двостороннього $\alpha = 0{,}05$ — ті самі `|t| > 1,96`! Перевіримо на `ab_test_results`:
 
-<SqlSandbox
-  code={`WITH rev AS (
+<MetricsSandbox
+  title="t-статистика Велча для виручки (ARPU)"
+  defaultTab="sql"
+  datasets={["ab_test_results"]}
+  sql={`WITH rev AS (
   SELECT experiment,
          count(*) FILTER (WHERE group_name = 'A')::numeric AS n_a,
          avg(revenue) FILTER (WHERE group_name = 'A') AS mean_a,
@@ -196,6 +271,26 @@ SELECT experiment,
        abs((mean_b - mean_a) / sqrt(var_a / n_a + var_b / n_b)) > 1.96 AS significant
 FROM rev
 ORDER BY experiment;`}
+  python={`import numpy as np
+import pandas as pd
+
+rows = []
+for exp, g in ab_test_results.groupby("experiment"):
+    ra = g[g["group_name"] == "A"]["revenue"]
+    rb = g[g["group_name"] == "B"]["revenue"]
+    mean_a, mean_b = ra.mean(), rb.mean()
+    se = np.sqrt(ra.var(ddof=1) / len(ra) + rb.var(ddof=1) / len(rb))
+    t_welch = (mean_b - mean_a) / se
+    rows.append({
+        "experiment": exp,
+        "arpu_a": round(float(mean_a), 1),
+        "arpu_b": round(float(mean_b), 1),
+        "diff_rub": round(float(mean_b - mean_a), 1),
+        "t_welch": round(float(t_welch), 3),
+        "significant": bool(abs(t_welch) > 1.96),
+    })
+
+pd.DataFrame(rows).sort_values("experiment").reset_index(drop=True)`}
 />
 
 Для `checkout_redesign` отримуємо `arpu_a = 297,0 ₴`, `arpu_b = 385,1 ₴`, `t_welch = 2,119` (`|t| > 1,96`) — саме та статистика, яку рахував `stats.ttest_ind(..., equal_var=False)`!
